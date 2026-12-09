@@ -31,6 +31,9 @@
       <div class="speed"><b id="speed">0</b><span>km/h</span></div>
       <div class="hint" id="hint"></div>
       <div id="charge" class="charge"><i></i></div>
+      <ol class="goals" id="goals" aria-label="Run goals"></ol>
+      <div class="trailmap" id="trailmap" aria-hidden="true"><i class="tm-line"></i><i class="tm-fill" id="tmFill"></i><i class="tm-dot" id="tmDot"></i><i class="tm-flag"></i></div>
+      <div class="goal-toast" id="goalToast"></div>
     </div>
 
     <!-- Handy -->
@@ -43,7 +46,7 @@
         <h1 class="logo" aria-label="Shred Park"><span class="l1">SHRED</span><span class="l2">PARK</span></h1>
         <div class="chip big" id="menuPtsBox"><svg class="flake"><use href="#i-flake" /></svg><b id="menuPts">0</b></div>
       </header>
-      <p class="tagline">Endless snow park. A new line every time you drop in.</p>
+      <p class="tagline">A new park every run. Three goals, one finish line.</p>
       <div class="menu-bottom">
         <div class="drop">
           <button class="btn primary drop-btn" id="rideBtn"><span id="rideLabel">Loading…</span></button>
@@ -84,8 +87,27 @@
         <h2 id="pauseTitle">Paused</h2>
         <button class="btn primary" id="resumeBtn">Resume</button>
         <button class="btn lift" id="liftBtn"><b>Ride the lift up</b><small>Banks your combo. New park at the top.</small></button>
+        <div class="pause-goals"><h3>This run</h3><ol class="goal-list" id="pauseGoals"></ol></div>
         <label class="switch-row"><span>Sound</span><button class="switch" id="soundBtn" role="switch" aria-checked="true"><i></i></button></label>
         <p class="pause-keys desktop-only"><kbd>Esc</kbd> resume</p>
+      </div>
+    </div>
+
+    <div id="runEnd" class="hidden" role="dialog" aria-modal="true" aria-labelledby="runEndTitle">
+      <div class="run-card">
+        <header><h2 id="runEndTitle">Run complete</h2><span class="run-time" id="runTime">0:00</span></header>
+        <p class="run-total"><b id="runTotal">0</b><span>points this run</span><em id="runBest" class="hidden">New best run</em></p>
+        <p class="run-trick" id="runTrick"></p>
+        <dl class="run-stats">
+          <div><dt>Best combo</dt><dd id="runCombo">0</dd></div>
+          <div><dt>Top speed</dt><dd id="runSpeed">0</dd></div>
+          <div><dt>Bails</dt><dd id="runBails">0</dd></div>
+        </dl>
+        <ol class="goal-list" id="runGoals"></ol>
+        <div class="run-btns">
+          <button class="btn primary" id="runAgainBtn">Drop in again</button>
+          <button class="btn" id="runTopBtn">Ride the lift up</button>
+        </div>
       </div>
     </div>
 

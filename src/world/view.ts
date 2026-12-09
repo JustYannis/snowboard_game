@@ -2,7 +2,7 @@
 // Rails, Schilder und Bäume. Was weit hinten liegt, wird wieder entfernt.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { Course, Section, Rail, HALF_W, ModuleKind, LIFT_U } from './course';
+import { Course, Section, Rail, HALF_W, ModuleKind, LIFT_U, FINISH_S } from './course';
 import { Feature, SNOW } from './features';
 import { paint, merge, place, vcMat } from '../util/build';
 
@@ -143,6 +143,55 @@ function drawBanner() {
   bannerTex.needsUpdate = true;
 }
 drawBanner();
+
+// Zielbanner: "FINISH" mit Schachbrett-Enden, wird über die ganze Pistenbreite wiederholt
+const finishCanvas = document.createElement('canvas');
+finishCanvas.width = 1024;
+finishCanvas.height = 160;
+const finishTex = new THREE.CanvasTexture(finishCanvas);
+finishTex.colorSpace = THREE.SRGBColorSpace;
+finishTex.wrapS = THREE.RepeatWrapping;
+finishTex.anisotropy = 4;
+function drawFinish() {
+  const ctx = finishCanvas.getContext('2d')!;
+  const W = 1024, H = 160;
+  ctx.fillStyle = '#13254b';
+  ctx.fillRect(0, 0, W, H);
+  // Schachbrett links und rechts
+  const q = 20;
+  for (const x0 of [0, W - q * 4]) {
+    for (let i = 0; i < 4; i++) for (let j = 0; j < H / q; j++) {
+      ctx.fillStyle = (i + j) % 2 ? '#ffffff' : '#13254b';
+      ctx.fillRect(x0 + i * q, j * q, q, q);
+    }
+  }
+  ctx.fillStyle = '#ff5b14';
+  ctx.fillRect(0, H - 14, W, 14);
+  ctx.fillRect(0, 0, W, 8);
+  ctx.textBaseline = 'middle';
+  ctx.textAlign = 'center';
+  ctx.font = "900 92px 'Unbounded', system-ui, sans-serif";
+  ctx.fillStyle = '#ffffff';
+  ctx.fillText('FINISH', W / 2, H / 2 - 2);
+  finishTex.needsUpdate = true;
+}
+drawFinish();
+
+// Ziellinie im Schnee
+const lineCanvas = document.createElement('canvas');
+lineCanvas.width = 64;
+lineCanvas.height = 32;
+{
+  const ctx = lineCanvas.getContext('2d')!;
+  for (let i = 0; i < 4; i++) for (let j = 0; j < 2; j++) {
+    ctx.fillStyle = (i + j) % 2 ? '#f7f9fb' : '#13254b';
+    ctx.fillRect(i * 16, j * 16, 16, 16);
+  }
+}
+const lineTex = new THREE.CanvasTexture(lineCanvas);
+lineTex.colorSpace = THREE.SRGBColorSpace;
+lineTex.wrapS = THREE.RepeatWrapping;
+lineTex.magFilter = THREE.NearestFilter;
 
 export class WorldView {
   group = new THREE.Group();
@@ -520,13 +569,11 @@ export class WorldView {
     const signParts: THREE.BufferGeometry[] = [];
     for (const sg of sec.signs) {
       const y = this.course.groundBase(sg.x, sg.z);
-      for (const dx of [-3.4, 3.4]) {
-        signParts.push(paint(place(new THREE.CylinderGeometry(0.12, 0.14, 4.6, 6), sg.x + dx - ox, y + 2.3 - oy, sg.z - oz), 0x39425a));
-        signParts.push(paint(place(new THREE.ConeGeometry(0.22, 0.4, 6), sg.x + dx - ox, y + 4.75 - oy, sg.z - oz), 0xffffff));
-      }
-      const board = new THREE.Mesh(new THREE.PlaneGeometry(6.6, 1.6), new THREE.MeshBasicMaterial({ map: this.signTexture(sg.label, sg.kind), side: THREE.DoubleSide, transparent: true }));
+      signParts.push(paint(place(new THREE.CylinderGeometry(0.11, 0.14, 4.2, 6), sg.x - ox, y + 2.1 - oy, sg.z - oz), 0x39425a));
+      signParts.push(paint(place(new THREE.ConeGeometry(0.2, 0.36, 6), sg.x - ox, y + 4.38 - oy, sg.z - oz), 0xffffff));
+      const board = new THREE.Mesh(new THREE.PlaneGeometry(4.4, 1.07), new THREE.MeshBasicMaterial({ map: this.signTexture(sg.label, sg.kind), side: THREE.DoubleSide, transparent: true }));
       board.userData.ownMat = true;
-      board.position.set(sg.x - ox, y + 3.7 - oy, sg.z - oz);
+      board.position.set(sg.x - ox, y + 3.45 - oy, sg.z - oz);
       board.rotation.y = Math.PI;
       g.add(board);
     }
@@ -599,6 +646,7 @@ export class WorldView {
   /** Nach dem Laden der Schrift die Schilder neu zeichnen. */
   refreshSigns() {
     drawBanner();
+    drawFinish();
     for (const t of this.signTex.values()) t.dispose();
     this.signTex.clear();
     for (const g of this.secObjs.values()) this.disposeGroup(g);
@@ -740,11 +788,50 @@ export class WorldView {
       parts.push(beam(this.tmpA.set(sx + side * LIFT_GAP, wheel.y - 0.05, sz), this.tmpB.set(t0.x + side * LIFT_GAP, t0.y - 0.05, t0.z), 0.06, 0x252a35));
     }
 
+    this.buildFinish(g, parts, box);
+
     const m = new THREE.Mesh(merge(parts), hubMat);
     m.castShadow = true;
     m.receiveShadow = true;
     g.add(m);
     return g;
+  }
+
+  /** Zieltor über die ganze Breite und eine karierte Linie im Schnee. */
+  private buildFinish(g: THREE.Group, parts: THREE.BufferGeometry[], box: (w: number, h: number, d: number, x: number, y: number, z: number, hex: number) => void) {
+    const c = this.course, s = FINISH_S, x0 = c.cx(s);
+    const U = HALF_W + 1.5, TOP = 12.4;
+    const yL = c.groundBase(x0 - U, s), yR = c.groundBase(x0 + U, s);
+    const yTop = Math.max(yL, yR) + TOP;
+    for (const [side, yb] of [[-1, yL], [1, yR]] as const) {
+      const x = x0 + side * U, h = yTop - yb + 0.6;
+      box(1.8, 0.5, 1.8, x, yb + 0.1, s, 0x0c1830);
+      box(1.1, h, 1.1, x, yb + h / 2, s, NAVY);
+      for (let k = 0; k < 4; k++) box(1.16, 0.34, 1.16, x, yb + 1.3 + k * 0.75, s, ORANGE);
+      box(1.4, 0.4, 1.4, x, yTop + 0.8, s, ORANGE);
+    }
+    box(2 * U + 1.1, 0.7, 0.8, x0, yTop + 0.25, s, NAVY);
+    const bw = 2 * U - 1.6;
+    const ban = new THREE.Mesh(new THREE.PlaneGeometry(bw, 2.6), new THREE.MeshBasicMaterial({ map: finishTex, side: THREE.DoubleSide }));
+    ban.userData.ownMat = true;
+    finishTex.repeat.set(Math.max(1, Math.round(bw / 17)), 1);
+    ban.position.set(x0, yTop - 1.4, s - 0.05);
+    ban.rotation.y = Math.PI;
+    g.add(ban);
+    // karierte Linie, folgt dem Gelände
+    const n = 48, depth = 1.8;
+    const geo = new THREE.PlaneGeometry(2 * HALF_W, depth, n, 2);
+    geo.rotateX(-Math.PI / 2);
+    const pos = geo.attributes.position as THREE.BufferAttribute;
+    for (let i = 0; i < pos.count; i++) {
+      const x = x0 + pos.getX(i), z = s + pos.getZ(i);
+      pos.setXYZ(i, x, c.groundBase(x, z) + 0.035, z);
+    }
+    geo.computeVertexNormals();
+    lineTex.repeat.set((2 * HALF_W) / 3.6, 1);
+    const line = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ map: lineTex, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 }));
+    line.userData.ownMat = true;
+    g.add(line);
   }
 
   /** Bäume in der Nähe für Kollisionen. */

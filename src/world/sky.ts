@@ -137,22 +137,23 @@ export function buildSky(scene: THREE.Scene): Sky {
 
   // Wolken
   const cloudGroup = new THREE.Group();
-  const cloudMat = new THREE.MeshLambertMaterial({ color: 0xffffff, flatShading: true, fog: false, emissive: 0x8fa9c9, emissiveIntensity: 0.35 });
+  const cloudMat = new THREE.MeshLambertMaterial({ color: 0xffffff, fog: false, emissive: 0x8fa9c9, emissiveIntensity: 0.6 });
   const uni = (dome.material as THREE.ShaderMaterial).uniforms;
   for (let i = 0; i < 16; i++) {
     const parts: THREE.BufferGeometry[] = [];
     const n = 4 + Math.floor(rand() * 4);
     for (let k = 0; k < n; k++) {
       const s = 10 + rand() * 12;
-      const g = new THREE.IcosahedronGeometry(s, 0);
-      g.scale(1.3, 0.6, 1);
+      const g = new THREE.IcosahedronGeometry(s, 1);
+      g.scale(1.45, 0.55, 1);
       g.translate((k - n / 2) * 14 + rand() * 6, rand() * 5, rand() * 10 - 5);
       parts.push(g);
     }
     const cloud = new THREE.Mesh(mergeGeometries(parts)!, cloudMat);
     const ang = rand() * Math.PI * 2;
-    const d = 220 + rand() * 300;
-    cloud.position.set(Math.cos(ang) * d, 110 + rand() * 70, Math.sin(ang) * d);
+    // weit draußen und tief am Horizont: Wolken hängen über den Gipfeln, nicht über dem Kopf
+    const d = 340 + rand() * 260;
+    cloud.position.set(Math.cos(ang) * d, 85 + rand() * 60, Math.sin(ang) * d);
     cloud.rotation.y = rand() * Math.PI;
     cloud.userData.speed = 1 + rand() * 2;
     cloudGroup.add(cloud);

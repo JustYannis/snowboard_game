@@ -148,6 +148,18 @@ export class Audio {
     for (let i = 0; i < n; i++) this.tone(988 * Math.pow(1.12, i), 0.1, 'square', 0.05, undefined, i * 0.05);
   }
 
+  /** Lauf-Ziel geschafft */
+  goal() {
+    [1046, 1318, 1568].forEach((f, i) => this.tone(f, 0.28, 'triangle', 0.11, undefined, i * 0.07));
+    this.tone(2093, 0.4, 'sine', 0.05, undefined, 0.2);
+  }
+
+  /** Ziellinie */
+  finish() {
+    [523, 659, 784, 1046, 784, 1046].forEach((f, i) => this.tone(f, i === 5 ? 0.7 : 0.16, 'triangle', 0.12, undefined, i * 0.11));
+    this.hiss(1.4, 0.16, 3000, 0.1, 'highpass');
+  }
+
   bail() {
     this.tone(330, 0.2, 'sawtooth', 0.08, 120);
     this.hiss(0.4, 0.2, 700, 0, 'lowpass', 150);

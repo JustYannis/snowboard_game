@@ -1,4 +1,4 @@
-// Der endlose Park: Grundhang mit Kurven und Gefälle, darauf Abschnitte mit Elementen nebeneinander.
+// Der endlose Park: Grundhang mit Kurven und Gefälle, darauf zufällig verstreute Elemente aller Art.
 // Alles hängt am Seed eines Laufs, also sieht jeder Lauf anders aus.
 import * as THREE from 'three';
 import { rng } from '../util/noise';
@@ -8,16 +8,13 @@ export const HALF_W = 48; // befahrbare halbe Breite bis zum Randwall
 /** Seitlicher Abstand der Sessellift-Trasse (rechts neben der Piste). */
 export const LIFT_U = HALF_W + 15;
 export const HUB_LEN = 70;
+/** Ziellinie: ein Lauf ist etwa zwei Minuten lang */
+export const FINISH_S = 1500;
 const TAU = Math.PI * 2;
+/** Gefälle im Startbereich und Länge des Übergangs in den richtigen Hang */
+const HUB = 0.03, BLEND = 60, BLEND_H = 0.25;
 
 export type ModuleKind = 'kickers' | 'bigair' | 'pipe' | 'rails' | 'rollers';
-export const MODULE_LABEL: Record<ModuleKind, string> = {
-  kickers: 'KICKERS',
-  bigair: 'BIG AIR',
-  pipe: 'HALFPIPE',
-  rails: 'RAILS',
-  rollers: 'ROLLERS',
-};
 
 export interface Rail {
   kind: 'rail' | 'box';
@@ -29,33 +26,34 @@ export interface Rail {
   minX: number; maxX: number; minZ: number; maxZ: number;
 }
 
-export interface Module { kind: ModuleKind; uc: number; width: number; s0: number; s1: number; label: string }
 export interface TreeSpot { x: number; z: number; s: number; scale: number; rot: number }
 export interface Sign { x: number; z: number; label: string; kind: ModuleKind }
 
+/**
+ * Ein Stück der Strecke (fester Längenbereich, lückenlos aneinander). Elemente gehören dem Stück, in dem
+ * sie beginnen (features/rails); was weiter hineinragt, steht zusätzlich in over (nur für Höhe und Physik).
+ */
 export interface Section {
   id: number;
   s0: number;
   s1: number;
-  modules: Module[];
   features: Feature[];
+  over: Feature[];
   rails: Rail[];
   trees: TreeSpot[];
   signs: Sign[];
+  /** größtes s, bis zu dem Elemente dieses Stücks reichen */
+  reach: number;
 }
 
-const MOD_W: Record<ModuleKind, number> = { kickers: 22, bigair: 30, pipe: Pipe.width(), rails: 20, rollers: 18 };
+/** Belegte Fläche (u, s) inklusive Anlauf vor und Auslauf hinter einem Element. */
+interface Rect { u0: number; u1: number; s0: number; s1: number }
 
-const PATTERNS: { mods: ModuleKind[]; w: number }[] = [
-  { mods: ['kickers', 'pipe', 'rails'], w: 3 },
-  { mods: ['rails', 'bigair', 'kickers'], w: 3 },
-  { mods: ['rollers', 'pipe', 'kickers'], w: 2 },
-  { mods: ['kickers', 'rails', 'rollers'], w: 2 },
-  { mods: ['pipe', 'bigair'], w: 2 },
-  { mods: ['bigair', 'rails', 'rollers'], w: 2 },
-  { mods: ['rails', 'pipe', 'rollers'], w: 1 },
-  { mods: ['kickers', 'bigair', 'kickers'], w: 1 },
-];
+const BLOCK = 50; // Länge eines Strecken-Stücks
+const START_FREE = 34; // bis hier nur Anfahrt
+const APPROACH: Record<KickerSize, number> = { MINI: 8, S: 11, M: 15, L: 19, XL: 26, XXL: 32 };
+
+type ObKind = 'kS' | 'kM' | 'kL' | 'gap' | 'xl' | 'xxl' | 'rail' | 'kickbox' | 'pipe' | 'rollers' | 'line' | 'combo';
 
 export class Course {
   seed: number;
@@ -65,12 +63,47 @@ export class Course {
   private ph: number[];
   private nextId = 0;
   private lastIdx = 0;
-  private bigCount = 0;
+  private occ: Rect[] = [];
+  private live: Feature[] = [];
+  private lastPipe = -999;
+  private lastXXL = -999;
 
   constructor(seed: number) {
     this.seed = seed;
     this.rand = rng(seed);
     this.ph = Array.from({ length: 8 }, () => this.rand() * TAU);
+    // Übergang Start → Hang über das Gefälle (nicht über die Höhe) mischen, sonst entsteht ein steiler Buckel
+    const n = Math.round(BLEND / BLEND_H);
+    this.blendTab = new Float64Array(n + 1);
+    for (let i = 1; i <= n; i++) {
+      const a = (i - 1) * BLEND_H, b = i * BLEND_H;
+      this.blendTab[i] = this.blendTab[i - 1] + (BLEND_H / 6) * (this.blendF(a) + 4 * this.blendF((a + b) / 2) + this.blendF(b));
+    }
+  }
+
+  private blendTab: Float64Array;
+  private blendF(s: number) {
+    return smooth(0, BLEND, s) * (this.grad(s) - HUB);
+  }
+  /** Integral von blendF über [0, s] (Hermite zwischen den Tabellenwerten, stetig im Gefälle) */
+  private blendInt(s: number) {
+    const h = BLEND_H, i = Math.min(this.blendTab.length - 2, Math.floor(s / h));
+    const t = (s - i * h) / h, t2 = t * t, t3 = t2 * t;
+    const y0 = this.blendTab[i], y1 = this.blendTab[i + 1];
+    const d0 = this.blendF(i * h) * h, d1 = this.blendF((i + 1) * h) * h;
+    return (2 * t3 - 3 * t2 + 1) * y0 + (t3 - 2 * t2 + t) * d0 + (-2 * t3 + 3 * t2) * y1 + (t3 - t2) * d1;
+  }
+
+  /** mittleres Gefälle zwischen a und b */
+  slopeOver(a: number, b: number) {
+    return (this.baseY(a) - this.baseY(b)) / (b - a);
+  }
+
+  /** wirkliches Gefälle des Grundhangs bei s (positiv = bergab) */
+  slope(s: number) {
+    if (s <= 0) return HUB;
+    if (s < BLEND) return HUB + this.blendF(s);
+    return this.grad(s);
   }
 
   // ---------------------------------------------------------------- Grundhang
@@ -90,17 +123,20 @@ export class Course {
   }
 
   baseY(s: number) {
-    const HUB = 0.03;
     if (s <= 0) {
       let y = -HUB * s;
       if (s < -HUB_LEN) y += (-HUB_LEN - s) ** 2 * 0.25;
       return y;
     }
+    if (s < BLEND) return -(HUB * s + this.blendInt(s));
+    return -(this.blendTab[this.blendTab.length - 1] + this.psi(s) - this.psi(BLEND) + HUB * BLEND);
+  }
+
+  /** Integral von grad über [0, s] */
+  private psi(s: number) {
     const [, , p3, p4] = this.ph;
     const w3 = TAU / 480, w4 = TAU / 190;
-    const psi = 0.26 * s - (0.06 / w3) * (Math.cos(w3 * s + p3) - Math.cos(p3)) - (0.03 / w4) * (Math.cos(w4 * s + p4) - Math.cos(p4));
-    const B = smooth(0, 60, s);
-    return -((1 - B) * HUB * s + B * psi);
+    return 0.26 * s - (0.06 / w3) * (Math.cos(w3 * s + p3) - Math.cos(p3)) - (0.03 / w4) * (Math.cos(w4 * s + p4) - Math.cos(p4));
   }
 
   berm(u: number) {
@@ -127,7 +163,10 @@ export class Course {
     const u = x - this.cx(z);
     let h = this.baseY(z) + this.berm(u) + this.und(x, z);
     const sec = this.sectionAt(z);
-    if (sec) for (const f of sec.features) if (u >= f.u0 && u <= f.u1 && z >= f.s0 && z <= f.s1) h += f.h(u, z);
+    if (sec) {
+      for (const f of sec.features) if (u >= f.u0 && u <= f.u1 && z >= f.s0 && z <= f.s1) h += f.h(u, z);
+      for (const f of sec.over) if (u >= f.u0 && u <= f.u1 && z >= f.s0 && z <= f.s1) h += f.h(u, z);
+    }
     return h;
   }
 
@@ -142,10 +181,12 @@ export class Course {
     const sec = this.sectionAt(z);
     if (!sec) return null;
     const u = x - this.cx(z);
-    for (const f of sec.features) {
-      if (u >= f.u0 && u <= f.u1 && z >= f.s0 && z <= f.s1) {
-        const t = f.tag(u, z);
-        if (t) return t;
+    for (const list of [sec.features, sec.over]) {
+      for (const f of list) {
+        if (u >= f.u0 && u <= f.u1 && z >= f.s0 && z <= f.s1) {
+          const t = f.tag(u, z);
+          if (t) return t;
+        }
       }
     }
     return null;
@@ -155,13 +196,13 @@ export class Course {
     const secs = this.sections;
     if (!secs.length) return null;
     const c = secs[Math.min(this.lastIdx, secs.length - 1)];
-    if (c && s >= c.s0 && s <= c.s1) return c;
+    if (c && s >= c.s0 && s < c.s1) return c;
     let lo = 0, hi = secs.length - 1;
     while (lo <= hi) {
       const mid = (lo + hi) >> 1;
       const m = secs[mid];
       if (s < m.s0) hi = mid - 1;
-      else if (s > m.s1) lo = mid + 1;
+      else if (s >= m.s1) lo = mid + 1;
       else {
         this.lastIdx = mid;
         return m;
@@ -170,65 +211,89 @@ export class Course {
     return null;
   }
 
-  /** Abschnitte bis sMax erzeugen. Gibt neue Abschnitte zurück. */
+  /** Stücke bis sMax erzeugen. Gibt neue Stücke zurück. */
   ensure(sMax: number): Section[] {
     const made: Section[] = [];
     while (this.genEnd < sMax) {
       const sec = this.makeSection(this.genEnd);
       this.sections.push(sec);
       made.push(sec);
-      this.genEnd = sec.s1 + 24 + this.rand() * 14;
+      this.genEnd = sec.s1;
     }
     return made;
   }
 
-  /** Alte Abschnitte hinter sMin entfernen. */
+  /** Alte Stücke entfernen, deren Elemente komplett hinter sMin liegen. */
   prune(sMin: number): Section[] {
     const gone: Section[] = [];
-    while (this.sections.length && this.sections[0].s1 < sMin) gone.push(this.sections.shift()!);
+    while (this.sections.length > 1 && this.sections[0].reach < sMin) gone.push(this.sections.shift()!);
     this.lastIdx = 0;
     return gone;
   }
 
-  // ---------------------------------------------------------------- Abschnitte
+  // ---------------------------------------------------------------- Zufalls-Park
 
-  private pick<T extends { w: number }>(items: T[]): T {
-    const total = items.reduce((a, b) => a + b.w, 0);
+  private pick<T extends string>(items: [T, number][]): T {
+    const total = items.reduce((a, b) => a + b[1], 0);
     let r = this.rand() * total;
-    for (const it of items) if ((r -= it.w) <= 0) return it;
-    return items[items.length - 1];
+    for (const it of items) if ((r -= it[1]) <= 0) return it[0];
+    return items[items.length - 1][0];
   }
 
+  private free(rc: Rect) {
+    if (rc.u0 < -HALF_W + 1 || rc.u1 > HALF_W - 1) return false;
+    if (rc.s1 > FINISH_S - 25) return false; // vor dem Ziel freie Bahn
+    for (const o of this.occ) if (rc.u0 < o.u1 && rc.u1 > o.u0 && rc.s0 < o.s1 && rc.s1 > o.s0) return false;
+    return true;
+  }
+
+  /**
+   * Ein Stück mit zufällig verstreuten Elementen: jeder Typ kann überall stehen, nebeneinander und
+   * hintereinander gemischt. Vor jedem Element bleibt die Anfahrt frei, dahinter der Auslauf.
+   */
   private makeSection(s0: number): Section {
     const r = this.rand;
-    const first = this.nextId === 0;
-    // erste Sektion: immer Kicker, Pipe und Rails (in zufälliger Anordnung), danach freie Muster
-    const mods = first ? (['kickers', 'pipe', 'rails'] as ModuleKind[]) : [...this.pick(PATTERNS).mods];
-    for (let i = mods.length - 1; i > 0; i--) {
-      const j = Math.floor(r() * (i + 1));
-      [mods[i], mods[j]] = [mods[j], mods[i]];
-    }
-    let len = 175 + r() * 60;
-    const sec: Section = { id: this.nextId++, s0, s1: s0 + len, modules: [], features: [], rails: [], trees: [], signs: [] };
+    const sec: Section = { id: this.nextId++, s0, s1: s0 + BLOCK, features: [], over: [], rails: [], trees: [], signs: [], reach: s0 + BLOCK };
+    // ragen ältere Elemente hier herein?
+    this.live = this.live.filter((f) => f.s1 > s0);
+    for (const f of this.live) sec.over.push(f);
+    this.occ = this.occ.filter((o) => o.s1 > s0 - 10);
 
-    // Breiten verteilen
-    const total = mods.reduce((a, m) => a + MOD_W[m], 0);
-    const gap = (HALF_W * 2 - total) / (mods.length + 1);
-    let cur = -HALF_W + gap;
-    for (const kind of mods) {
-      const w = MOD_W[kind];
-      const uc = cur + w / 2;
-      cur += w + gap;
-      const m: Module = { kind, uc, width: w, s0: s0 + 8, s1: s0 + len - 6, label: MODULE_LABEL[kind] };
-      this.buildModule(sec, m);
-      sec.modules.push(m);
-      len = Math.max(len, m.s1 - s0 + 6);
-      sec.signs.push({ x: this.cx(s0) + uc, z: s0 + 1, label: m.label, kind });
+    const dist = Math.max(0, s0 - START_FREE);
+    const d = Math.min(1, dist / 1400); // Schwierigkeit wächst mit der Strecke
+    if (sec.id === 0) {
+      // Einstieg: ein mittlerer Kicker fast in der Mitte und eine Box daneben
+      this.place(sec, 'kM', (r() - 0.5) * 10, START_FREE + 15);
+      this.place(sec, 'rail', 14 + r() * 8, START_FREE + 6);
+      this.place(sec, 'kS', -18 - r() * 8, START_FREE + 12);
     }
-    sec.s1 = s0 + len;
+    // Halfpipe und XXL zuerst versuchen, sonst finden die großen Brocken nie Platz
+    if (s0 - this.lastPipe > 300 && s0 > 150 && r() < 0.55) for (let i = 0; i < 4; i++) if (this.place(sec, 'pipe', (r() * 2 - 1) * 26, s0 + r() * BLOCK * 0.6)) break;
+    if (s0 - this.lastXXL > 380 && s0 > 300 && r() < 0.3 + d * 0.3) for (let i = 0; i < 3; i++) if (this.place(sec, 'xxl', (r() * 2 - 1) * 32, s0 + r() * BLOCK)) break;
+    const tries = 22 + Math.floor(d * 8);
+    for (let i = 0; i < tries; i++) {
+      const pipeOk = s0 - this.lastPipe > 300;
+      const xxlOk = s0 - this.lastXXL > 300;
+      const kind = this.pick<ObKind>([
+        ['kS', 9 - d * 5], ['kM', 11], ['kL', 7 + d * 4], ['gap', 3 + d * 4], ['xl', 2 + d * 3], ['xxl', xxlOk ? 1.2 + d * 3 : 0],
+        ['rail', 15], ['kickbox', 4], ['pipe', pipeOk ? 4 + d * 2 : 0], ['rollers', 3], ['line', 4 + d * 2], ['combo', 5],
+      ]);
+      const u = (r() * 2 - 1) * (HALF_W - 4);
+      const s = s0 + r() * BLOCK;
+      if (s < START_FREE) continue;
+      this.place(sec, kind, u, s);
+    }
+    // ein XXL sollte jeder früh einmal sehen
+    if (this.lastXXL < 0 && s0 > 380 && s0 < 700) for (let i = 0; i < 6 && this.lastXXL < 0; i++) this.place(sec, 'xxl', (r() * 2 - 1) * 30, s0 + r() * BLOCK);
 
-    // Bäume am Rand und zwischen den Spuren
-    for (let s = s0 - 10; s < sec.s1 + 10; s += 4 + r() * 4) {
+    for (const f of sec.features) {
+      sec.reach = Math.max(sec.reach, f.s1);
+      if (f.s1 > sec.s1) this.live.push(f);
+    }
+    for (const rl of sec.rails) sec.reach = Math.max(sec.reach, rl.maxZ);
+
+    // Bäume am Rand
+    for (let s = s0; s < sec.s1; s += 4 + r() * 4) {
       for (const side of [-1, 1]) {
         const u = side * (HALF_W + 5 + r() * 40);
         const sc = 0.8 + r() * 0.9, rot = r() * TAU;
@@ -237,76 +302,126 @@ export class Course {
         sec.trees.push({ x, z: s, s, scale: sc, rot });
       }
     }
-    const sorted = [...sec.modules].sort((a, b) => a.uc - b.uc);
-    for (let i = 0; i < sorted.length - 1; i++) {
-      const a = sorted[i], b = sorted[i + 1];
-      const free = b.uc - b.width / 2 - (a.uc + a.width / 2);
-      if (free < 5) continue;
-      const uMid = (a.uc + a.width / 2 + b.uc - b.width / 2) / 2;
-      for (let s = s0 + 20; s < sec.s1 - 20; s += 14 + r() * 16) {
-        const x = this.cx(s) + uMid + (r() - 0.5) * Math.min(3, free * 0.3);
-        sec.trees.push({ x, z: s, s, scale: 0.55 + r() * 0.35, rot: r() * TAU });
-      }
-    }
     return sec;
   }
 
-  private buildModule(sec: Section, m: Module) {
+  /** Versucht ein Element an (u, s) zu setzen (s = Beginn des Elements). */
+  private place(sec: Section, kind: ObKind, u: number, s: number): boolean {
     const r = this.rand;
-    if (m.kind === 'kickers') {
-      const seqs: KickerSize[][] = [['S', 'M', 'L'], ['M', 'L', 'L'], ['S', 'M', 'M', 'L'], ['M', 'M', 'L'], ['S', 'L', 'M']];
-      const seq = seqs[Math.floor(r() * seqs.length)];
-      let s = m.s0 + 4;
-      let gaps = 0;
-      for (const size of seq) {
-        // ab und zu ein Gap statt Table (nur M/L, höchstens eins pro Linie)
-        const gap = size !== 'S' && gaps === 0 && r() < 0.4;
-        if (gap) gaps++;
-        const k = new Kicker(m.uc + (r() - 0.5) * 3, s, size, this.grad(s), gap);
-        if (k.s1 > m.s1 && sec.features.length) break;
-        sec.features.push(k);
-        s = k.s1 + 5 + r() * 5;
-        m.s1 = Math.max(m.s1, k.s1);
-      }
-      if (gaps) m.label = 'KICKERS + GAP';
-    } else if (m.kind === 'bigair') {
-      const xxl = this.bigCount++ % 2 === 1 || r() < 0.3;
-      const gap = !xxl && r() < 0.45;
-      const k = new Kicker(m.uc, m.s0 + 10, xxl ? 'XXL' : 'XL', this.grad(m.s0 + 10), gap);
+    const PAD = 2.5;
+    const box = (u0: number, u1: number, a: number, b: number): Rect => ({ u0: u0 - PAD, u1: u1 + PAD, s0: a, s1: b });
+    const kicker = (size: KickerSize, uu: number, ss: number, gap = false) => new Kicker(uu, ss, size, this.slopeOver(ss, ss + 30), gap);
+
+    if (kind === 'kS' || kind === 'kM' || kind === 'kL' || kind === 'gap' || kind === 'xl' || kind === 'xxl') {
+      const size: KickerSize = kind === 'kS' ? 'S' : kind === 'kM' ? 'M' : kind === 'kL' ? 'L' : kind === 'gap' ? (r() < 0.5 ? 'M' : 'L') : kind === 'xl' ? 'XL' : 'XXL';
+      const gap = kind === 'gap' || (kind === 'xl' && r() < 0.35);
+      const k = kicker(size, u, s, gap);
+      const rc = box(k.u0, k.u1, s - APPROACH[size], k.s1 + 6);
+      if (!this.free(rc)) return false;
+      this.occ.push(rc);
       sec.features.push(k);
-      m.s1 = Math.max(m.s1, k.s1 + 4);
-      m.label = xxl ? 'XXL BIG AIR' : gap ? 'BIG GAP' : 'BIG AIR';
-    } else if (m.kind === 'pipe') {
-      const p = new Pipe(m.uc, m.s0, m.s1 - m.s0);
-      sec.features.push(p);
-    } else if (m.kind === 'rollers') {
-      sec.features.push(new Rollers(m.uc, m.s0 + 4, m.s1 - m.s0 - 8, r));
-    } else if (m.kind === 'rails') {
-      let s = m.s0 + 6;
-      const kinds = ['box', 'rail', 'kink', 'rainbow', 'long', 'down', 'flatdown', 'aframe', 'kickbox', 'kickbox'];
-      let last = '';
-      while (s < m.s1 - 12) {
-        let k = kinds[Math.floor(r() * kinds.length)];
-        if (k === last) k = kinds[(kinds.indexOf(k) + 1) % kinds.length];
-        last = k;
-        const u = m.uc + (r() - 0.5) * 9;
-        if (k === 'kickbox') {
-          // Mini-Kicker, dahinter eine erhöhte Box: man fliegt direkt drauf
-          const kk = new Kicker(u, s, 'MINI', this.grad(s));
-          const L = 10;
-          const b0 = kk.lipS + 1.4;
-          if (b0 + L > m.s1) break;
-          sec.features.push(kk);
-          sec.rails.push(this.makeRail('kickbox', u, b0, L));
-          s = b0 + L + 7 + r() * 6;
-          continue;
-        }
-        const L = k === 'long' ? 22 : k === 'rainbow' ? 11 : k === 'aframe' ? 14 : 12 + r() * 4;
-        if (s + L > m.s1) break;
-        sec.rails.push(this.makeRail(k, u, s, L));
-        s += L + 7 + r() * 6;
+      if (size === 'XXL') this.lastXXL = s;
+      if (size === 'XL' || size === 'XXL' || gap) {
+        const label = size === 'XXL' ? 'XXL' : size === 'XL' ? (gap ? 'BIG GAP' : 'BIG AIR') : 'GAP';
+        // Schild neben der Anfahrt, nicht darüber: sonst fährt die Kamera durch
+        const sz = s - APPROACH[size] * 0.7, su = u > 0 ? k.u0 - 2.2 : k.u1 + 2.2;
+        sec.signs.push({ x: this.cx(sz) + su, z: sz, label, kind: 'bigair' });
       }
+      return true;
     }
+    if (kind === 'line') {
+      // zwei bis drei Kicker hintereinander: eine kleine Sprung-Linie
+      const seqs: KickerSize[][] = [['S', 'M'], ['M', 'M'], ['M', 'L'], ['S', 'M', 'L'], ['M', 'L', 'L']];
+      const seq = seqs[Math.floor(r() * seqs.length)];
+      const ks: Kicker[] = [];
+      let ss = s;
+      for (const size of seq) {
+        const k = kicker(size, u + (r() - 0.5) * 2, ss, size !== 'S' && r() < 0.25);
+        ks.push(k);
+        ss = k.s1 + 6 + r() * 5;
+      }
+      const u0 = Math.min(...ks.map((k) => k.u0)), u1 = Math.max(...ks.map((k) => k.u1));
+      const rc = box(u0, u1, s - APPROACH[seq[0]], ks[ks.length - 1].s1 + 6);
+      if (!this.free(rc)) return false;
+      this.occ.push(rc);
+      sec.features.push(...ks);
+      return true;
+    }
+    if (kind === 'combo') {
+      // Kicker und direkt im Auslauf eine Rail (oder umgekehrt)
+      const railFirst = r() < 0.4;
+      const rk = this.railKind();
+      const L = this.railLen(rk);
+      if (railFirst) {
+        const rail = this.makeRail(rk, u, s, L);
+        const k = kicker(r() < 0.5 ? 'S' : 'M', u, s + L + 9);
+        const rc = box(Math.min(k.u0, u - 2), Math.max(k.u1, u + 2), s - 8, k.s1 + 6);
+        if (!this.free(rc)) return false;
+        this.occ.push(rc);
+        sec.rails.push(rail);
+        sec.features.push(k);
+      } else {
+        const k = kicker(r() < 0.6 ? 'S' : 'M', u, s);
+        const rs = k.s1 + 5;
+        const rail = this.makeRail(rk, u, rs, L);
+        const rc = box(Math.min(k.u0, u - 2), Math.max(k.u1, u + 2), s - APPROACH[k.size], rs + L + 6);
+        if (!this.free(rc)) return false;
+        this.occ.push(rc);
+        sec.features.push(k);
+        sec.rails.push(rail);
+      }
+      return true;
+    }
+    if (kind === 'rail') {
+      const rk = this.railKind();
+      const L = this.railLen(rk);
+      const rc = box(u - 1.2, u + 1.2, s - 8, s + L + 6);
+      if (!this.free(rc)) return false;
+      this.occ.push(rc);
+      sec.rails.push(this.makeRail(rk, u, s, L));
+      return true;
+    }
+    if (kind === 'kickbox') {
+      // Mini-Kicker, dahinter eine erhöhte Box: man fliegt direkt drauf
+      const kk = kicker('MINI', u, s);
+      const L = 10;
+      const b0 = kk.lipS + 1.4;
+      const rc = box(kk.u0, kk.u1, s - APPROACH.MINI, b0 + L + 6);
+      if (!this.free(rc)) return false;
+      this.occ.push(rc);
+      sec.features.push(kk);
+      sec.rails.push(this.makeRail('kickbox', u, b0, L));
+      return true;
+    }
+    if (kind === 'pipe') {
+      const len = 55 + r() * 35;
+      const p = new Pipe(u, s, len);
+      const rc = box(p.u0, p.u1, s - 12, p.s1 + 6);
+      if (!this.free(rc)) return false;
+      this.occ.push(rc);
+      sec.features.push(p);
+      sec.signs.push({ x: this.cx(s - 6) + (u > 0 ? p.u0 - 2.2 : p.u1 + 2.2), z: s - 6, label: 'HALFPIPE', kind: 'pipe' });
+      this.lastPipe = s;
+      return true;
+    }
+    if (kind === 'rollers') {
+      const f = new Rollers(u, s, 24 + r() * 22, r);
+      const rc = box(f.u0, f.u1, s - 6, f.s1 + 4);
+      if (!this.free(rc)) return false;
+      this.occ.push(rc);
+      sec.features.push(f);
+      return true;
+    }
+    return false;
+  }
+
+  private railKind() {
+    const kinds = ['box', 'rail', 'kink', 'rainbow', 'long', 'down', 'flatdown', 'aframe'];
+    return kinds[Math.floor(this.rand() * kinds.length)];
+  }
+
+  private railLen(k: string) {
+    return k === 'long' ? 22 : k === 'rainbow' ? 11 : k === 'aframe' ? 14 : 12 + this.rand() * 4;
   }
 
   private makeRail(kind: string, u: number, s: number, L: number): Rail {
@@ -376,7 +491,7 @@ export class Course {
   railsAhead(x: number, z: number): Rail[] {
     const out: Rail[] = [];
     for (const sec of this.sections) {
-      if (z < sec.s0 - 15 || z > sec.s1 + 5) continue;
+      if (z < sec.s0 - 15 || z > sec.reach + 5) continue;
       for (const r of sec.rails) if (x > r.minX - 3 && x < r.maxX + 3 && z > r.minZ - 11 && z < r.minZ + 4) out.push(r);
     }
     return out;
@@ -385,7 +500,7 @@ export class Course {
   railsNear(x: number, z: number): Rail[] {
     const out: Rail[] = [];
     for (const sec of this.sections) {
-      if (z < sec.s0 - 5 || z > sec.s1 + 5) continue;
+      if (z < sec.s0 - 5 || z > sec.reach + 5) continue;
       for (const r of sec.rails) if (x > r.minX && x < r.maxX && z > r.minZ && z < r.maxZ) out.push(r);
     }
     return out;

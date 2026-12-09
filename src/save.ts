@@ -12,6 +12,10 @@ export interface SaveData {
   totalTricks: number;
   muted: boolean;
   tutorial: number;
+  /** geschaffte Lauf-Ziele insgesamt (bestimmt die Schwierigkeit neuer Ziele) */
+  goalsDone: number;
+  runs: number;
+  bestRun: number;
 }
 
 export const SAVE_KEY = 'shred-park-v1';
@@ -32,6 +36,9 @@ export const DEFAULT_SAVE: SaveData = {
   totalTricks: 0,
   muted: false,
   tutorial: 0,
+  goalsDone: 0,
+  runs: 0,
+  bestRun: 0,
 };
 
 export function load(): SaveData {

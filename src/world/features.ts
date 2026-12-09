@@ -9,6 +9,8 @@ export interface SurfTag {
   design?: number;
   /** große Schanze: Taste lohnt sich */
   big?: boolean;
+  /** Kicker-Größe */
+  size?: KickerSize;
   /** Coping: Seite nach außen (+1 rechts, -1 links) */
   out?: number;
   /** Rampe: Strecke s des Sweet Spots in der Landung */
@@ -87,6 +89,8 @@ export class Kicker implements Feature {
     const a = (k.a * Math.PI) / 180;
     this.Lr = (2 * k.H) / Math.tan(a);
     this.Ht = k.H * (gap ? 0.78 : 0.84);
+    // Stufe von der Kante zum Tisch nicht zu steil: wer seitlich an der Kante vorbeifährt, soll nicht hängen bleiben
+    this.dz = Math.max(0.3, (k.H - this.Ht) * 1.3);
     this.w = k.w;
     this.wl = k.w + (size === 'XXL' ? 5 : 4);
     this.design = k.v;
@@ -170,7 +174,8 @@ export class Kicker implements Feature {
 
   /** halbe Breite der Oberfläche: Kicker schmal, Landung breiter */
   private hw(t: number) {
-    const k = smooth(0, 5, t - this.Lr - this.dz);
+    // der Tisch wird erst ab der Kante und über seine ganze Länge breiter: seitlich keine Wand
+    const k = smooth(0, Math.max(5, this.dz + this.Lt), t - this.Lr);
     return this.w / 2 + (this.wl - this.w) * 0.5 * k;
   }
 
@@ -188,7 +193,7 @@ export class Kicker implements Feature {
   tag(u: number, s: number): SurfTag | null {
     const t = s - this.s0;
     const du = Math.abs(u - this.uc);
-    if (t > 0 && t < this.Lr && du < this.w / 2 + 0.4) return { kind: 'ramp', design: this.design, big: this.big, landS: this.mini ? undefined : this.s0 + this.landAt };
+    if (t > 0 && t < this.Lr && du < this.w / 2 + 0.4) return { kind: 'ramp', design: this.design, big: this.big, size: this.size, landS: this.mini ? undefined : this.s0 + this.landAt };
     if (this.mini) return null;
     if (t > this.Lr + this.dz + this.Lt && t < this.s1 - this.s0 && du < this.wl / 2) return { kind: 'land' };
     return null;
@@ -218,7 +223,7 @@ export class Kicker implements Feature {
       ? [...range(tab, tab + this.Lb, 0.35), ...range(tab + this.Lb, kn - this.Lf, 3), ...range(kn - this.Lf, kn, 0.3)]
       : [...range(tab, tab + 5, 1), ...range(tab + 5, kn, 2.5)];
     return uniq([
-      ...range(s0, lip - 0.55, 0.55), lip - 0.5, lip - 0.02, lip, tab,
+      ...range(s0, lip - 0.55, 0.55), lip - 0.5, lip - 0.02, lip, ...range(lip, tab, 0.35), tab,
       ...deck, kn + 0.4,
       ...range(kn, ld, 0.5),
       ...range(ld, run, 1.2), s0 + this.landAt - 0.25, s0 + this.landAt + 0.25,

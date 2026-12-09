@@ -1,4 +1,5 @@
-// Anzeige beim Fahren: Punkte, Combo, Trick-Namen, Tempo, Hinweise.
+// Anzeige beim Fahren: Punkte, Combo, Trick-Namen, Tempo, Hinweise, Lauf-Ziele, Pistenplan.
+import { Goal, RunGoals } from '../goals';
 const $ = (id: string) => document.getElementById(id)!;
 const fmt = (n: number) => Math.round(n).toLocaleString('en-US');
 
@@ -16,6 +17,13 @@ export class Hud {
   private charge = $('charge');
   private chargeBar = this.charge.querySelector('i') as HTMLElement;
   private ring = document.getElementById('jumpRing') as unknown as SVGCircleElement;
+  private goalsEl = $('goals');
+  private tmFill = $('tmFill');
+  private tmDot = $('tmDot');
+  private toast = $('goalToast');
+  private toastTimer = 0;
+  private goalsOpen = 0;
+  private lastProg = -1;
   private lastCharge = -1;
   private shownPts = -1;
   private hintTimer = 0;
@@ -68,6 +76,62 @@ export class Hud {
     setTimeout(() => el.remove(), 2200);
   }
 
+  /** Ziel-Liste in ein <ol> schreiben (HUD, Pause, Auswertung). */
+  static fillGoals(el: HTMLElement, list: Goal[], withReward = true) {
+    el.textContent = '';
+    for (const g of list) {
+      const li = document.createElement('li');
+      li.className = g.done ? 'done' : '';
+      const m = document.createElement('i');
+      m.className = 'gmark';
+      const t = document.createElement('span');
+      t.textContent = g.text;
+      const e = document.createElement('em');
+      e.textContent = g.done ? (withReward ? `+${fmt(g.reward)}` : '') : RunGoals.progress(g) || (withReward ? `+${fmt(g.reward)}` : '');
+      li.append(m, t, e);
+      el.appendChild(li);
+    }
+  }
+
+  setGoals(list: Goal[], open = 6) {
+    Hud.fillGoals(this.goalsEl, list);
+    this.goalsOpen = open;
+    this.goalsEl.classList.remove('compact');
+  }
+
+  /** Ziel geschafft: Zeile grün, kurze Meldung in der Mitte. */
+  goalDone(list: Goal[], g: Goal) {
+    Hud.fillGoals(this.goalsEl, list);
+    const i = list.indexOf(g);
+    const li = this.goalsEl.children[i] as HTMLElement | undefined;
+    li?.classList.add('flash');
+    this.goalsOpen = Math.max(this.goalsOpen, 3);
+    this.goalsEl.classList.remove('compact');
+    this.toast.innerHTML = '';
+    const top = document.createElement('span');
+    top.textContent = 'Goal done';
+    const b = document.createElement('b');
+    b.textContent = `+${fmt(g.reward)}`;
+    const sm = document.createElement('small');
+    sm.textContent = g.text;
+    this.toast.append(top, b, sm);
+    this.toast.classList.add('on');
+    this.toastTimer = 2.4;
+  }
+
+  /** Zähl-Ziele (2/3) aktualisieren, ohne aufzuklappen. */
+  refreshGoals(list: Goal[]) {
+    Hud.fillGoals(this.goalsEl, list);
+  }
+
+  setProgress(f: number) {
+    const k = Math.max(0, Math.min(1, f));
+    if (Math.abs(k - this.lastProg) < 0.002) return;
+    this.lastProg = k;
+    this.tmFill.style.height = `${k * 100}%`;
+    this.tmDot.style.top = `${k * 100}%`;
+  }
+
   setSpeed(ms: number) {
     this.speed.textContent = String(Math.round(ms * 3.6));
   }
@@ -88,6 +152,15 @@ export class Hud {
   }
 
   update(dt: number) {
+    if (this.toastTimer > 0) {
+      this.toastTimer -= dt;
+      if (this.toastTimer <= 0) this.toast.classList.remove('on');
+    }
+    // auf großen Bildschirmen bleiben die Ziele stehen, sonst klappen sie nach ein paar Sekunden weg
+    if (this.goalsOpen > 0) {
+      this.goalsOpen -= dt;
+      if (this.goalsOpen <= 0 && window.innerWidth < 1000) this.goalsEl.classList.add('compact');
+    }
     if (this.hintTimer > 0) {
       this.hintTimer -= dt;
       if (this.hintTimer <= 0) this.hint.classList.remove('on');

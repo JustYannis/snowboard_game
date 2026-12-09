@@ -373,6 +373,36 @@ kbd.wide { padding: 2px 14px; }
 .switch[aria-checked='true'] i { transform: translateX(22px); }
 .pause-keys { margin: 0; font: 600 13px/1 var(--body); color: var(--muted); text-align: center; }
 
+/* Ziel-Listen in Pause und Auswertung */
+.goal-list { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 6px; }
+.goal-list li { display: flex; align-items: center; gap: 10px; padding: 9px 12px 9px 10px; border-radius: 11px; background: #fff; box-shadow: inset 0 0 0 1.5px var(--line); font: 600 14px/1.25 var(--body); }
+.goal-list li em { margin-left: auto; font: 700 13px/1 var(--body); font-style: normal; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.goal-list .gmark { box-shadow: inset 0 0 0 2px rgba(19, 37, 75, 0.35); }
+.goal-list li.done { background: #e9f7ee; box-shadow: inset 0 0 0 1.5px rgba(34, 165, 75, 0.35); }
+.goal-list li.done em { color: var(--green); }
+.goal-list .done .gmark { background: var(--green); }
+.goal-list .done .gmark::after { border-color: #fff; }
+.pause-goals h3 { margin: 4px 0 8px; font: 700 13px/1 var(--body); color: var(--muted); }
+
+/* Auswertung am Ziel */
+#runEnd { position: fixed; inset: 0; z-index: 8; background: rgba(12, 24, 51, 0.5); backdrop-filter: blur(4px); -webkit-backdrop-filter: blur(4px); display: grid; place-items: center; padding: 16px; overflow-y: auto; }
+.run-card { width: min(420px, 100%); background: var(--snow); border-radius: 22px; padding: 22px; display: flex; flex-direction: column; gap: 14px; animation: reveal-in 0.32s cubic-bezier(0.2, 1.3, 0.5, 1); }
+.run-card header { display: flex; align-items: baseline; justify-content: space-between; }
+.run-card h2 { margin: 0; font: 800 24px/1 var(--display); letter-spacing: -0.015em; }
+.run-time { font: 700 15px/1 var(--body); color: var(--muted); font-variant-numeric: tabular-nums; }
+.run-total { margin: 0; display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; }
+.run-total b { font: 900 46px/1 var(--display); letter-spacing: -0.02em; color: var(--orange); font-variant-numeric: tabular-nums; }
+.run-total span { font: 600 14px/1 var(--body); color: var(--muted); }
+.run-total em { align-self: center; margin-left: auto; font: 800 12px/1 var(--display); font-style: normal; color: #fff; background: var(--navy); padding: 6px 10px; border-radius: 99px; }
+.run-trick { margin: -4px 0 0; font: 600 15px/1.3 var(--body); }
+.run-trick b { font-weight: 800; }
+.run-stats { margin: 0; display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.run-stats div { padding: 10px 12px; border-radius: 12px; background: #fff; box-shadow: inset 0 0 0 1.5px var(--line); }
+.run-stats dt { font: 600 12px/1 var(--body); color: var(--muted); }
+.run-stats dd { margin: 6px 0 0; font: 800 18px/1 var(--display); font-variant-numeric: tabular-nums; }
+.run-btns { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 2px; }
+.run-btns .btn { width: 100%; padding-left: 10px; padding-right: 10px; }
+
 /* ------------------------------------------------------------ HUD beim Fahren */
 
 #hud { position: fixed; inset: 0; z-index: 2; pointer-events: none; color: #fff; }
@@ -415,6 +445,36 @@ body.touch .hint { bottom: auto; top: calc(150px + var(--safe-t)); }
 .charge.on { opacity: 1; }
 .charge i { display: block; height: 100%; background: var(--orange); transform-origin: left; transform: scaleX(0); }
 body.touch .charge { display: none; }
+
+/* Lauf-Ziele links */
+.goals { position: absolute; left: calc(14px + var(--safe-l)); top: calc(62px + var(--safe-t)); margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 5px; max-width: 260px; transition: opacity 0.3s; }
+.goals li { display: flex; align-items: center; gap: 8px; padding: 6px 10px 6px 7px; border-radius: 10px; background: rgba(19, 37, 75, 0.62); font: 600 13px/1.25 var(--body); transition: background 0.3s, opacity 0.3s; }
+.goals li em { margin-left: auto; padding-left: 6px; font: 700 12px/1 var(--body); font-style: normal; color: var(--ice); font-variant-numeric: tabular-nums; }
+.goals li.done { background: rgba(34, 165, 75, 0.78); }
+.goals li.done span { text-decoration: line-through; text-decoration-thickness: 1.5px; opacity: 0.85; }
+.goals li.flash { animation: goal-flash 0.7s ease-out; }
+@keyframes goal-flash { 0% { transform: scale(1); } 30% { transform: scale(1.08); background: var(--green); } 100% { transform: scale(1); } }
+.gmark { flex: none; width: 15px; height: 15px; border-radius: 50%; box-shadow: inset 0 0 0 2px rgba(255, 255, 255, 0.85); position: relative; }
+.done .gmark { background: #fff; box-shadow: none; }
+.done .gmark::after { content: ''; position: absolute; left: 5px; top: 2px; width: 4px; height: 8px; border: solid var(--green); border-width: 0 2.4px 2.4px 0; transform: rotate(45deg); }
+/* eingeklappt: nur noch drei Haken-Kreise unter dem Punktestand */
+.goals.compact { flex-direction: row; gap: 4px; }
+.goals.compact li { padding: 5px; }
+.goals.compact li span, .goals.compact li em { display: none; }
+
+/* Mini-Pistenplan rechts: oben Start, unten Ziel */
+.trailmap { position: absolute; right: calc(24px + var(--safe-r)); top: 50%; height: 150px; width: 14px; transform: translateY(-50%); }
+.trailmap i { position: absolute; display: block; }
+.tm-line { left: 5px; top: 0; bottom: 0; width: 4px; border-radius: 2px; background: rgba(19, 37, 75, 0.35); }
+.tm-fill { left: 5px; top: 0; width: 4px; height: 0; border-radius: 2px; background: #fff; }
+.tm-dot { left: 0; top: 0; width: 14px; height: 14px; margin-top: -7px; border-radius: 50%; background: var(--orange); box-shadow: 0 0 0 2.5px #fff, 0 2px 6px rgba(12, 24, 51, 0.4); }
+.tm-flag { left: -3px; bottom: -12px; width: 20px; height: 12px; border-radius: 2px; background: conic-gradient(var(--navy) 25%, #fff 0 50%, var(--navy) 0 75%, #fff 0) 0 0 / 10px 6px; box-shadow: 0 0 0 1.5px #fff; }
+body.touch .trailmap { top: calc(78px + var(--safe-t)); transform: none; height: 110px; right: calc(26px + var(--safe-r)); }
+
+.goal-toast { position: absolute; left: 50%; top: calc(170px + var(--safe-t)); transform: translate(-50%, -8px); padding: 9px 16px 10px; border-radius: 12px; background: var(--green); box-shadow: inset 0 -3px 0 rgba(0, 0, 0, 0.18), 0 8px 24px -10px rgba(12, 24, 51, 0.6); font: 700 15px/1.25 var(--body); white-space: nowrap; opacity: 0; transition: opacity 0.25s, transform 0.25s; }
+.goal-toast b { font: 800 15px/1 var(--display); margin-left: 8px; }
+.goal-toast small { display: block; font: 600 12px/1.3 var(--body); opacity: 0.88; }
+.goal-toast.on { opacity: 1; transform: translate(-50%, 0); }
 
 /* Handy-Steuerung */
 #pad { position: fixed; z-index: 2; left: 22%; top: 78%; width: 150px; height: 72px; border-radius: 40px; background: rgba(19, 37, 75, 0.28); box-shadow: inset 0 0 0 2px rgba(255, 255, 255, 0.55); transform: translate(-50%, -50%); pointer-events: none; opacity: 0; transition: opacity 0.15s; }
@@ -480,11 +540,21 @@ body.touch.riding #jumpBtn { opacity: 0.94; }
   .crate-foot { min-height: 0; gap: 8px; }
   #jumpBtn { width: 92px; height: 92px; font-size: 17px; }
   #feed { top: calc(70px + var(--safe-t)); }
+  .goals { top: calc(54px + var(--safe-t)); }
+  .goals li { font-size: 12px; padding: 4px 9px 4px 6px; }
+  .trailmap { height: 100px; }
+  .run-card { padding: 16px 18px; gap: 10px; }
+  .run-total b { font-size: 34px; }
+  .run-stats div { padding: 8px 10px; }
+  .goal-list li { padding: 6px 10px; font-size: 13px; }
   .trick { font-size: 21px; }
   .trick.big { font-size: 25px; }
 }
 
 @media (max-width: 640px) {
+  .run-stats dd { font-size: 15px; }
+  .run-btns .btn { font-size: 15px; }
+  .goals { max-width: 210px; }
   .menu-top { flex-direction: column; gap: 10px; }
   .logo { font-size: 44px; }
   .menu-bottom { flex-direction: column-reverse; align-items: stretch; gap: 14px; }

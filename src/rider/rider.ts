@@ -57,6 +57,10 @@ export class Rider {
 
   constructor(course: Course, scene: THREE.Scene) {
     this.phys = new RiderPhysics(course);
+    // an der Pipe-Wand umgedreht: sichtbar weich um 180° mitdrehen
+    this.phys.onFakie = () => {
+      this.switchOff = -Math.PI;
+    };
     scene.add(this.rig.root);
   }
 
@@ -115,8 +119,10 @@ export class Rider {
     } else {
       // Boden: Board liegt auf der Fläche, zeigt in Board-Richtung (yaw), kippt in die Kurve
       const n = p.normal;
-      let fwd = tmpA.set(Math.sin(p.yaw), 0, Math.cos(p.yaw));
-      fwd.addScaledVector(n, -fwd.dot(n)).normalize();
+      let fwd = tmpA.copy(p.heading);
+      fwd.addScaledVector(n, -fwd.dot(n));
+      if (fwd.lengthSq() < 1e-6) fwd.set(Math.sin(p.yaw), 0, Math.cos(p.yaw)).addScaledVector(n, -Math.sin(p.yaw) * n.x - Math.cos(p.yaw) * n.z);
+      fwd.normalize();
       const right = tmpB.crossVectors(n, fwd).normalize();
       fwd = tmpC.crossVectors(right, n).normalize();
       tmpM.makeBasis(right, n, fwd);

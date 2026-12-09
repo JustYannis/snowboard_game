@@ -17,6 +17,12 @@ export interface CamInput {
   fallYaw: number;
   hub: boolean;
   dt: number;
+  /** in der Halfpipe: Kamera folgt der Pipe statt der Fahrt von Wand zu Wand */
+  pipe?: boolean;
+  /** Kurvenstärke (Drehrate mal Tempo) für leichtes Neigen */
+  turn?: number;
+  /** vorhergesagte Flugzeit des aktuellen Sprungs */
+  airTotal?: number;
 }
 
 export class CamRig {
@@ -30,6 +36,16 @@ export class CamRig {
   private airYaw = 0;
   private first = true;
   private height = 3.4;
+  private bigK = 0;
+  private pipeK = 0;
+  private roll = 0;
+  private dip = 0;
+  private dipV = 0;
+
+  /** Landung: Kamera federt kurz ein. */
+  land(strength: number) {
+    this.dipV -= 2.2 + strength * 3.5;
+  }
 
   constructor(private course: Course) {
     this.cam = new THREE.PerspectiveCamera(62, 1, 0.2, 1400);
@@ -69,14 +85,18 @@ export class CamRig {
     let target: number;
     if (r.mode === 'air') target = this.airYaw;
     else {
-      target = r.speed > 2 ? lerpAngle(r.fallYaw, velYaw, 0.6) : r.fallYaw;
+      target = r.pipe ? r.fallYaw : r.speed > 2 ? lerpAngle(r.fallYaw, velYaw, 0.6) : r.fallYaw;
       this.airYaw = target;
     }
-    this.yaw = this.first ? target : lerpAngle(this.yaw, target, Math.min(1, dt * 2.6));
+    this.yaw = this.first ? target : lerpAngle(this.yaw, target, Math.min(1, dt * (r.pipe ? 1.6 : 2.6)));
     const sp = r.speed;
     const k = Math.max(0, Math.min(1, (sp - 8) / 18));
-    const dist = 6.2 + k * 2.3 + (r.mode === 'air' ? 1.2 : 0);
-    const wantH = 3.3 + k * 1.0 + (r.mode === 'air' ? 0.6 : 0);
+    // große Sprünge: weiter raus und höher, damit man die ganze Flugbahn sieht
+    const big = r.mode === 'air' ? Math.max(0, Math.min(1, ((r.airTotal ?? 0) - 0.9) / 1.4)) : 0;
+    this.bigK += (big - this.bigK) * Math.min(1, dt * (big > this.bigK ? 2.5 : 1.2));
+    this.pipeK += ((r.pipe ? 1 : 0) - this.pipeK) * Math.min(1, dt * 1.5);
+    const dist = 6.2 + k * 2.3 + (r.mode === 'air' ? 0.8 : 0) + this.bigK * 3 + this.pipeK * 2.4;
+    const wantH = 3.3 + k * 1.0 + (r.mode === 'air' ? 0.4 : 0) + this.bigK * 1.3 + this.pipeK * 1.8;
     this.height += (wantH - this.height) * Math.min(1, dt * 2);
     const bx = -Math.sin(this.yaw), bz = -Math.cos(this.yaw);
     const want = new THREE.Vector3(r.pos.x + bx * dist, r.pos.y + this.height, r.pos.z + bz * dist);
@@ -91,19 +111,36 @@ export class CamRig {
       this.pos.y += (want.y - this.pos.y) * Math.min(1, dt * (r.mode === 'air' ? 3.5 : 6));
       if (this.pos.y < gy - 0.4) this.pos.y = gy - 0.4;
     }
-    const lookWant = new THREE.Vector3(r.pos.x - bx * 5.5, r.pos.y + 0.5, r.pos.z - bz * 5.5);
+    const lookWant = new THREE.Vector3(r.pos.x - bx * 5.5, r.pos.y + 0.5 + this.pipeK * 0.6, r.pos.z - bz * 5.5);
     if (this.first) this.look.copy(lookWant);
     else this.look.lerp(lookWant, Math.min(1, dt * 8));
     this.first = false;
 
+    // Federung nach Landungen
+    this.dipV += (-70 * this.dip - 11 * this.dipV) * Math.min(dt, 0.05);
+    this.dip += this.dipV * Math.min(dt, 0.05);
+
     c.position.copy(this.pos);
+    c.position.y += this.dip * 0.7;
     if (this.shake > 0) {
       this.shake = Math.max(0, this.shake - dt * 2.5);
       const s = this.shake * this.shake * 0.35;
       c.position.x += (Math.random() - 0.5) * s;
       c.position.y += (Math.random() - 0.5) * s;
     }
+    // bei hohem Tempo zittert das Bild ganz leicht
+    if (r.mode !== 'air' && sp > 17) {
+      const j = (sp - 17) * 0.0022;
+      c.position.x += (Math.random() - 0.5) * j;
+      c.position.y += (Math.random() - 0.5) * j;
+    }
+    this.look.y += this.dip * 0.3;
     c.lookAt(this.look);
+    this.look.y -= this.dip * 0.3;
+    // in Kurven leicht mitneigen
+    const rollT = r.mode === 'ground' ? Math.max(-0.055, Math.min(0.055, (r.turn ?? 0) * 0.0028)) : 0;
+    this.roll += (rollT - this.roll) * Math.min(1, dt * 4);
+    c.rotateZ(this.roll);
     this.punch = Math.max(0, this.punch - dt * 2);
     const fov = 60 + k * 17 + this.punch * 8;
     c.fov += (fov - c.fov) * Math.min(1, dt * 4);
