@@ -761,7 +761,7 @@ export class WorldView {
 
     // Beachflags neben dem Tor
     const flagCols = [ORANGE, 0xd6eeff, NAVY];
-    [-12, -15, -18, 12, 15, 18].forEach((x, i) => {
+    [-19, -22, -25, 19, 22, 25].forEach((x, i) => {
       const z = z0 - 3 - (i % 3) * 2.5, y = gy(x, z);
       parts.push(paint(place(new THREE.CylinderGeometry(0.05, 0.06, 4, 5), x, y + 2, z), 0xdfe6ee));
       box(0.06, 2.6, 0.8, x, y + 2.55, z + 0.42, flagCols[i % 3], 0, 0.04);

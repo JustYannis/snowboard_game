@@ -423,7 +423,7 @@ export class Course {
       return true;
     }
     if (kind === 'pipe') {
-      const len = 55 + r() * 35;
+      const len = 75 + r() * 45;
       const p = new Pipe(u, s, len);
       const rc = box(p.u0, p.u1, s - 12, p.s1 + 6);
       if (!this.free(rc)) return false;

@@ -95,8 +95,8 @@ export class CamRig {
     const big = r.mode === 'air' ? Math.max(0, Math.min(1, ((r.airTotal ?? 0) - 0.9) / 1.4)) : 0;
     this.bigK += (big - this.bigK) * Math.min(1, dt * (big > this.bigK ? 2.5 : 1.2));
     this.pipeK += ((r.pipe ? 1 : 0) - this.pipeK) * Math.min(1, dt * 1.5);
-    const dist = 6.2 + k * 2.3 + (r.mode === 'air' ? 0.8 : 0) + this.bigK * 3 + this.pipeK * 2.4;
-    const wantH = 3.3 + k * 1.0 + (r.mode === 'air' ? 0.4 : 0) + this.bigK * 1.3 + this.pipeK * 1.8;
+    const dist = 6.2 + k * 2.3 + (r.mode === 'air' ? 0.8 : 0) + this.bigK * 2.4 + this.pipeK * 1.8;
+    const wantH = 3.3 + k * 1.0 + (r.mode === 'air' ? 0.4 : 0) + this.bigK * 1.2 + this.pipeK * 1.5;
     this.height += (wantH - this.height) * Math.min(1, dt * 2);
     const bx = -Math.sin(this.yaw), bz = -Math.cos(this.yaw);
     const want = new THREE.Vector3(r.pos.x + bx * dist, r.pos.y + this.height, r.pos.z + bz * dist);

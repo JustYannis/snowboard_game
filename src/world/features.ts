@@ -17,6 +17,8 @@ export interface SurfTag {
   landS?: number;
   /** Halfpipe: Mitte (u) */
   pc?: number;
+  /** Halfpipe: Wandhöhe 0..1 (Ein-/Auslauf flacher) */
+  pf?: number;
 }
 
 export interface Feature {
@@ -295,8 +297,8 @@ export class Pipe implements Feature {
     if (t < 0 || t > this.len) return null;
     const d = Math.abs(u - this.uc) - this.fw / 2;
     const f = this.fade(t);
-    if (f > 0.8 && d > this.dTop - 0.7 && d <= this.dTop + 0.08) return { kind: 'coping', out: Math.sign(u - this.uc), design: this.design, pc: this.uc };
-    if (d < this.dTop) return { kind: 'pipe', design: this.design, pc: this.uc };
+    if (f > 0.8 && d > this.dTop - 0.7 && d <= this.dTop + 0.08) return { kind: 'coping', out: Math.sign(u - this.uc), design: this.design, pc: this.uc, pf: f };
+    if (d < this.dTop) return { kind: 'pipe', design: this.design, pc: this.uc, pf: f };
     return null;
   }
 

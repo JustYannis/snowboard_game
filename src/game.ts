@@ -612,10 +612,10 @@ export class Game {
     this.hud.setPoints(this.save.points, true);
     this.audio.bank(gain);
     this.persist();
-    if (!this.tut.top && this.save.points >= 1500 && this.save.tutorial < 3) {
+    if (!this.tut.top && this.save.points >= CRATES[0].price && this.save.tutorial < 3) {
       this.tut.top = true;
       this.save.tutorial = 3;
-      this.hud.showHint('Enough points for a crate! Pause and ride the lift up to open one.', 5);
+      this.hud.showHint('Enough points for a crate! Open one at the top after this run.', 5);
     }
   }
 

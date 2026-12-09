@@ -300,16 +300,18 @@ export class RiderPhysics {
     // wer ziemlich direkt die Wand hochfährt, kommt über die Kante; Halten lädt eine höhere Air
     if (inPipe && !bailing) {
       const along = this.vel.dot(pA);
-      if (along > 12.5) this.vel.addScaledVector(pA, (12.5 - along) * Math.min(1, dt * 2));
+      if (along > 10.5) this.vel.addScaledVector(pA, (10.5 - along) * Math.min(1, dt * 2.5));
       const u = this.pos.x - c.cx(this.pos.z) - tag!.pc!;
       const { fw, R, th } = PIPE_DIM;
       const dw = Math.abs(u) - fw / 2;
+      // im Ein- und Auslauf (Wand noch flach) kein Schwung: sonst fliegt man seitlich raus
+      const pf = clamp(((tag!.pf ?? 1) - 0.75) / 0.2, 0, 1);
       if (dw > 0 && dw < R * Math.sin(th)) {
         // Tempo quer über den Querschnitt (in der Fläche); aufwärts, wenn es zur Kante zeigt
         const vt = this.vel.dot(pT);
         const upward = vt * Math.sign(u) > 0;
-        const direct = clamp((Math.abs(vt) / Math.max(sp, 0.1) - 0.4) / 0.3, 0, 1);
-        if (upward && Math.abs(vt) > 3.5 && direct > 0) {
+        const direct = clamp((Math.abs(vt) / Math.max(sp, 0.1) - 0.22) / 0.28, 0, 1) * pf;
+        if (upward && Math.abs(vt) > 2.5 && direct > 0) {
           const hh = R - Math.sqrt(R * R - dw * dw);
           const exit = 7 + 2 * (this.holding ? this.charge : 0);
           const need = Math.sqrt(exit * exit + 2 * G * Math.max(0, R * (1 - Math.cos(th)) - hh));
