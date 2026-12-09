@@ -27,6 +27,7 @@ export class Hud {
   private lastCharge = -1;
   private shownPts = -1;
   private hintTimer = 0;
+  private pendingHint: { html: string; secs: number } | null = null;
 
   show(on: boolean) {
     this.root.classList.toggle('hidden', !on);
@@ -95,6 +96,9 @@ export class Hud {
 
   setGoals(list: Goal[], open = 6) {
     Hud.fillGoals(this.goalsEl, list);
+    this.pendingHint = null;
+    this.hintTimer = 0;
+    this.hint.classList.remove('on');
     this.goalsOpen = open;
     this.goalsEl.classList.remove('compact');
   }
@@ -105,8 +109,10 @@ export class Hud {
     const i = list.indexOf(g);
     const li = this.goalsEl.children[i] as HTMLElement | undefined;
     li?.classList.add('flash');
-    this.goalsOpen = Math.max(this.goalsOpen, 3);
-    this.goalsEl.classList.remove('compact');
+    if (!this.hintCovers()) {
+      this.goalsOpen = Math.max(this.goalsOpen, 3);
+      this.goalsEl.classList.remove('compact');
+    }
     this.toast.innerHTML = '';
     const top = document.createElement('span');
     top.textContent = 'Goal done';
@@ -145,10 +151,29 @@ export class Hud {
     if (this.ring) this.ring.style.strokeDashoffset = String(289 * (1 - k));
   }
 
-  showHint(html: string, secs = 4) {
+  /** Auf dem Handy teilen sich Hinweis und Ziel-Liste den Platz oben: kein Überlappen. */
+  private small() {
+    return document.body.classList.contains('touch') && window.innerWidth < 1000;
+  }
+
+  private hintCovers() {
+    return this.small() && this.hintTimer > 0;
+  }
+
+  /** waitGoals: auf dem Handy erst zeigen, wenn die Ziel-Liste eingeklappt ist */
+  showHint(html: string, secs = 4, waitGoals = false) {
+    if (waitGoals && this.small() && this.goalsOpen > 0) {
+      this.pendingHint = { html, secs };
+      return;
+    }
+    this.pendingHint = null;
     this.hint.innerHTML = html;
     this.hint.classList.add('on');
     this.hintTimer = secs;
+    if (this.small()) {
+      this.goalsOpen = 0;
+      this.goalsEl.classList.add('compact');
+    }
   }
 
   update(dt: number) {
@@ -160,6 +185,9 @@ export class Hud {
     if (this.goalsOpen > 0) {
       this.goalsOpen -= dt;
       if (this.goalsOpen <= 0 && window.innerWidth < 1000) this.goalsEl.classList.add('compact');
+    } else if (this.pendingHint) {
+      const h = this.pendingHint;
+      this.showHint(h.html, h.secs);
     }
     if (this.hintTimer > 0) {
       this.hintTimer -= dt;

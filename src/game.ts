@@ -371,7 +371,7 @@ export class Game {
     this.hud.setProgress(0);
     if (!this.tut.steer && this.save.tutorial < 3) {
       this.tut.steer = true;
-      this.hud.showHint(this.isTouch ? 'Drag your left thumb to steer. Pick any line you like.' : 'Steer with <kbd>A</kbd> <kbd>D</kbd>. Pick any line you like.', 5);
+      this.hud.showHint(this.isTouch ? 'Drag your left thumb to steer. Pick any line you like.' : 'Steer with <kbd>A</kbd> <kbd>D</kbd>. Pick any line you like.', 5, true);
     }
   }
 

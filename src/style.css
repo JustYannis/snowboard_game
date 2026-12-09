@@ -439,7 +439,10 @@ body.touch .speed { left: 50%; transform: translateX(-50%); }
 
 .hint { position: absolute; left: 50%; bottom: calc(70px + var(--safe-b)); transform: translateX(-50%) translateY(8px); width: max-content; max-width: min(92vw, 560px); padding: 11px 16px; border-radius: 12px; background: rgba(19, 37, 75, 0.88); font: 600 16px/1.45 var(--body); text-align: center; opacity: 0; transition: opacity 0.25s, transform 0.25s; }
 .hint.on { opacity: 1; transform: translateX(-50%); }
-body.touch .hint { bottom: auto; top: calc(150px + var(--safe-t)); }
+body.touch .hint { bottom: auto; top: calc(160px + var(--safe-t)); max-width: calc(100vw - 92px); }
+@media (max-height: 500px) {
+  body.touch .hint { top: calc(142px + var(--safe-t)); padding: 7px 14px; font-size: 15px; line-height: 1.35; }
+}
 
 .charge { position: absolute; left: 50%; bottom: calc(26px + var(--safe-b)); width: 180px; height: 8px; margin-left: -90px; border-radius: 4px; background: rgba(19, 37, 75, 0.45); overflow: hidden; opacity: 0; transition: opacity 0.15s; }
 .charge.on { opacity: 1; }
