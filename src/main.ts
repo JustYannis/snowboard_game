@@ -1,6 +1,9 @@
-import '@fontsource/bungee/latin-400.css';
-import '@fontsource/barlow-condensed/latin-700.css';
-import '@fontsource/barlow-condensed/latin-800-italic.css';
+import '@fontsource/unbounded/latin-700.css';
+import '@fontsource/unbounded/latin-800.css';
+import '@fontsource/unbounded/latin-900.css';
+import '@fontsource/archivo/latin-500.css';
+import '@fontsource/archivo/latin-600.css';
+import '@fontsource/archivo/latin-700.css';
 import './style.css';
 import { Game } from './game';
 

@@ -15,6 +15,8 @@ export class Hud {
   private hint = $('hint');
   private charge = $('charge');
   private chargeBar = this.charge.querySelector('i') as HTMLElement;
+  private ring = document.getElementById('jumpRing') as unknown as SVGCircleElement;
+  private lastCharge = -1;
   private shownPts = -1;
   private hintTimer = 0;
 
@@ -38,7 +40,7 @@ export class Hud {
     this.combo.classList.toggle('on', on);
     if (!on) return;
     this.comboPts.textContent = fmt(points);
-    this.comboMult.textContent = String(mult);
+    this.comboMult.textContent = Number.isInteger(mult) ? String(mult) : mult.toFixed(1);
     this.comboBar.style.transform = `scaleX(${Math.max(0, Math.min(1, timeLeft))})`;
   }
 
@@ -71,8 +73,12 @@ export class Hud {
   }
 
   setCharge(v: number, on: boolean) {
+    const k = on ? v : 0;
+    if (Math.abs(k - this.lastCharge) < 0.01) return;
+    this.lastCharge = k;
     this.charge.classList.toggle('on', on);
-    this.chargeBar.style.transform = `scaleX(${v})`;
+    this.chargeBar.style.transform = `scaleX(${k})`;
+    if (this.ring) this.ring.style.strokeDashoffset = String(289 * (1 - k));
   }
 
   showHint(html: string, secs = 4) {

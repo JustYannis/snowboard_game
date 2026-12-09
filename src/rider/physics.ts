@@ -32,8 +32,10 @@ export interface InputState {
 
 const UP = new THREE.Vector3(0, 1, 0);
 const tmpN = new THREE.Vector3(), tmpV = new THREE.Vector3(), tmpQ = new THREE.Quaternion(), tmpP = new THREE.Vector3();
-const pL = new THREE.Vector3(), pA = new THREE.Vector3(), pN = new THREE.Vector3();
+const pL = new THREE.Vector3(), pA = new THREE.Vector3(), pN = new THREE.Vector3(), tmpB = new THREE.Vector3();
 const yawOf = (v: THREE.Vector3) => Math.atan2(v.x, v.z);
+const clamp = (x: number, a: number, b: number) => (x < a ? a : x > b ? b : x);
+const NO_INPUT: InputState = { steer: 0, hold: false, brake: false };
 export const wrapPi = (a: number) => {
   a = (a + Math.PI) % (Math.PI * 2);
   if (a < 0) a += Math.PI * 2;
@@ -52,6 +54,10 @@ export class RiderPhysics {
   airT = 0;
   airTotal = 0;
   turnRate = 0;
+  /** Rutschwinkel zwischen Board und Fahrtrichtung (rad) */
+  slip = 0;
+  /** > 0: gestürzt, keine Kontrolle */
+  bailT = 0;
   tag: SurfTag | null = null;
   frozen = true;
   /** Grind */
@@ -68,14 +74,18 @@ export class RiderPhysics {
   private lastRampTag: SurfTag | null = null;
   private airKind: LaunchKind = 'ollie';
   private lift = 0;
+  private brakeSide = 0;
   private wasHolding = false;
   private holdTime = 0;
+  private slamAcc = 0;
 
   onLaunch?: (l: Launch) => void;
   onLand?: (l: Landing) => void;
   onGrindStart?: (r: Rail) => void;
   onGrindEnd?: () => void;
   onBonk?: () => void;
+  /** am Boden gegen eine steile Wand gefahren */
+  onSlam?: () => void;
   onOllie?: () => void;
   treeQuery?: (x: number, z: number) => { x: number; z: number; r: number }[];
 
@@ -108,7 +118,17 @@ export class RiderPhysics {
     this.yaw = yaw;
     this.charge = 0;
     this.rail = null;
+    this.bailT = 0;
+    this.slip = 0;
     this.course.normal(x, z, this.normal);
+  }
+
+  /** Sturz: kurz keine Kontrolle, rutscht aus. */
+  bail() {
+    this.bailT = 1.35;
+    this.charge = 0;
+    this.popPending = -1;
+    this.holding = false;
   }
 
   push(speed: number) {
@@ -128,6 +148,15 @@ export class RiderPhysics {
 
   private step(dt: number, inp: InputState) {
     if (this.frozen) return;
+    if (this.bailT > 0) {
+      this.bailT -= dt;
+      inp = NO_INPUT;
+      if (this.bailT <= 0) {
+        this.bailT = 0;
+        this.wasHolding = false;
+        this.yaw = yawOf(this.vel);
+      }
+    }
     // Lenkung weich nachziehen
     this.steer += (inp.steer - this.steer) * Math.min(1, dt * 10);
     const pressed = inp.hold && !this.wasHolding;
@@ -170,61 +199,73 @@ export class RiderPhysics {
     if (vn < 0) this.vel.addScaledVector(nrm, -vn);
 
     let sp = this.vel.length();
-    // Lenken: Geschwindigkeit um die Flächennormale drehen
-    const turn = 2.15 * (sp < 6 ? 1.3 : 1);
-    let w = -this.steer * turn;
-    // in der Halfpipe wählt Lenken nur die Wand; Schwerkraft und Schwung machen den Rest
-    if ((tag?.kind === 'pipe' || tag?.kind === 'coping') && tag.pc !== undefined) w *= 0.1;
-    if (Math.abs(inp.steer) < 0.05 && !tag) {
-      // ohne Eingabe sanft Richtung Falllinie
-      const fall = Math.atan2(c.cx(this.pos.z + 6) - c.cx(this.pos.z), 6);
-      const d = wrapPi(fall - yawOf(this.vel));
-      w += Math.max(-0.5, Math.min(0.5, d * 0.8));
-    }
-    // nie bergauf drehen: Fahrtrichtung bleibt innerhalb ±77° der Falllinie (außer in der Halfpipe)
     const pipeZone = tag?.kind === 'pipe' || tag?.kind === 'coping';
-    if (!pipeZone && sp > 0.5) {
-      const fallY = Math.atan2(c.cx(this.pos.z + 6) - c.cx(this.pos.z), 6);
-      const dv = wrapPi(yawOf(this.vel) - fallY);
-      const lim = 1.35;
-      if (Math.abs(dv) > lim) {
-        if (Math.sign(w) === Math.sign(dv)) w = 0;
-        w -= Math.sign(dv) * Math.min(3, (Math.abs(dv) - lim) * 8 + 0.4);
-      }
+    const bailing = this.bailT > 0;
+    const velY = sp > 0.4 ? yawOf(this.vel) : this.yaw;
+
+    // Board-Richtung (yaw) lenken: langsam wendig, schnell träger
+    const k = clamp((sp - 5) / 20, 0, 1);
+    const steering = Math.abs(inp.steer) > 0.05;
+    let w = -this.steer * (2.7 - 1.15 * k);
+    if (pipeZone) w *= 0.25;
+    // ohne Eingabe (oder in der Pipe) legt sich das Board in die Fahrtrichtung;
+    // fast im Stand dreht es sich hangabwärts, damit man nirgends hängen bleibt
+    if (!steering || pipeZone) {
+      let aim = velY;
+      if (sp < 2.5 && !pipeZone && Math.hypot(nrm.x, nrm.z) > 0.02) aim = Math.atan2(nrm.x, nrm.z);
+      w += clamp(wrapPi(aim - this.yaw) * (pipeZone ? 10 : 3.5), -3, 3);
     }
-    // Rail-Magnet: wer grob auf eine Rail zufährt, wird sanft auf die Linie gezogen
-    if (!pipeZone && sp > 5) w += this.railMagnet(inp);
-    if (sp > 0.5) {
-      tmpQ.setFromAxisAngle(nrm, w * dt);
-      this.vel.applyQuaternion(tmpQ);
+    // Bremsen: Board quer stellen
+    if (inp.brake && sp > 2) {
+      if (!this.brakeSide) this.brakeSide = Math.sign(-this.steer) || (wrapPi(this.yaw - velY) >= 0 ? 1 : -1);
+      w = clamp(wrapPi(velY + this.brakeSide * 1.3 - this.yaw) * 8, -5, 5);
+    } else this.brakeSide = 0;
+    this.yaw = wrapPi(this.yaw + w * dt);
+    // nie bergauf: Board bleibt innerhalb ±83° der Falllinie (außer in der Halfpipe)
+    if (!pipeZone) {
+      const fallY = Math.atan2(c.cx(this.pos.z + 6) - c.cx(this.pos.z), 6);
+      const dv = wrapPi(this.yaw - fallY);
+      const lim = 1.45;
+      if (Math.abs(dv) > lim) this.yaw = wrapPi(this.yaw - Math.sign(dv) * Math.min(Math.abs(dv) - lim, 3 * dt));
     }
     this.turnRate = w;
 
-    // Widerstand, Carve-Verlust, Bremse
-    const lin = 0.05 + (inp.brake ? 1.6 : 0);
-    let drag = (lin + this.quad * sp) * sp + Math.abs(this.steer) * 0.06 * sp;
+    // Grip: die Fahrt folgt dem Board. Kleiner Rutschwinkel = Carven (kein Tempoverlust),
+    // großer Rutschwinkel = Rutschen (bremst, staubt)
+    if (sp > 0.3) {
+      const h = tmpV.set(Math.sin(this.yaw), 0, Math.cos(this.yaw));
+      h.addScaledVector(nrm, -h.dot(nrm)).normalize();
+      const side = tmpP.crossVectors(nrm, h).normalize();
+      const vf = this.vel.dot(h), vs = this.vel.dot(side);
+      this.slip = Math.atan2(Math.abs(vs), Math.abs(vf) + 0.01);
+      const grip = bailing ? 1.2 : pipeZone ? 12 : 8.5 - 2.5 * k;
+      const vsNew = vs * Math.exp(-grip * dt);
+      this.vel.addScaledVector(side, vsNew - vs);
+      const cur = this.vel.length();
+      const keep = bailing ? 0 : clamp(1 - (this.slip - 0.22) / 0.45, 0, 1);
+      if (cur > 0.01) this.vel.multiplyScalar((cur + (sp - cur) * keep) / cur);
+    } else this.slip = 0;
+
+    // Widerstand, Bremse, Sturz
+    const lin = 0.05 + (inp.brake ? 0.6 : 0) + (bailing ? 1.4 : 0);
+    let drag = (lin + this.quad * sp) * sp + this.slip * 1.2 * sp * (bailing ? 0 : 1);
     // Hocke beschleunigt minimal (tuck)
     if (this.holding) drag *= 0.85;
     if (sp > 0.01) this.vel.multiplyScalar(Math.max(0, sp - drag * dt) / sp);
     sp = this.vel.length();
 
     // Anschieben, wenn man fast steht
-    const inPipe = tag?.kind === 'pipe' || tag?.kind === 'coping';
-    if (sp < 8 && !inPipe && !inp.brake) {
+    const inPipe = pipeZone;
+    if (sp < 8 && !inPipe && !inp.brake && !bailing) {
       const dir = tmpV.set(Math.sin(this.yaw), 0, Math.cos(this.yaw));
       dir.addScaledVector(nrm, -dir.dot(nrm)).normalize();
       this.vel.addScaledVector(dir, 5 * dt);
     }
-    // Schanzen-Hilfe: an der Kante hat man immer die richtige Geschwindigkeit
-    if (tag?.kind === 'ramp' && tag.design) {
+    // Anlauf-Hilfe: das Tempo an der Kante liegt nahe am Sollwert der Schanze (nur Betrag, keine Richtung)
+    if (tag?.kind === 'ramp' && tag.design && !bailing && sp > 3) {
       const want = tag.design;
-      if (sp < want) this.vel.multiplyScalar(Math.min(want, sp + (want - sp) * Math.min(1, dt * 7) + 6 * dt) / Math.max(sp, 0.1));
-      else if (sp > want + 0.5) this.vel.multiplyScalar((sp - (sp - want - 0.5) * Math.min(1, dt * 10)) / sp);
-      // auf der Rampe gerade ausrichten (verzeiht schräges Anfahren)
-      const fall = Math.atan2(c.cx(this.pos.z + 2) - c.cx(this.pos.z), 2);
-      const d = wrapPi(fall - yawOf(this.vel));
-      tmpQ.setFromAxisAngle(nrm, Math.max(-1, Math.min(1, d * 2.2)) * dt);
-      this.vel.applyQuaternion(tmpQ);
+      if (sp < want - 0.5) this.vel.multiplyScalar((sp + (want - 0.5 - sp) * Math.min(1, dt * 4)) / sp);
+      else if (sp > want + 1.2) this.vel.multiplyScalar((sp - (sp - want - 1.2) * Math.min(1, dt * 5)) / sp);
     }
     // Halfpipe-Hilfe: wer quer fährt, bekommt genug Schwung bis über die Kante;
     // das Tempo entlang der Pipe bleibt gemäßigt, damit man viele Hits schafft
@@ -270,7 +311,7 @@ export class RiderPhysics {
         const along = this.vel.dot(pA);
         const up = tmpV.copy(this.vel).addScaledVector(pA, -along).length();
         this.vel.copy(pA).multiplyScalar(along).addScaledVector(pN, up).addScaledVector(pL, -out * 0.7);
-        this.launch('pipe', false, false, 0);
+        this.launch('pipe', false, false, this.holding ? Math.max(0.3, this.charge) : 0);
         return;
       }
     }
@@ -297,6 +338,7 @@ export class RiderPhysics {
     this.pos.addScaledVector(this.vel, dt);
     const hg = c.ground(this.pos.x, this.pos.z);
     const gap = this.pos.y - hg;
+    this.slamAcc *= Math.exp(-dt / 0.06);
     if (gap <= 0) {
       this.pos.y = hg;
       const n2 = c.normal(this.pos.x, this.pos.z, tmpP);
@@ -304,6 +346,18 @@ export class RiderPhysics {
       if (v2 < 0) {
         const s0 = this.vel.length();
         this.vel.addScaledVector(n2, -v2).setLength(s0 * 0.999);
+        // gegen eine steile Wand (Gap-Knuckle, Kicker-Seite) gefahren: Sturz statt Hochfahren
+        this.slamAcc -= v2;
+        if (this.slamAcc > 8 && !pipeZone && !bailing && n2.y < 0.8) {
+          const bx = c.groundBase(this.pos.x + 0.1, this.pos.z) - c.groundBase(this.pos.x - 0.1, this.pos.z);
+          const bz = c.groundBase(this.pos.x, this.pos.z + 0.1) - c.groundBase(this.pos.x, this.pos.z - 0.1);
+          const bn = tmpB.set(-bx, 0.2, -bz).normalize();
+          if (n2.dot(bn) < 0.7) {
+            this.slamAcc = 0;
+            this.vel.multiplyScalar(0.45);
+            this.onSlam?.();
+          }
+        }
       }
     } else {
       const stick = 0.05 + sp * 0.0035;
@@ -311,7 +365,8 @@ export class RiderPhysics {
       // Kuppen: biegt der Boden schneller weg, als die Schwerkraft nachzieht, hebt man ab
       const pull = 0.5 * G * Math.max(0.2, nrm.y) * dt * dt;
       this.lift = gap > pull * 1.3 ? this.lift + 1 : 0;
-      const crest = this.lift >= 4 && sp > 6;
+      // fällt der Boden in einem Schritt deutlich weg (Kante, steile Rückseite), sofort abheben
+      const crest = (this.lift >= 4 || gap > 0.06) && sp > 6 && !bailing;
       if (gap < stick && !(fromRamp && gap > 0.02) && !crest) {
         this.pos.y = hg;
         const n2 = c.normal(this.pos.x, this.pos.z, tmpP);
@@ -326,7 +381,6 @@ export class RiderPhysics {
         return;
       }
     }
-    if (sp > 0.5) this.yaw = yawOf(this.vel);
   }
 
   private doOllie(power: number, nrm: THREE.Vector3) {
@@ -377,7 +431,7 @@ export class RiderPhysics {
   /** Landehilfe: Horizontaltempo so wählen, dass man im Sweet Spot der Landung aufkommt. */
   private aimLanding(targetS: number) {
     const hx = this.vel.x, hz = this.vel.z;
-    let lo = 0.35, hi = 1.6;
+    let lo = 0.5, hi = 1.6;
     for (let i = 0; i < 14; i++) {
       const k = (lo + hi) / 2;
       this.vel.x = hx * k;
@@ -385,7 +439,8 @@ export class RiderPhysics {
       if (this.predict().z < targetS) lo = k;
       else hi = k;
     }
-    const k = (lo + hi) / 2;
+    // nur teilweise korrigieren: wer zu viel oder zu wenig Pop gibt, landet etwas kurz oder weit
+    const k = clamp(1 + ((lo + hi) / 2 - 1) * 0.72, 0.82, 1.2);
     this.vel.x = hx * k;
     this.vel.z = hz * k;
   }
@@ -416,12 +471,13 @@ export class RiderPhysics {
     this.vel.multiplyScalar(1 - 0.0016 * sp * dt);
     // leichte Luftsteuerung (nicht in der Halfpipe: dort landet man immer an der Wand)
     if (Math.abs(inp.steer) > 0.05 && this.airKind !== 'pipe') {
-      tmpQ.setFromAxisAngle(UP, -inp.steer * 0.45 * dt);
+      tmpQ.setFromAxisAngle(UP, -inp.steer * 0.35 * dt);
       this.vel.applyQuaternion(tmpQ);
     }
     this.pos.addScaledVector(this.vel, dt);
     const hg = c.ground(this.pos.x, this.pos.z);
-    if (this.pos.y <= hg && this.airT > 0.04) {
+    // kurz nach dem Absprung nur landen, wenn man wirklich in den Boden fliegt (z.B. seitlich gegen eine Wand)
+    if (this.pos.y <= hg && (this.airT > 0.04 || this.pos.y < hg - 0.03)) {
       this.pos.y = hg;
       const n = c.normal(this.pos.x, this.pos.z, tmpN);
       this.normal.copy(n);
@@ -444,29 +500,8 @@ export class RiderPhysics {
 
   // ---------------------------------------------------------------- Rails
 
-  private railMagnet(inp: InputState) {
-    const vy = yawOf(this.vel);
-    for (const r of this.course.railsAhead(this.pos.x, this.pos.z)) {
-      const s0 = r.segs[0];
-      const dl = Math.hypot(s0.d.x, s0.d.z) || 1;
-      const ux = s0.d.x / dl, uz = s0.d.z / dl;
-      const px = this.pos.x - s0.a.x, pz = this.pos.z - s0.a.z;
-      const along = px * ux + pz * uz;
-      if (along < -11 || along > 0.5) continue;
-      const lat = px * uz - pz * ux;
-      if (Math.abs(lat) > 3) continue;
-      const tx = s0.a.x + ux * (along + 5), tz = s0.a.z + uz * (along + 5);
-      const d = wrapPi(Math.atan2(tx - this.pos.x, tz - this.pos.z) - vy);
-      if (Math.abs(d) > 0.75) continue;
-      // Spieler lenkt deutlich weg: in Ruhe lassen
-      if (inp.steer * d > 0.35) continue;
-      return Math.max(-2.2, Math.min(2.2, d * 4));
-    }
-    return 0;
-  }
-
   private checkRails() {
-    if (this.railCooldown > 0 || this.mode === 'grind') return;
+    if (this.railCooldown > 0 || this.mode === 'grind' || this.bailT > 0) return;
     const sp = this.vel.length();
     if (sp < 4) return;
     const rails = this.course.railsNear(this.pos.x, this.pos.z);

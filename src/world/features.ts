@@ -26,6 +26,8 @@ export interface Feature {
   h(u: number, s: number): number;
   tag(u: number, s: number): SurfTag | null;
   uSamples(): number[];
+  /** optional: Stützstellen quer je Zeile (gleich viele wie uSamples) */
+  rowU?(s: number): number[];
   sSamples(): number[];
   color(u: number, s: number): number;
 }
@@ -53,31 +55,57 @@ export const DYE_BLUE = 0x2f6bff, DYE_ORANGE = 0xff7a2f, DYE_LIGHT = 0x8cc8ff;
 
 // ---------------------------------------------------------------- Kicker
 
-export type KickerSize = 'S' | 'M' | 'L' | 'XL';
+export type KickerSize = 'MINI' | 'S' | 'M' | 'L' | 'XL' | 'XXL';
 const KSPEC: Record<KickerSize, { H: number; a: number; v: number; w: number }> = {
+  MINI: { H: 0.8, a: 21, v: 11.5, w: 2.8 },
   S: { H: 1.3, a: 24, v: 13.5, w: 5 },
   M: { H: 2.1, a: 28, v: 15.5, w: 6 },
   L: { H: 3.2, a: 32, v: 18, w: 7 },
-  XL: { H: 5.0, a: 35, v: 21.5, w: 9.5 },
+  XL: { H: 5.0, a: 34, v: 21, w: 9 },
+  XXL: { H: 7.0, a: 35, v: 24, w: 10.5 },
 };
+/** Breite der seitlichen Böschung bei Höhe p (weich, ohne Knick am Fuß) */
+const sideOf = (p: number) => 0.8 + 0.9 * p;
+const SIDE_N = 6;
 
 export class Kicker implements Feature {
   kind = 'kicker' as const;
   u0: number; u1: number; s1: number;
   H: number; Lr: number; dz = 0.3; Ht: number; Lt = 0; Lk = 2.5; m = 0.38; Ll = 0; Lrun = 6;
+  /** Gap: Rückseite des Kickers und Vorderwand der Landung */
+  Lb = 0; Lf = 0;
   w: number; wl: number; design: number; airTime = 0; landAt = 0;
   big: boolean;
+  /** nur Rampe, keine Landung (vor einer Box) */
+  mini = false;
+  private nTop: number;
 
-  constructor(public uc: number, public s0: number, public size: KickerSize, grad: number) {
+  constructor(public uc: number, public s0: number, public size: KickerSize, grad: number, public gap = false) {
     const k = KSPEC[size];
-    this.big = size === 'XL';
+    this.big = size === 'XL' || size === 'XXL';
     this.H = k.H;
     const a = (k.a * Math.PI) / 180;
     this.Lr = (2 * k.H) / Math.tan(a);
-    this.Ht = k.H * 0.84;
+    this.Ht = k.H * (gap ? 0.78 : 0.84);
     this.w = k.w;
-    this.wl = k.w + 4;
+    this.wl = k.w + (size === 'XXL' ? 5 : 4);
     this.design = k.v;
+    if (gap || size === 'MINI') {
+      this.dz = 0;
+      this.Lb = 0.55 * k.H + 0.6;
+      this.Lf = 0.5 * this.Ht + 0.8;
+    }
+    if (size === 'MINI') {
+      this.mini = true;
+      this.Lb = 2.2;
+      this.wl = this.w;
+      this.s1 = s0 + this.Lr + this.Lb;
+      const half = this.w / 2 + sideOf(this.H) + 0.2;
+      this.u0 = uc - half;
+      this.u1 = uc + half;
+      this.nTop = 3;
+      return;
+    }
     // Flugbahn im Hang-System: so lang machen, dass man bei Zielgeschwindigkeit mitten in der Landung aufkommt
     const gam = Math.atan(grad);
     const gn = G * Math.cos(gam), gt = G * Math.sin(gam);
@@ -97,26 +125,39 @@ export class Kicker implements Feature {
     const bot = (this.m * this.Lrun) / 2;
     const nL = bot + 0.55 * (top - bot);
     this.Ll = (top - bot) / this.m;
-    this.Lt = Math.max(1.5, dist - this.dz - this.Lk - (top - nL) / this.m);
+    const minDeck = gap ? this.Lb + this.Lf + 2.5 : 1.5;
+    this.Lt = Math.max(minDeck, dist - this.dz - this.Lk - (top - nL) / this.m);
     this.landAt = this.Lr + this.dz + this.Lt + this.Lk + (top - nL) / this.m;
     const total = this.Lr + this.dz + this.Lt + this.Lk + this.Ll + this.Lrun;
     this.s1 = s0 + total;
-    const half = this.wl / 2 + 2.6;
+    const half = Math.max(this.w / 2 + sideOf(this.H), this.wl / 2 + sideOf(this.Ht)) + 0.2;
     this.u0 = uc - half;
     this.u1 = uc + half;
+    this.nTop = Math.max(4, Math.ceil(this.wl / 1.15));
   }
 
   get lipS() {
     return this.s0 + this.Lr;
   }
 
+  /** Strecke s, an der die Landung beginnt (Knuckle) */
+  get knuckleS() {
+    return this.s0 + this.Lr + this.dz + this.Lt;
+  }
+
   profile(t: number): number {
     if (t <= 0) return 0;
     if (t < this.Lr) return this.H * (t / this.Lr) ** 2;
     t -= this.Lr;
+    if (this.mini) return t < this.Lb ? this.H * (1 - smooth(0, this.Lb, t)) : 0;
     if (t < this.dz) return this.H + (this.Ht - this.H) * (t / this.dz);
     t -= this.dz;
-    if (t < this.Lt) return this.Ht;
+    if (t < this.Lt) {
+      if (!this.gap) return this.Ht;
+      if (t < this.Lb) return this.H * (1 - smooth(0, this.Lb, t));
+      if (t > this.Lt - this.Lf) return this.Ht * smooth(this.Lt - this.Lf, this.Lt, t);
+      return 0;
+    }
     t -= this.Lt;
     if (t < this.Lk) return this.Ht - (this.m * t * t) / (2 * this.Lk);
     t -= this.Lk;
@@ -127,46 +168,58 @@ export class Kicker implements Feature {
     return 0;
   }
 
-  private halfW(t: number) {
-    if (t < this.Lr + this.dz) return { hw: this.w / 2, side: 0.9 };
+  /** halbe Breite der Oberfläche: Kicker schmal, Landung breiter */
+  private hw(t: number) {
     const k = smooth(0, 5, t - this.Lr - this.dz);
-    return { hw: this.w / 2 + (this.wl - this.w) * 0.5 * k, side: 0.9 + 1.7 * k };
+    return this.w / 2 + (this.wl - this.w) * 0.5 * k;
   }
 
   h(u: number, s: number) {
     const t = s - this.s0;
     const p = this.profile(t);
     if (p <= 0) return 0;
-    const { hw, side } = this.halfW(t);
-    const lat = clamp((hw + side - Math.abs(u - this.uc)) / side, 0, 1);
-    return p * lat;
+    const hw = this.hw(t);
+    const du = Math.abs(u - this.uc);
+    if (du <= hw) return p;
+    const side = sideOf(p);
+    return p * smooth(hw + side, hw, du);
   }
 
   tag(u: number, s: number): SurfTag | null {
     const t = s - this.s0;
     const du = Math.abs(u - this.uc);
-    if (t > 0 && t < this.Lr && du < this.w / 2 + 0.4) return { kind: 'ramp', design: this.design, big: this.big, landS: this.s0 + this.landAt };
+    if (t > 0 && t < this.Lr && du < this.w / 2 + 0.4) return { kind: 'ramp', design: this.design, big: this.big, landS: this.mini ? undefined : this.s0 + this.landAt };
+    if (this.mini) return null;
     if (t > this.Lr + this.dz + this.Lt && t < this.s1 - this.s0 && du < this.wl / 2) return { kind: 'land' };
     return null;
   }
 
   uSamples() {
-    const { uc, w, wl } = this;
-    const pts = [
-      ...range(uc - w / 2, uc + w / 2, 1.2),
-      uc - w / 2 - 0.9, uc + w / 2 + 0.9,
-      uc - wl / 2, uc + wl / 2, uc - wl / 2 - 2.6, uc + wl / 2 + 2.6,
-      ...range(uc - wl / 2, uc - w / 2, 1), ...range(uc + w / 2, uc + wl / 2, 1),
-    ];
-    return uniq(pts);
+    return this.rowU(this.s0 + this.Lr);
+  }
+
+  /** Stützstellen quer, pro Zeile an die Kanten angepasst (gleich viele in jeder Zeile) */
+  rowU(s: number) {
+    const t = s - this.s0;
+    const hw = this.hw(t);
+    const side = sideOf(Math.max(0, this.profile(t)));
+    const out: number[] = [];
+    for (let i = SIDE_N; i >= 1; i--) out.push(this.uc - hw - (side * i) / SIDE_N);
+    for (let i = 0; i <= this.nTop; i++) out.push(this.uc - hw + (2 * hw * i) / this.nTop);
+    for (let i = 1; i <= SIDE_N; i++) out.push(this.uc + hw + (side * i) / SIDE_N);
+    return out;
   }
 
   sSamples() {
     const s0 = this.s0, lip = s0 + this.Lr;
+    if (this.mini) return uniq([...range(s0, lip - 0.4, 0.4), lip - 0.3, lip - 0.02, lip, ...range(lip, this.s1, 0.25)]);
     const tab = lip + this.dz, kn = tab + this.Lt, ld = kn + this.Lk, run = ld + this.Ll;
+    const deck = this.gap
+      ? [...range(tab, tab + this.Lb, 0.35), ...range(tab + this.Lb, kn - this.Lf, 3), ...range(kn - this.Lf, kn, 0.3)]
+      : [...range(tab, tab + 5, 1), ...range(tab + 5, kn, 2.5)];
     return uniq([
       ...range(s0, lip - 0.55, 0.55), lip - 0.5, lip - 0.02, lip, tab,
-      ...range(tab, kn, 2.5), kn + 0.4,
+      ...deck, kn + 0.4,
       ...range(kn, ld, 0.5),
       ...range(ld, run, 1.2), s0 + this.landAt - 0.25, s0 + this.landAt + 0.25,
       ...range(run, this.s1, 1),
@@ -176,10 +229,11 @@ export class Kicker implements Feature {
   color(u: number, s: number) {
     const t = s - this.s0;
     const du = Math.abs(u - this.uc);
-    const { hw } = this.halfW(t);
+    const hw = this.hw(t);
     if (du > hw + 0.05) return SNOW_D;
     if (t > this.Lr - 0.5 && t <= this.Lr + 0.01) return DYE_BLUE;
     const kn = this.Lr + this.dz + this.Lt;
+    if ((this.gap || this.mini) && t > this.Lr && t < kn - 0.05) return SNOW_DD;
     if (t > kn && t < kn + 0.4) return DYE_ORANGE;
     if (Math.abs(t - this.landAt) < 0.25) return DYE_LIGHT;
     return SNOW;
@@ -271,6 +325,8 @@ export class Pipe implements Feature {
 
 // ---------------------------------------------------------------- Rollers
 
+const RSIDE = 3;
+
 export class Rollers implements Feature {
   kind = 'rollers' as const;
   u0: number; u1: number; s1: number;
@@ -286,13 +342,13 @@ export class Rollers implements Feature {
       t += L + rand() * 3;
     }
     this.s1 = s0 + Math.max(t, 1);
-    this.u0 = uc - this.w / 2 - 1.5;
-    this.u1 = uc + this.w / 2 + 1.5;
+    this.u0 = uc - this.w / 2 - RSIDE;
+    this.u1 = uc + this.w / 2 + RSIDE;
   }
 
   h(u: number, s: number) {
     const t = s - this.s0;
-    const lat = clamp((this.w / 2 + 1.5 - Math.abs(u - this.uc)) / 1.5, 0, 1);
+    const lat = smooth(this.w / 2 + RSIDE, this.w / 2, Math.abs(u - this.uc));
     if (lat <= 0) return 0;
     for (const b of this.bumps) {
       if (t >= b.t0 && t <= b.t0 + b.len) return lat * b.A * 0.5 * (1 - Math.cos((2 * Math.PI * (t - b.t0)) / b.len));
@@ -305,7 +361,7 @@ export class Rollers implements Feature {
   }
 
   uSamples() {
-    return uniq([this.u0, ...range(this.uc - this.w / 2, this.uc + this.w / 2, 1.25), this.u1]);
+    return uniq([...range(this.u0, this.uc - this.w / 2, RSIDE / 5), ...range(this.uc - this.w / 2, this.uc + this.w / 2, 1.25), ...range(this.uc + this.w / 2, this.u1, RSIDE / 5)]);
   }
 
   sSamples() {

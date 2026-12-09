@@ -3,64 +3,89 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
-    <meta name="theme-color" content="#8fd3ff" />
+    <meta name="theme-color" content="#13254b" />
     <title>Shred Park</title>
     <!--crazygames-sdk-->
   </head>
   <body>
+    <svg width="0" height="0" style="position: absolute" aria-hidden="true">
+      <defs>
+        <symbol id="i-flake" viewBox="0 0 24 24"><path d="M12 2v20M3.3 7l17.4 10M3.3 17 20.7 7M9 3.5l3 2.5 3-2.5M9 20.5l3-2.5 3 2.5M3.6 10.3l3.8-.6-1.3-3.6M20.4 13.7l-3.8.6 1.3 3.6M3.6 13.7l3.8.6-1.3 3.6M20.4 10.3l-3.8-.6 1.3-3.6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" /></symbol>
+        <symbol id="i-pause" viewBox="0 0 24 24"><rect x="6" y="5" width="4" height="14" rx="1.5" /><rect x="14" y="5" width="4" height="14" rx="1.5" /></symbol>
+        <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" /></symbol>
+        <symbol id="i-lock" viewBox="0 0 16 16"><path d="M4 7V5a4 4 0 0 1 8 0v2h1v8H3V7zm2 0h4V5a2 2 0 0 0-4 0z" /></symbol>
+      </defs>
+    </svg>
     <div id="app"></div>
     <div id="touch-layer"></div>
 
     <!-- Fahren -->
     <div id="hud" class="hidden">
-      <div class="pts sticker" id="ptsBox"><span class="pts-ico">★</span><b class="num" id="pts">0</b></div>
-      <div class="top-btns">
-        <button class="round" id="topBtn" aria-label="Back to the top"><svg viewBox="0 0 24 24"><path d="M2 20 9 8l4 6 3-4 6 10Z" /><path d="M12 2v5M9.5 4.5 12 2l2.5 2.5" /></svg></button>
-        <button class="round" id="soundBtn" aria-label="Sound on or off"><svg viewBox="0 0 24 24"><path d="M4 9h4l5-4v14l-5-4H4Z" /><path class="wave" d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12" /></svg></button>
-      </div>
+      <div class="chip hud-pts" id="ptsBox"><svg class="flake"><use href="#i-flake" /></svg><b id="pts">0</b></div>
+      <button class="icon-btn hud-pause" id="pauseBtn" aria-label="Pause"><svg><use href="#i-pause" /></svg></button>
       <div class="combo" id="combo">
-        <div class="combo-pts"><b class="num" id="comboPts">0</b><i>×</i><b class="num mult" id="comboMult">1</b></div>
+        <div class="combo-line"><b id="comboPts">0</b><span class="mult">×<i id="comboMult">1</i></span></div>
         <div class="combo-bar"><i id="comboBar"></i></div>
       </div>
       <div id="feed"></div>
-      <div class="speed"><b class="num" id="speed">0</b><span>km/h</span></div>
+      <div class="speed"><b id="speed">0</b><span>km/h</span></div>
       <div class="hint" id="hint"></div>
       <div id="charge" class="charge"><i></i></div>
     </div>
 
     <!-- Handy -->
     <div id="pad" class="touch-only"><div id="padKnob"></div></div>
-    <div id="jumpBtn" class="touch-only"><span>HOLD<br />&amp; POP</span></div>
+    <div id="jumpBtn" class="touch-only"><svg viewBox="0 0 100 100" class="ring"><circle cx="50" cy="50" r="46" /><circle cx="50" cy="50" r="46" id="jumpRing" /></svg><span>POP</span></div>
 
-    <!-- Start / Hütte -->
+    <!-- Start / oben am Berg -->
     <div id="menu">
-      <h1 class="logo" aria-label="Shred Park"><span class="l1">SHRED</span><span class="l2">PARK</span></h1>
-      <p class="tag">Endless snowboard park. Pick a line, send it.</p>
-      <div class="pts sticker big"><span class="pts-ico">★</span><b class="num" id="menuPts">0</b></div>
-      <button class="btn go" id="rideBtn"><span id="rideLabel">Loading…</span></button>
-      <div class="menu-row">
-        <button class="btn sm" data-panel="boards">Boards</button>
-        <button class="btn sm" data-panel="crates">Crates<i class="dot" id="crateDot"></i></button>
-        <button class="btn sm" data-panel="locker">Locker</button>
+      <header class="menu-top">
+        <h1 class="logo" aria-label="Shred Park"><span class="l1">SHRED</span><span class="l2">PARK</span></h1>
+        <div class="chip big" id="menuPtsBox"><svg class="flake"><use href="#i-flake" /></svg><b id="menuPts">0</b></div>
+      </header>
+      <p class="tagline">Endless snow park. A new line every time you drop in.</p>
+      <div class="menu-bottom">
+        <div class="drop">
+          <button class="btn primary drop-btn" id="rideBtn"><span id="rideLabel">Loading…</span></button>
+          <p class="controls desktop-only"><kbd>A</kbd><kbd>D</kbd> steer <span class="sep"></span> hold <kbd class="wide">Space</kbd> on a kicker, let go at the lip</p>
+          <p class="controls touch-only">Left thumb steers. Right thumb holds and pops.</p>
+        </div>
+        <nav class="tickets">
+          <button class="ticket t-shop" data-panel="boards"><span class="t-band"></span><span class="t-body"><b>Pro Shop</b><small id="tShop">Boards</small></span><span class="t-stub"><i></i></span></button>
+          <button class="ticket t-crates" data-panel="crates"><span class="t-band"></span><span class="t-body"><b>Crates</b><small id="tCrates">Open crates</small></span><span class="t-stub"><i></i></span><em class="badge" id="crateDot"></em></button>
+          <button class="ticket t-locker" data-panel="locker"><span class="t-band"></span><span class="t-body"><b>Locker</b><small id="tLocker">Your gear</small></span><span class="t-stub"><i></i></span></button>
+        </nav>
       </div>
-      <p class="controls desktop-only"><kbd>A</kbd><kbd>D</kbd> to steer. Hold <kbd class="wide">Space</kbd> before a kicker, let go at the lip.</p>
-      <p class="controls touch-only">Left thumb steers. Right thumb holds and pops.</p>
     </div>
 
-    <div id="panel" class="hidden">
+    <div id="panel" class="hidden" role="dialog" aria-modal="true" aria-labelledby="panelTitle">
       <div class="sheet">
-        <header><h2 id="panelTitle"></h2><button class="round x" id="panelClose" aria-label="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18" /></svg></button></header>
+        <header>
+          <h2 id="panelTitle"></h2>
+          <div class="chip sm"><svg class="flake"><use href="#i-flake" /></svg><b id="panelPts">0</b></div>
+          <button class="icon-btn light" id="panelClose" aria-label="Close"><svg><use href="#i-x" /></svg></button>
+        </header>
         <div class="tabs" id="panelTabs"></div>
         <div class="panel-body" id="panelBody"></div>
       </div>
     </div>
 
-    <div id="crate" class="hidden">
-      <h2 id="crateTitle">Opening…</h2>
-      <div class="reel-wrap"><div class="reel" id="reel"></div><i class="marker"></i></div>
-      <div class="reveal" id="reveal">
-        <div class="reveal-card" id="revealCard"></div>
-        <div class="reveal-btns"><button class="btn go sm" id="equipBtn">Equip</button><button class="btn sm" id="againBtn">Open another</button><button class="btn sm ghost" id="crateClose">Done</button></div>
+    <div id="crate" class="hidden" role="dialog" aria-modal="true" aria-labelledby="crateTitle">
+      <div class="crate-head"><h2 id="crateTitle">Opening</h2><button class="btn ghost sm" id="skipBtn">Skip</button></div>
+      <div class="crate-stage" id="crateStage"></div>
+      <div class="crate-foot" id="crateFoot">
+        <p class="crate-sum" id="crateSum"></p>
+        <div class="crate-btns"><button class="btn primary sm" id="againBtn">Open again</button><button class="btn sm" id="crateClose">Done</button></div>
+      </div>
+    </div>
+
+    <div id="pause" class="hidden" role="dialog" aria-modal="true" aria-labelledby="pauseTitle">
+      <div class="pause-card">
+        <h2 id="pauseTitle">Paused</h2>
+        <button class="btn primary" id="resumeBtn">Resume</button>
+        <button class="btn lift" id="liftBtn"><b>Ride the lift up</b><small>Banks your combo. New park at the top.</small></button>
+        <label class="switch-row"><span>Sound</span><button class="switch" id="soundBtn" role="switch" aria-checked="true"><i></i></button></label>
+        <p class="pause-keys desktop-only"><kbd>Esc</kbd> resume</p>
       </div>
     </div>
 

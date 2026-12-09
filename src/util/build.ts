@@ -51,7 +51,7 @@ export function textCanvas(text: string, w: number, h: number, opts: { bg?: stri
     ctx.roundRect(0, 0, w, h, r);
     ctx.fill();
   }
-  ctx.font = `400 ${opts.font ?? Math.floor(h * 0.55)}px 'Bungee', system-ui, sans-serif`;
+  ctx.font = `800 ${opts.font ?? Math.floor(h * 0.45)}px 'Unbounded', system-ui, sans-serif`;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   if (opts.stroke) {

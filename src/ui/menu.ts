@@ -1,21 +1,124 @@
-// Start-Menü, Board-Shop, Locker und Kisten mit Walze.
-import { BOARDS, CRATES, Crate, RARITIES, Rarity, SKINS, Skin, DUPLICATE_REFUND, rarityIndex, skinById } from '../config';
+// Menü oben am Berg: Pro Shop (Boards), Kisten (einzeln oder 5/10 auf einmal) und Locker.
+import { BOARDS, CRATES, CRATE_MULTI, Crate, RARITIES, Rarity, SKINS, Skin, DUPLICATE_REFUND, rarityIndex, STARTER } from '../config';
 import { SaveData } from '../save';
 import { skinThumb } from '../rider/boardart';
 
 const $ = (id: string) => document.getElementById(id)!;
 const fmt = (n: number) => Math.round(n).toLocaleString('en-US');
-const rc = (r: Rarity) => RARITIES[rarityIndex(r)].color;
-const rname = (r: Rarity) => RARITIES[rarityIndex(r)].name;
+const rar = (r: Rarity) => RARITIES[rarityIndex(r)];
+const FLAKE = '<svg class="flake-inline" aria-hidden="true"><use href="#i-flake"/></svg>';
+const KIND_NAME: Record<Skin['kind'], string> = { board: 'board', outfit: 'outfit', trail: 'trail' };
+
+/** Pisten-Symbol als SVG (grauer Punkt, grüner Kreis, blaues Quadrat, schwarzer Diamant, Doppel, Gold). */
+export function mark(r: Rarity, size = 16): string {
+  const x = rar(r);
+  const a = `class="mark" width="${size}" height="${size}" viewBox="0 0 20 20" aria-label="${x.name}" role="img"`;
+  switch (x.shape) {
+    case 'dot':
+      return `<svg ${a}><circle cx="10" cy="10" r="5.5" fill="${x.mark}"/></svg>`;
+    case 'circle':
+      return `<svg ${a}><circle cx="10" cy="10" r="8.5" fill="${x.mark}"/></svg>`;
+    case 'square':
+      return `<svg ${a}><rect x="2.5" y="2.5" width="15" height="15" rx="1.5" fill="${x.mark}"/></svg>`;
+    case 'diamond':
+      return `<svg ${a}><path d="M10 .8 19.2 10 10 19.2.8 10Z" fill="${x.mark}" stroke="#fff" stroke-width="1.2"/></svg>`;
+    case 'double':
+      return `<svg ${a}><path d="M6 3.6 11.2 10 6 16.4.8 10ZM14 3.6 19.2 10 14 16.4 8.8 10Z" fill="${x.mark}" stroke="#fff" stroke-width="1.1"/></svg>`;
+    case 'peak':
+      return `<svg ${a}><path d="M.8 17.5 10 2.5l9.2 15Z" fill="${x.mark}"/><path d="M7.2 7.1 10 2.5l2.8 4.6-1.4 1.2-1.4-1.1-1.4 1.1Z" fill="#fff"/></svg>`;
+  }
+}
+
+/** Kiste als kleine Illustration (Holzkiste von schräg oben, Band und Emblem in der Kistenfarbe). */
+function crateArt(c: Crate): string {
+  const look: Record<string, { top: string; left: string; right: string; band: string; emblem: string }> = {
+    c_basic: { top: '#f4faff', left: '#d3eafb', right: '#afd3f2', band: '#4fa8f5', emblem: 'flake' },
+    c_pro: { top: '#34477a', left: '#22335d', right: '#172748', band: '#ff5b14', emblem: 'bolt' },
+    c_summit: { top: '#4a3f25', left: '#2f2817', right: '#211c10', band: '#f5b700', emblem: 'peak' },
+  };
+  const L = look[c.id] ?? look.c_basic;
+  const icon =
+    L.emblem === 'flake'
+      ? `<path d="M25 18v24M14.6 24l20.8 12M14.6 36l20.8-12" stroke="${L.band}" stroke-width="3.2" stroke-linecap="round"/>`
+      : L.emblem === 'bolt'
+        ? `<path d="M28 17 18 31h7l-3 12 11-15h-7Z" fill="${L.band}"/>`
+        : `<path d="M14 39 25 20l11 19Z" fill="${L.band}"/><path d="M21.7 26 25 20l3.3 6-1.7 1.3-1.6-1.2-1.6 1.2Z" fill="#fff"/>`;
+  const ink = '#13254b';
+  return `<svg viewBox="0 0 120 112" aria-hidden="true" stroke-linejoin="round">
+    <ellipse cx="60" cy="106" rx="46" ry="5" fill="rgba(19,37,75,.16)"/>
+    <path d="M60 8 110 30 60 52 10 30Z" fill="${L.top}" stroke="${ink}" stroke-width="2.5"/>
+    <path d="M27 22.5 77 45M43 15.5 93 38" stroke="${ink}" stroke-opacity=".22" stroke-width="2"/>
+    <path d="M10 30 60 52v52L10 82Z" fill="${L.left}" stroke="${ink}" stroke-width="2.5"/>
+    <path d="M60 52 110 30v52L60 104Z" fill="${L.right}" stroke="${ink}" stroke-width="2.5"/>
+    <path d="M10 46 60 68v10L10 56ZM60 68l50-22v10L60 78Z" fill="${L.band}" stroke="${ink}" stroke-width="2"/>
+    <path d="M85 41v52" stroke="${ink}" stroke-opacity=".25" stroke-width="2"/>
+    <g transform="matrix(1 .44 0 1 10 30)"><circle cx="25" cy="30" r="14" fill="#fff" stroke="${ink}" stroke-width="2.2"/>${icon}</g>
+  </svg>`;
+}
+
+/** Board-Stufe als Bild (hochkant), Farbe je Stufe. */
+const TIER_COL = ['#9aa6b5', '#22a54b', '#1f66e0', '#ff5b14', '#8a4dff', '#f5b700'];
+const tierCache = new Map<number, string>();
+function tierImg(i: number): string {
+  const hit = tierCache.get(i);
+  if (hit) return hit;
+  const W = 96, H = 300;
+  const cv = document.createElement('canvas');
+  cv.width = W;
+  cv.height = H;
+  const ctx = cv.getContext('2d')!;
+  const bw = 66, x0 = (W - bw) / 2;
+  ctx.save();
+  ctx.beginPath();
+  ctx.roundRect(x0, 6, bw, H - 12, bw / 2);
+  ctx.fillStyle = '#13254b';
+  ctx.fill();
+  ctx.clip();
+  // Stufen-Farbe als Schräge, je höher desto mehr Fläche
+  ctx.fillStyle = TIER_COL[i];
+  ctx.beginPath();
+  const k = 0.25 + i * 0.1;
+  ctx.moveTo(x0, H * (1 - k));
+  ctx.lineTo(x0 + bw, H * (1 - k) - 60);
+  ctx.lineTo(x0 + bw, H);
+  ctx.lineTo(x0, H);
+  ctx.fill();
+  ctx.fillStyle = 'rgba(255,255,255,.9)';
+  for (let s = 0; s < i + 1; s++) ctx.fillRect(x0, 30 + s * 9, bw, 3);
+  // Bindungen
+  ctx.fillStyle = 'rgba(255,255,255,.22)';
+  ctx.fillRect(x0 + 10, H * 0.33, bw - 20, 18);
+  ctx.fillRect(x0 + 10, H * 0.62, bw - 20, 18);
+  ctx.translate(W / 2, H / 2);
+  ctx.rotate(-Math.PI / 2);
+  ctx.font = `800 17px 'Unbounded', sans-serif`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillStyle = '#fff';
+  ctx.fillText(BOARDS[i].name.toUpperCase(), 0, 0);
+  ctx.restore();
+  ctx.lineWidth = 3;
+  ctx.strokeStyle = 'rgba(19,37,75,.9)';
+  ctx.beginPath();
+  ctx.roundRect(x0, 6, bw, H - 12, bw / 2);
+  ctx.stroke();
+  const url = cv.toDataURL();
+  tierCache.set(i, url);
+  return url;
+}
+
+export interface CrateResult {
+  skin: Skin;
+  dupe: boolean;
+}
 
 export interface MenuHooks {
   save: SaveData;
   onRide(): void;
   onBuyBoard(i: number): boolean;
-  onEquipBoard(i: number): void;
   onEquipSkin(s: Skin): void;
-  /** Kiste bezahlen, Ergebnis ziehen. null = zu wenig Punkte */
-  onOpenCrate(c: Crate): { skin: Skin; dupe: boolean } | null;
+  /** n Kisten bezahlen und ziehen. null = zu wenig Punkte */
+  onOpenCrates(c: Crate, n: number): CrateResult[] | null;
   click(): void;
   deny(): void;
   tick(p: number): void;
@@ -35,12 +138,14 @@ export class Menu {
   private current: PanelKind | null = null;
   private lockerTab: Skin['kind'] = 'board';
   private crateEl = $('crate');
-  private reel = $('reel');
-  private reveal = $('reveal');
-  private revealCard = $('revealCard');
-  private lastCrate: Crate | null = null;
-  private lastSkin: Skin | null = null;
+  private stage = $('crateStage');
+  private foot = $('crateFoot');
+  private skipBtn = $('skipBtn') as HTMLButtonElement;
+  private againBtn = $('againBtn') as HTMLButtonElement;
+  private last: { c: Crate; n: number } | null = null;
   private spinning = false;
+  private finish: (() => void) | null = null;
+  private returnFocus: HTMLElement | null = null;
 
   constructor(private h: MenuHooks) {
     this.ride.addEventListener('click', () => {
@@ -51,6 +156,7 @@ export class Menu {
     document.querySelectorAll<HTMLButtonElement>('[data-panel]').forEach((b) =>
       b.addEventListener('click', () => {
         h.click();
+        this.returnFocus = b;
         this.open(b.dataset.panel as PanelKind);
       })
     );
@@ -63,35 +169,55 @@ export class Menu {
     });
     $('crateClose').addEventListener('click', () => {
       h.click();
-      this.crateEl.classList.add('hidden');
-      this.refresh();
+      this.closeCrate();
     });
-    $('againBtn').addEventListener('click', () => {
-      if (this.lastCrate) this.openCrate(this.lastCrate);
+    this.againBtn.addEventListener('click', () => {
+      if (this.last) this.openCrates(this.last.c, this.last.n);
     });
-    $('equipBtn').addEventListener('click', () => {
-      if (!this.lastSkin) return;
-      h.click();
-      h.onEquipSkin(this.lastSkin);
-      ($('equipBtn') as HTMLButtonElement).textContent = 'Equipped!';
+    this.skipBtn.addEventListener('click', () => this.finish?.());
+    window.addEventListener('keydown', (e) => {
+      if (e.key !== 'Escape') return;
+      if (!this.crateEl.classList.contains('hidden')) {
+        if (this.spinning) this.finish?.();
+        else this.closeCrate();
+      } else if (this.current) this.close();
     });
+  }
+
+  /** Ist gerade ein Fenster offen (Panel oder Kiste)? */
+  get busy() {
+    return this.current !== null || !this.crateEl.classList.contains('hidden');
   }
 
   setReady(ready: boolean) {
     this.ride.disabled = !ready;
-    $('rideLabel').textContent = ready ? 'Ride' : 'Loading…';
+    $('rideLabel').textContent = ready ? 'Drop in' : 'Loading…';
   }
 
   show(on: boolean) {
     this.root.classList.toggle('hidden', !on);
     if (on) this.refresh();
-    else this.close();
+    else {
+      this.close();
+      this.crateEl.classList.add('hidden');
+    }
   }
 
   refresh() {
-    $('menuPts').textContent = fmt(this.h.save.points);
+    const s = this.h.save;
+    $('menuPts').textContent = fmt(s.points);
+    $('panelPts').textContent = fmt(s.points);
+    const next = BOARDS[s.board + 1];
+    $('tShop').textContent = next ? `Next board ${fmt(next.price)}` : 'Top board owned';
     const cheapest = Math.min(...CRATES.map((c) => c.price));
-    $('crateDot').classList.toggle('on', this.h.save.points >= cheapest);
+    const can = Math.floor(s.points / cheapest);
+    $('tCrates').textContent = `From ${fmt(cheapest)}`;
+    const dot = $('crateDot');
+    dot.classList.toggle('on', can > 0);
+    dot.textContent = can > 9 ? '9+' : String(can);
+    const total = SKINS.length;
+    const owned = SKINS.filter((x) => s.owned.includes(x.id)).length;
+    $('tLocker').textContent = `${owned} of ${total} collected`;
     if (this.current) this.render();
   }
 
@@ -99,185 +225,347 @@ export class Menu {
     this.current = kind;
     this.panel.classList.remove('hidden');
     this.render();
+    this.body.scrollTop = 0;
+    ($('panelClose') as HTMLButtonElement).focus({ preventScroll: true });
   }
 
   close() {
+    if (!this.current) return;
     this.current = null;
     this.panel.classList.add('hidden');
+    this.returnFocus?.focus({ preventScroll: true });
   }
 
   private render() {
     const s = this.h.save;
+    $('panelPts').textContent = fmt(s.points);
     this.body.innerHTML = '';
     this.tabs.innerHTML = '';
-    if (this.current === 'boards') {
-      this.title.textContent = `Boards  ★ ${fmt(s.points)}`;
-      BOARDS.forEach((b, i) => {
-        const owned = i <= s.board;
-        const el = document.createElement('div');
-        el.className = 'item' + (i === s.board ? ' equipped' : '');
-        el.innerHTML = `
-          <h3>${b.name}</h3>
-          <div class="stats">
-            <span>Speed</span><div class="bar"><i style="width:${20 + b.speed * 80}%"></i></div>
-            <span>Pop</span><div class="bar"><i style="width:${20 + b.pop * 80}%;background:var(--pink)"></i></div>
-            <span>Spin</span><div class="bar"><i style="width:${20 + b.spin * 80}%;background:var(--mint)"></i></div>
-          </div>`;
-        const btn = document.createElement('button');
-        btn.className = 'btn sm' + (!owned ? ' go' : '');
-        if (i === s.board) {
-          btn.textContent = 'Riding';
-          btn.disabled = true;
-        } else if (owned) {
-          btn.textContent = 'Ride this';
-          btn.onclick = () => {
-            this.h.click();
-            this.h.onEquipBoard(i);
-            this.render();
-          };
-        } else if (i === s.board + 1) {
-          btn.innerHTML = `<span class="price">★ ${fmt(b.price)}</span>`;
-          if (s.points < b.price) btn.disabled = true;
-          btn.onclick = () => {
-            if (this.h.onBuyBoard(i)) this.render();
-            else this.h.deny();
-          };
-        } else {
-          btn.className = 'btn sm locked';
-          btn.innerHTML = `<svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true"><path d="M4 7V5a4 4 0 0 1 8 0v2h1v8H3V7zm2 0h4V5a2 2 0 0 0-4 0z" fill="currentColor"/></svg> ★ ${fmt(b.price)}`;
-          btn.title = `Buy ${BOARDS[i - 1].name} first`;
-          btn.disabled = true;
-        }
-        el.appendChild(btn);
-        this.body.appendChild(el);
-      });
-    } else if (this.current === 'crates') {
-      this.title.textContent = `Crates  ★ ${fmt(s.points)}`;
-      for (const c of CRATES) {
-        const el = document.createElement('div');
-        el.className = 'item crate-card';
-        const total = Object.values(c.weights).reduce((a, b) => a + b, 0);
-        const odds = RARITIES.map((r) => `<span style="background:${r.color}">${((c.weights[r.id] / total) * 100).toFixed(c.weights[r.id] < 1 ? 1 : 0)}%</span>`).join('');
-        el.innerHTML = `<div class="crate-art" style="--c:${c.color}"><i></i><b></b><em></em></div><h3>${c.name}</h3><div class="odds">${odds}</div>`;
-        const btn = document.createElement('button');
-        btn.className = 'btn sm go';
-        btn.innerHTML = `Open  ★ ${fmt(c.price)}`;
-        if (s.points < c.price) btn.disabled = true;
-        btn.onclick = () => this.openCrate(c);
-        el.appendChild(btn);
-        this.body.appendChild(el);
-      }
-      const note = document.createElement('p');
-      note.style.cssText = 'grid-column:1/-1;margin:0;font-weight:700;font-size:16px;opacity:.75';
-      note.textContent = 'Crates hold board designs, outfits and snow trails. Doubles turn back into points.';
-      this.body.appendChild(note);
-    } else if (this.current === 'locker') {
-      this.title.textContent = 'Locker';
-      const kinds: [Skin['kind'], string][] = [['board', 'Boards'], ['outfit', 'Outfits'], ['trail', 'Trails']];
-      for (const [k, label] of kinds) {
-        const t = document.createElement('button');
-        t.className = 'tab' + (k === this.lockerTab ? ' on' : '');
-        t.textContent = label;
-        t.onclick = () => {
-          this.h.click();
-          this.lockerTab = k;
-          this.render();
-        };
-        this.tabs.appendChild(t);
-      }
-      const eq = { board: s.eqBoard, outfit: s.eqOutfit, trail: s.eqTrail }[this.lockerTab];
-      const list = SKINS.filter((x) => x.kind === this.lockerTab).sort((a, b) => rarityIndex(a.rarity) - rarityIndex(b.rarity));
-      for (const sk of list) {
-        const owned = s.owned.includes(sk.id);
-        const el = document.createElement('div');
-        el.className = 'item' + (owned ? '' : ' locked') + (eq === sk.id ? ' equipped' : '');
-        el.innerHTML = `<span class="rar" style="background:${rc(sk.rarity)}">${rname(sk.rarity)}</span><img alt="" src="${skinThumb(sk)}"><h3>${owned ? sk.name : '???'}</h3>`;
-        if (owned) {
-          const btn = document.createElement('button');
-          btn.className = 'btn sm';
-          btn.textContent = eq === sk.id ? 'Equipped' : 'Equip';
-          btn.disabled = eq === sk.id;
-          btn.onclick = () => {
-            this.h.click();
-            this.h.onEquipSkin(sk);
-            this.render();
-          };
-          el.appendChild(btn);
-        }
-        this.body.appendChild(el);
-      }
-    }
+    if (this.current === 'boards') this.renderBoards(s);
+    else if (this.current === 'crates') this.renderCrates(s);
+    else if (this.current === 'locker') this.renderLocker(s);
   }
 
-  // ---------------------------------------------------------------- Kiste
+  private renderBoards(s: SaveData) {
+    this.title.textContent = 'Pro Shop';
+    const wall = document.createElement('div');
+    wall.className = 'boards';
+    const segs = (v: number) => {
+      const n = Math.round(1 + v * 4);
+      return `<div class="segs">${[0, 1, 2, 3, 4].map((k) => `<i class="${k < n ? 'on' : ''}"></i>`).join('')}</div>`;
+    };
+    BOARDS.forEach((b, i) => {
+      const owned = i <= s.board;
+      const el = document.createElement('div');
+      el.className = 'bcard' + (i === s.board ? ' riding' : '') + (!owned && i > s.board + 1 ? ' locked' : '');
+      el.innerHTML = `${i === s.board ? '<span class="flag">Riding</span>' : ''}<div class="bimg"><img alt="" src="${tierImg(i)}"></div><h3>${b.name}</h3>
+        <div class="stats"><span>Speed</span>${segs(b.speed)}<span>Pop</span>${segs(b.pop)}<span>Spin</span>${segs(b.spin)}</div>`;
+      const btn = document.createElement('button');
+      btn.className = 'btn sm';
+      if (owned) {
+        btn.textContent = i === s.board ? 'Your board' : 'Owned';
+        btn.disabled = true;
+      } else if (i === s.board + 1) {
+        btn.className = 'btn sm primary';
+        btn.innerHTML = `<span class="price">${FLAKE} ${fmt(b.price)}</span>`;
+        btn.disabled = s.points < b.price;
+        btn.setAttribute('aria-label', `Buy ${b.name} for ${fmt(b.price)} points`);
+        btn.onclick = () => {
+          if (this.h.onBuyBoard(i)) this.render();
+          else this.h.deny();
+        };
+      } else {
+        btn.innerHTML = `<span class="price"><svg width="12" height="12" fill="currentColor" aria-hidden="true"><use href="#i-lock"/></svg> ${fmt(b.price)}</span>`;
+        btn.title = `Buy ${BOARDS[i - 1].name} first`;
+        btn.disabled = true;
+      }
+      el.appendChild(btn);
+      wall.appendChild(el);
+    });
+    this.body.appendChild(wall);
+    const note = document.createElement('p');
+    note.className = 'panel-note';
+    note.textContent = 'Each board rides faster, pops higher and spins quicker than the one before. Buy them in order.';
+    this.body.appendChild(note);
+  }
 
-  private openCrate(c: Crate) {
+  private renderCrates(s: SaveData) {
+    this.title.textContent = 'Crates';
+    for (const c of CRATES) {
+      const el = document.createElement('div');
+      el.className = 'ccard';
+      const total = Object.values(c.weights).reduce((a, b) => a + b, 0);
+      const odds = RARITIES.map((r) => {
+        const p = (c.weights[r.id] / total) * 100;
+        const txt = p === 0 ? '0%' : p < 1 ? p.toFixed(1) + '%' : Math.round(p) + '%';
+        return `<span class="${p === 0 ? 'zero' : ''}" title="${r.name}">${mark(r.id, 14)}${txt}</span>`;
+      }).join('');
+      el.innerHTML = `<div class="art">${crateArt(c)}</div><h3>${c.name}</h3><p>${c.blurb}</p><div class="odds">${odds}</div>`;
+      const row = document.createElement('div');
+      row.className = 'open-row';
+      for (const m of CRATE_MULTI) {
+        const price = c.price * m.pay;
+        const btn = document.createElement('button');
+        btn.className = 'btn' + (m.n === 1 ? ' primary' : '');
+        btn.innerHTML = `<b>Open ${m.n}</b><small>${FLAKE} ${fmt(price)}</small>${m.pay < m.n ? `<em>${m.n - m.pay} free</em>` : ''}`;
+        btn.disabled = s.points < price;
+        btn.setAttribute('aria-label', `Open ${m.n} ${c.name}${m.n > 1 ? 's' : ''} for ${fmt(price)} points`);
+        btn.onclick = () => this.openCrates(c, m.n);
+        row.appendChild(btn);
+      }
+      el.appendChild(row);
+      this.body.appendChild(el);
+    }
+    const note = document.createElement('p');
+    note.className = 'panel-note';
+    note.innerHTML = `Crates hold board graphics, outfits and snow trails, from bunny hill to gold peak. Doubles pay points back, up to ${fmt(DUPLICATE_REFUND.mythic)}.`;
+    this.body.appendChild(note);
+  }
+
+  private renderLocker(s: SaveData) {
+    this.title.textContent = 'Locker';
+    const kinds: [Skin['kind'], string][] = [['board', 'Boards'], ['outfit', 'Outfits'], ['trail', 'Trails']];
+    for (const [k, label] of kinds) {
+      const all = SKINS.filter((x) => x.kind === k);
+      const own = all.filter((x) => s.owned.includes(x.id)).length;
+      const t = document.createElement('button');
+      t.className = 'tab' + (k === this.lockerTab ? ' on' : '');
+      t.innerHTML = `${label}<small>${own}/${all.length}</small>`;
+      t.onclick = () => {
+        this.h.click();
+        this.lockerTab = k;
+        this.render();
+      };
+      this.tabs.appendChild(t);
+    }
+    const eq = { board: s.eqBoard, outfit: s.eqOutfit, trail: s.eqTrail }[this.lockerTab];
+    const grid = document.createElement('div');
+    grid.className = 'locker';
+    const list = SKINS.filter((x) => x.kind === this.lockerTab).sort((a, b) => rarityIndex(a.rarity) - rarityIndex(b.rarity));
+    for (const sk of list) {
+      const owned = s.owned.includes(sk.id);
+      const el = document.createElement('button');
+      el.className = 'lcard' + (owned ? '' : ' locked') + (eq === sk.id ? ' on' : '');
+      el.innerHTML = `${mark(sk.rarity, 16)}<img alt="" src="${skinThumb(sk)}"><h4>${owned ? sk.name : rar(sk.rarity).name}</h4>`;
+      el.setAttribute('aria-label', owned ? `${sk.name}, ${rar(sk.rarity).name}${eq === sk.id ? ', equipped' : ''}` : `Locked ${rar(sk.rarity).name} ${KIND_NAME[sk.kind]}`);
+      if (owned && eq !== sk.id) {
+        el.onclick = () => {
+          this.h.click();
+          this.h.onEquipSkin(sk);
+          this.render();
+        };
+      } else el.disabled = !owned;
+      grid.appendChild(el);
+    }
+    this.body.appendChild(grid);
+    const note = document.createElement('p');
+    note.className = 'panel-note';
+    note.textContent = 'Tap anything you own to wear it. Locked items show which crate tier they come from.';
+    this.body.appendChild(note);
+  }
+
+  // ---------------------------------------------------------------- Kisten öffnen
+
+  private closeCrate() {
     if (this.spinning) return;
-    const res = this.h.onOpenCrate(c);
+    this.crateEl.classList.add('hidden');
+    this.stage.innerHTML = '';
+    this.refresh();
+  }
+
+  private roll(c: Crate): Skin {
+    const total = Object.values(c.weights).reduce((a, b) => a + b, 0);
+    let r = Math.random() * total;
+    let rr: Rarity = 'uncommon';
+    for (const x of RARITIES) {
+      if (c.weights[x.id] <= 0) continue;
+      if ((r -= c.weights[x.id]) <= 0) {
+        rr = x.id;
+        break;
+      }
+    }
+    const pool = SKINS.filter((s) => s.rarity === rr && !STARTER.includes(s.id));
+    return pool[Math.floor(Math.random() * pool.length)];
+  }
+
+  private openCrates(c: Crate, n: number) {
+    if (this.spinning) return;
+    const res = this.h.onOpenCrates(c, n);
     if (!res) {
       this.h.deny();
       return;
     }
-    this.lastCrate = c;
-    this.lastSkin = res.skin;
+    this.h.click();
+    this.last = { c, n };
     this.spinning = true;
     this.crateEl.classList.remove('hidden');
-    this.reveal.classList.remove('on');
-    $('crateTitle').textContent = c.name;
-    ($('equipBtn') as HTMLButtonElement).textContent = 'Equip';
-    // Walze füllen: zufällige Skins nach Gewicht, Gewinn an Position WIN
+    this.foot.classList.remove('on');
+    this.skipBtn.classList.remove('hidden');
+    $('crateTitle').textContent = n > 1 ? `${n} × ${c.name}` : c.name;
+    if (n === 1) this.spinSingle(c, res[0]);
+    else this.spinMulti(c, res);
+  }
+
+  private tileHTML(s: Skin, cls: string, size: number) {
+    return `<div class="${cls}" style="--rc:${rar(s.rarity).color}">${mark(s.rarity, 16)}<img alt="" src="${skinThumb(s, size)}"><span>${s.name}</span></div>`;
+  }
+
+  private spinSingle(c: Crate, res: CrateResult) {
     const WIN = 46;
     const tiles: Skin[] = [];
-    const total = Object.values(c.weights).reduce((a, b) => a + b, 0);
-    const roll = (): Skin => {
-      let r = Math.random() * total;
-      let rar: Rarity = 'common';
-      for (const x of RARITIES) if ((r -= c.weights[x.id]) <= 0) { rar = x.id; break; }
-      const pool = SKINS.filter((s) => s.rarity === rar && !['b_basic', 'o_basic', 't_basic'].includes(s.id));
-      return pool[Math.floor(Math.random() * pool.length)];
-    };
-    for (let i = 0; i < WIN + 6; i++) tiles.push(i === WIN ? res.skin : roll());
-    this.reel.innerHTML = tiles
-      .map((s) => `<div class="tile" style="--rc:${rc(s.rarity)}"><img alt="" src="${skinThumb(s, 120)}"><span>${s.name}</span></div>`)
-      .join('');
-    const tileW = this.reel.firstElementChild!.getBoundingClientRect().width + 10;
-    const wrapW = this.reel.parentElement!.getBoundingClientRect().width;
-    const offset = (Math.random() - 0.5) * (tileW - 30);
-    const endX = -(WIN * tileW + tileW / 2 - wrapW / 2 + offset);
+    for (let i = 0; i < WIN + 6; i++) tiles.push(i === WIN ? res.skin : this.roll(c));
+    this.stage.innerHTML = `<div class="reel-wrap"><div class="reel">${tiles.map((s) => this.tileHTML(s, 'tile', 120)).join('')}</div><i class="needle"></i></div>`;
+    const reel = this.stage.querySelector('.reel') as HTMLElement;
+    const first = reel.firstElementChild!.getBoundingClientRect();
+    const gap = parseFloat(getComputedStyle(reel).columnGap) || 10;
+    const tileW = first.width + gap;
+    const wrapW = reel.parentElement!.getBoundingClientRect().width;
+    const offset = (Math.random() - 0.5) * (first.width - 24);
+    const endX = -(WIN * tileW + first.width / 2 - wrapW / 2 + offset);
     const startX = wrapW / 2 - tileW * 1.5;
-    const dur = 5600;
+    const dur = 5200;
     const t0 = performance.now();
     let lastIdx = -1;
+    let stop = false;
     const ease = (t: number) => 1 - Math.pow(1 - t, 4);
+    const end = () => {
+      if (stop) return;
+      stop = true;
+      reel.style.transform = `translateX(${endX}px)`;
+      this.revealSingle(res);
+    };
+    this.finish = end;
     const frame = (now: number) => {
+      if (stop) return;
       const t = Math.min(1, (now - t0) / dur);
       const x = startX + (endX - startX) * ease(t);
-      this.reel.style.transform = `translateX(${x}px)`;
+      reel.style.transform = `translateX(${x}px)`;
       const idx = Math.floor((wrapW / 2 - x) / tileW);
       if (idx !== lastIdx) {
         lastIdx = idx;
         this.h.tick(1 + Math.min(0.6, t * 0.3));
       }
       if (t < 1) requestAnimationFrame(frame);
-      else this.done(res.skin, res.dupe);
+      else end();
     };
-    this.reel.style.transform = `translateX(${startX}px)`;
+    reel.style.transform = `translateX(${startX}px)`;
     requestAnimationFrame(frame);
   }
 
-  private done(skin: Skin, dupe: boolean) {
+  private revealSingle(res: CrateResult) {
+    const s = res.skin;
+    const x = rar(s.rarity);
+    this.h.reveal(rarityIndex(s.rarity));
+    setTimeout(() => {
+      this.stage.innerHTML = `<div class="reveal-card" style="--rc:${x.color}">
+        <img alt="" src="${skinThumb(s, 200)}">
+        <span class="rrow">${mark(s.rarity, 18)}${x.name} ${KIND_NAME[s.kind]}</span>
+        <h3>${s.name}</h3>
+        ${res.dupe ? `<span class="status dupe">Double: +${fmt(DUPLICATE_REFUND[s.rarity])} points</span>` : '<span class="status">New</span>'}
+        ${res.dupe ? '' : '<button class="btn sm primary equip">Wear it</button>'}
+      </div>`;
+      const eqBtn = this.stage.querySelector('.equip') as HTMLButtonElement | null;
+      if (eqBtn)
+        eqBtn.onclick = () => {
+          this.h.click();
+          this.h.onEquipSkin(s);
+          eqBtn.textContent = 'Wearing it';
+          eqBtn.disabled = true;
+        };
+      this.done([res]);
+    }, 450);
+  }
+
+  private spinMulti(c: Crate, res: CrateResult[]) {
+    const n = res.length;
+    const strips: Skin[][] = res.map((r, i) => {
+      const len = 14 + i * 2;
+      const arr: Skin[] = [];
+      for (let k = 0; k < len; k++) arr.push(k === len - 2 ? r.skin : this.roll(c));
+      return arr;
+    });
+    this.stage.innerHTML = `<div class="multi ${n === 10 ? 'n10' : 'n5'}">${strips
+      .map((arr, i) => `<div class="mreel" data-i="${i}"><span class="tag${res[i].dupe ? ' dupe' : ''}">${res[i].dupe ? '+' + fmt(DUPLICATE_REFUND[res[i].skin.rarity]) : 'New'}</span><div class="mstrip">${arr.map((s) => this.tileHTML(s, 'mtile', 100)).join('')}</div></div>`)
+      .join('')}</div>`;
+    const reels = Array.from(this.stage.querySelectorAll<HTMLElement>('.mreel'));
+    const tileH = reels[0].getBoundingClientRect().height;
+    const t0 = performance.now();
+    const stopped = new Array(n).fill(false);
+    let lastTick = 0;
+    let stop = false;
+    const ease = (t: number) => 1 - Math.pow(1 - t, 3);
+    const land = (i: number) => {
+      if (stopped[i]) return;
+      stopped[i] = true;
+      const el = reels[i];
+      const strip = el.querySelector('.mstrip') as HTMLElement;
+      strip.style.transform = `translateY(${-(strips[i].length - 2) * tileH}px)`;
+      el.style.setProperty('--rc', rar(res[i].skin.rarity).color);
+      el.classList.add('done');
+      const ri = rarityIndex(res[i].skin.rarity);
+      if (ri >= 2 && !stop) this.h.reveal(ri);
+      else this.h.tick(1.5);
+      el.onclick = () => {
+        if (this.spinning) return;
+        this.h.click();
+        this.h.onEquipSkin(res[i].skin);
+        const kind = res[i].skin.kind;
+        reels.forEach((r, k) => {
+          if (res[k].skin.kind === kind) r.classList.toggle('equipped', res[k].skin.id === res[i].skin.id);
+        });
+      };
+    };
+    const end = () => {
+      if (stop) return;
+      stop = true;
+      for (let i = 0; i < n; i++) land(i);
+      const best = Math.max(...res.map((r) => rarityIndex(r.skin.rarity)));
+      this.h.reveal(best);
+      this.done(res);
+    };
+    this.finish = end;
+    const frame = (now: number) => {
+      if (stop) return;
+      let all = true;
+      for (let i = 0; i < n; i++) {
+        if (stopped[i]) continue;
+        const dur = 1500 + i * 230;
+        const t = Math.min(1, (now - t0) / dur);
+        const y = -(strips[i].length - 2) * tileH * ease(t);
+        (reels[i].querySelector('.mstrip') as HTMLElement).style.transform = `translateY(${y}px)`;
+        if (t >= 1) land(i);
+        else all = false;
+      }
+      if (now - lastTick > 70 && !all) {
+        lastTick = now;
+        this.h.tick(1.1);
+      }
+      if (all) end();
+      else requestAnimationFrame(frame);
+    };
+    requestAnimationFrame(frame);
+  }
+
+  private done(res: CrateResult[]) {
     this.spinning = false;
-    const ri = rarityIndex(skin.rarity);
-    this.h.reveal(ri);
-    this.revealCard.style.setProperty('--rc', rc(skin.rarity));
-    this.revealCard.innerHTML = `<img alt="" src="${skinThumb(skin, 200)}"><h3>${skin.name}</h3><p>${rname(skin.rarity)} ${skin.kind}</p>${dupe ? `<div class="dupe">Already owned: +${fmt(DUPLICATE_REFUND[skin.rarity])} ★</div>` : ''}`;
-    ($('equipBtn') as HTMLButtonElement).style.display = dupe ? 'none' : '';
-    const again = $('againBtn') as HTMLButtonElement;
-    again.disabled = !this.lastCrate || this.h.save.points < this.lastCrate.price;
-    again.textContent = this.lastCrate ? `Again  ★ ${fmt(this.lastCrate.price)}` : 'Again';
-    this.reveal.classList.add('on');
+    this.finish = null;
+    this.skipBtn.classList.add('hidden');
+    const fresh = res.filter((r) => !r.dupe).length;
+    const dupes = res.filter((r) => r.dupe);
+    const back = dupes.reduce((a, r) => a + DUPLICATE_REFUND[r.skin.rarity], 0);
+    const sum = $('crateSum');
+    if (res.length === 1) sum.innerHTML = res[0].dupe ? 'Already in your locker, so you got points back.' : 'Added to your locker.';
+    else {
+      const parts: string[] = [];
+      if (fresh) parts.push(`<b>${fresh} new</b> for your locker`);
+      if (dupes.length) parts.push(`<b>${dupes.length} double${dupes.length > 1 ? 's' : ''}</b> paid back ${fmt(back)} points`);
+      sum.innerHTML = parts.join(', ') + '. Tap an item to wear it.';
+    }
+    const l = this.last!;
+    const price = l.c.price * (CRATE_MULTI.find((m) => m.n === l.n)?.pay ?? l.n);
+    this.againBtn.innerHTML = `Open ${l.n} more <span class="price">${FLAKE} ${fmt(price)}</span>`;
+    this.againBtn.disabled = this.h.save.points < price;
+    this.foot.classList.add('on');
     this.h.changed();
   }
 }
-
-export { skinById };

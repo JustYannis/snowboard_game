@@ -1,7 +1,8 @@
 // Baut und verwaltet die sichtbare Welt rund um den Fahrer: Gelände-Stücke, Park-Elemente,
 // Rails, Schilder und Bäume. Was weit hinten liegt, wird wieder entfernt.
 import * as THREE from 'three';
-import { Course, Section, Rail, HALF_W, ModuleKind } from './course';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { Course, Section, Rail, HALF_W, ModuleKind, LIFT_U } from './course';
 import { Feature, SNOW } from './features';
 import { paint, merge, place, vcMat } from '../util/build';
 
@@ -24,13 +25,124 @@ const U_COLS = (() => {
   return out;
 })();
 
-const SIGN_COLORS: Record<ModuleKind, string> = {
-  kickers: '#ff7a2f',
-  bigair: '#ff3fa4',
-  pipe: '#2f6bff',
-  rails: '#16c79a',
-  rollers: '#9b4dff',
-};
+// Sessellift rechts neben der Piste: Stützen alle 40 m (eine je Gelände-Stück), Bergstation am Start
+const LIFT_H = 9, LIFT_GAP = 2, LIFT_S0 = 6, LIFT_STEP = 40, STATION_S = -34, WHEEL_H = 4.6;
+const CHAIRS = 72, CHAIR_SP = 16, CHAIR_SPEED = 2.6;
+const NAVY = 0x13254b, ORANGE = 0xff5b14, STEEL = 0x7d8ca3, STEEL_D = 0x3a4456, CONCRETE = 0xb4bfcc;
+
+/**
+ * Schnee-Shader: Glitzern in der Nähe und Pisten-Cord (Rillen der Pistenraupe) auf der präparierten
+ * Fläche. aU ist die seitliche Lage; Requisiten im Gelände-Mesh bekommen aU = 999 und bleiben unberührt.
+ */
+function snowify(mat: THREE.MeshLambertMaterial, cord: boolean) {
+  mat.onBeforeCompile = (sh) => {
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', `#include <common>\nvarying vec3 vWPos;\n${cord ? 'attribute float aU;\nvarying float vU;' : ''}`)
+      .replace('#include <begin_vertex>', `#include <begin_vertex>\n  vWPos = (modelMatrix * vec4(transformed, 1.0)).xyz;\n  ${cord ? 'vU = aU;' : ''}`);
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', `#include <common>\nvarying vec3 vWPos;\n${cord ? 'varying float vU;' : ''}`)
+      .replace(
+        '#include <opaque_fragment>',
+        `#include <opaque_fragment>
+  {
+    float dCam = distance(vWPos, cameraPosition);
+    float isSnow = ${cord ? 'step(abs(vU), 400.0)' : '1.0'};
+    ${cord ? `float cordF = step(abs(vU), ${HALF_W.toFixed(1)}) * (1.0 - smoothstep(8.0, 34.0, dCam));
+    gl_FragColor.rgb *= 1.0 - 0.05 * cordF * smoothstep(0.25, 0.85, abs(fract(vU * 2.2) - 0.5) * 2.0);` : ''}
+    vec3 cell = floor(vWPos * 16.0);
+    float h = fract(sin(dot(cell, vec3(12.9898, 78.233, 37.719))) * 43758.5453);
+    float tw = fract(h * 91.7 + dot(normalize(vWPos - cameraPosition), vec3(3.1, 1.7, 2.3)) * 3.0);
+    gl_FragColor.rgb += vec3(0.6) * isSnow * step(0.9965, h) * step(0.55, tw) * (1.0 - smoothstep(4.0, 18.0, dCam));
+  }`
+      );
+  };
+  mat.customProgramCacheKey = () => (cord ? 'snow-cord' : 'snow');
+}
+
+const tZ = new THREE.Vector3(0, 0, 1);
+/** Dünner Balken von a nach b (Seile, Streben). */
+function beam(a: THREE.Vector3, b: THREE.Vector3, w: number, hex: number) {
+  const d = b.clone().sub(a);
+  const g = new THREE.BoxGeometry(w, w, d.length());
+  g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(tZ, d.normalize()));
+  g.translate((a.x + b.x) / 2, (a.y + b.y) / 2, (a.z + b.z) / 2);
+  return paint(g, hex);
+}
+
+function chairGeo(): THREE.BufferGeometry {
+  return merge([
+    paint(place(new THREE.BoxGeometry(0.3, 0.24, 0.34), 0, 0, 0), STEEL_D),
+    paint(place(new THREE.BoxGeometry(0.08, 1.75, 0.08), 0, -0.9, 0.2), STEEL),
+    paint(place(new THREE.BoxGeometry(1.56, 0.08, 0.08), 0, -1.45, 0.3), STEEL),
+    paint(place(new THREE.BoxGeometry(1.5, 0.1, 0.58), 0, -1.98, 0), NAVY),
+    paint(place(new THREE.BoxGeometry(1.5, 0.52, 0.08), 0, -1.7, 0.3, -0.18, 0, 0), ORANGE),
+    paint(place(new THREE.BoxGeometry(0.06, 0.06, 0.62), 0.78, -1.72, 0), STEEL),
+    paint(place(new THREE.BoxGeometry(0.06, 0.06, 0.62), -0.78, -1.72, 0), STEEL),
+    paint(place(new THREE.BoxGeometry(0.06, 0.5, 0.06), 0.78, -1.97, -0.3), STEEL),
+    paint(place(new THREE.BoxGeometry(0.06, 0.5, 0.06), -0.78, -1.97, -0.3), STEEL),
+    paint(place(new THREE.BoxGeometry(1.3, 0.05, 0.05), 0, -2.22, -0.32), STEEL),
+  ]);
+}
+
+// Banner über dem Starttor; nach dem Laden der Schrift neu gezeichnet
+const bannerCanvas = document.createElement('canvas');
+bannerCanvas.width = 1024;
+bannerCanvas.height = 136;
+const bannerTex = new THREE.CanvasTexture(bannerCanvas);
+bannerTex.colorSpace = THREE.SRGBColorSpace;
+bannerTex.anisotropy = 4;
+function drawBanner() {
+  const ctx = bannerCanvas.getContext('2d')!;
+  const W = 1024, H = 136;
+  ctx.fillStyle = '#13254b';
+  ctx.fillRect(0, 0, W, H);
+  ctx.fillStyle = '#ff5b14';
+  ctx.fillRect(0, H - 12, W, 12);
+  ctx.textBaseline = 'middle';
+  ctx.font = "900 76px 'Unbounded', system-ui, sans-serif";
+  const t1 = 'SHRED', t2 = 'PARK';
+  const w1 = ctx.measureText(t1).width;
+  ctx.font = "900 58px 'Unbounded', system-ui, sans-serif";
+  const w2 = ctx.measureText(t2).width;
+  const pill = w2 + 56, gap = 22;
+  const x0 = (W - (w1 + gap + pill)) / 2;
+  ctx.font = "900 76px 'Unbounded', system-ui, sans-serif";
+  ctx.fillStyle = '#ffffff';
+  ctx.fillText(t1, x0, H / 2 - 2);
+  ctx.save();
+  ctx.translate(x0 + w1 + gap + pill / 2, H / 2 - 4);
+  ctx.rotate(-0.06);
+  ctx.fillStyle = '#ff5b14';
+  ctx.beginPath();
+  ctx.roundRect(-pill / 2, -38, pill, 76, 38);
+  ctx.fill();
+  ctx.font = "900 58px 'Unbounded', system-ui, sans-serif";
+  ctx.fillStyle = '#ffffff';
+  ctx.textAlign = 'center';
+  ctx.fillText(t2, 0, 3);
+  ctx.restore();
+  // Schwierigkeits-Symbole links und rechts wie auf Pistenschildern
+  const marks: [number, string][] = [[70, '#22a54b'], [130, '#1f66e0'], [W - 130, '#0b0f1a'], [W - 70, '#0b0f1a']];
+  marks.forEach(([x, c], i) => {
+    ctx.fillStyle = c;
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    if (i === 0) ctx.arc(x, H / 2 - 6, 22, 0, Math.PI * 2);
+    else if (i === 1) ctx.rect(x - 21, H / 2 - 27, 42, 42);
+    else {
+      ctx.moveTo(x, H / 2 - 34);
+      ctx.lineTo(x + 26, H / 2 - 6);
+      ctx.lineTo(x, H / 2 + 22);
+      ctx.lineTo(x - 26, H / 2 - 6);
+      ctx.closePath();
+    }
+    ctx.fill();
+    ctx.stroke();
+  });
+  bannerTex.needsUpdate = true;
+}
+drawBanner();
 
 export class WorldView {
   group = new THREE.Group();
@@ -44,15 +156,31 @@ export class WorldView {
   private treesDirty = true;
   private signTex = new Map<string, THREE.Texture>();
   private hub: THREE.Group;
+  private chairs: THREE.InstancedMesh;
+  private liftT = 0;
+  private tops = new Map<number, THREE.Vector3>();
+  private tmpM = new THREE.Matrix4();
+  private tmpQ = new THREE.Quaternion();
+  private tmpP = new THREE.Vector3();
+  private tmpD = new THREE.Vector3();
+  private tmpA = new THREE.Vector3();
+  private tmpB = new THREE.Vector3();
 
   constructor(private course: Course, scene: THREE.Scene) {
     scene.add(this.group);
+    snowify(this.terrainMat, true);
+    snowify(this.featMat, false);
     this.trees = new THREE.InstancedMesh(pineGeo(), vcMat(), 3200);
     this.trees.castShadow = true;
     this.trees.count = 0;
     this.trees.frustumCulled = false;
     this.group.add(this.trees);
-    this.hub = buildHub(course);
+    this.chairs = new THREE.InstancedMesh(chairGeo(), vcMat(), CHAIRS);
+    this.chairs.count = 0;
+    this.chairs.frustumCulled = false;
+    this.chairs.castShadow = true;
+    this.group.add(this.chairs);
+    this.hub = this.buildHub();
     this.group.add(this.hub);
   }
 
@@ -66,15 +194,18 @@ export class WorldView {
     this.feats.clear();
     this.secObjs.clear();
     this.treesDirty = true;
+    this.tops.clear();
     this.group.remove(this.hub);
     this.disposeGroup(this.hub);
-    this.hub = buildHub(course);
+    this.hub = this.buildHub();
     this.group.add(this.hub);
   }
 
-  /** budget: wie viele teure Bauteile in diesem Bild maximal entstehen dürfen. */
-  update(s: number, budget = 2) {
+  /** budget: wie viele teure Bauteile in diesem Bild maximal entstehen dürfen. dt bewegt den Lift. */
+  update(s: number, budget = 2, dt = 0) {
     const c = this.course;
+    this.liftT += dt;
+    this.updateChairs(s);
     const made = c.ensure(s + AHEAD + 60);
     const gone = c.prune(s - BEHIND - 40);
     if (made.length || gone.length) this.treesDirty = true;
@@ -183,11 +314,13 @@ export class WorldView {
     const tris = rows * (nu - 1) * 2;
     const pos = new Float32Array(tris * 9);
     const col = new Float32Array(tris * 9);
+    const uat = new Float32Array(tris * 3);
     const tmp = new THREE.Color();
     let t = 0;
     const put = (a: number, b: number, cc: number, uAvg: number, h: number) => {
       const ids = [a, b, cc];
       for (let q = 0; q < 3; q++) {
+        uat[t * 3 + q] = U[ids[q]];
         pos[t * 9 + q * 3] = P[ids[q] * 3];
         pos[t * 9 + q * 3 + 1] = P[ids[q] * 3 + 1];
         pos[t * 9 + q * 3 + 2] = P[ids[q] * 3 + 2];
@@ -215,15 +348,97 @@ export class WorldView {
         }
       }
     }
-    const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-    g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+    const g0 = new THREE.BufferGeometry();
+    g0.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    g0.setAttribute('color', new THREE.BufferAttribute(col, 3));
+    g0.setAttribute('aU', new THREE.BufferAttribute(uat, 1));
+    const props = this.chunkProps(k, ox, oy, oz);
+    for (const pg of props) pg.setAttribute('aU', new THREE.BufferAttribute(new Float32Array(pg.attributes.position.count).fill(999), 1));
+    const g = props.length ? mergeGeometries([g0, ...props])! : g0;
     g.computeVertexNormals();
     g.computeBoundingSphere();
     const m = new THREE.Mesh(g, this.terrainMat);
     m.position.set(ox, oy, oz);
     m.receiveShadow = true;
     return m;
+  }
+
+  /** Pistenmarkierungen und die Lift-Stütze dieses Stücks (mit Seil zur nächsten Stütze). */
+  private chunkProps(k: number, ox: number, oy: number, oz: number): THREE.BufferGeometry[] {
+    const c = this.course;
+    const parts: THREE.BufferGeometry[] = [];
+    const s0 = k * CH;
+    for (let s = s0 + 4; s < s0 + CH; s += 16) {
+      for (const side of [-1, 1]) {
+        const x = c.cx(s) + side * (HALF_W + 2.5), y = c.groundBase(x, s);
+        parts.push(paint(place(new THREE.CylinderGeometry(0.06, 0.07, 1.0, 5), x - ox, y + 0.4 - oy, s - oz), NAVY));
+        parts.push(paint(place(new THREE.CylinderGeometry(0.06, 0.06, 0.8, 5), x - ox, y + 1.3 - oy, s - oz), ORANGE));
+      }
+    }
+    if (k >= 0) {
+      const o = new THREE.Vector3(ox, oy, oz);
+      const top = this.towerTop(k, new THREE.Vector3()).sub(o);
+      const next = this.towerTop(k + 1, new THREE.Vector3()).sub(o);
+      const by = top.y - LIFT_H;
+      parts.push(paint(place(new THREE.BoxGeometry(1.4, 0.7, 1.4), top.x, by + 0.15, top.z), CONCRETE));
+      parts.push(paint(place(new THREE.CylinderGeometry(0.28, 0.42, LIFT_H, 7), top.x, by + LIFT_H / 2, top.z), STEEL));
+      parts.push(paint(place(new THREE.CylinderGeometry(0.33, 0.33, 0.45, 7), top.x, by + LIFT_H * 0.62, top.z), ORANGE));
+      parts.push(paint(place(new THREE.BoxGeometry(LIFT_GAP * 2 + 1, 0.32, 0.42), top.x, top.y + 0.1, top.z), STEEL_D));
+      parts.push(paint(place(new THREE.BoxGeometry(0.7, 0.4, 0.7), top.x, top.y + 0.45, top.z), NAVY));
+      for (const sx of [-1, 1]) {
+        parts.push(paint(place(new THREE.BoxGeometry(0.22, 0.34, 1.8), top.x + sx * LIFT_GAP, top.y - 0.2, top.z), STEEL_D));
+        parts.push(beam(this.tmpA.set(top.x + sx * LIFT_GAP, top.y - 0.05, top.z), this.tmpB.set(next.x + sx * LIFT_GAP, next.y - 0.05, next.z), 0.06, 0x252a35));
+      }
+    }
+    return parts;
+  }
+
+  /** Oberer Seilpunkt der Stütze k (k = -1: Umlenkrad der Bergstation). */
+  private towerTop(k: number, out: THREE.Vector3) {
+    let v = this.tops.get(k);
+    if (!v) {
+      const c = this.course;
+      if (k < 0) v = new THREE.Vector3(LIFT_U, c.groundBase(LIFT_U, STATION_S) + WHEEL_H, STATION_S);
+      else {
+        const s = LIFT_S0 + k * LIFT_STEP, x = c.cx(s) + LIFT_U;
+        v = new THREE.Vector3(x, c.groundBase(x, s) + LIFT_H, s);
+      }
+      this.tops.set(k, v);
+    }
+    return out.copy(v);
+  }
+
+  /** Sessel gleichmäßig auf beiden Seilen verteilen; außen bergauf, innen bergab. */
+  private updateChairs(sCam: number) {
+    const m = this.tmpM, q = this.tmpQ, p = this.tmpP, d = this.tmpD;
+    const sMin = Math.max(STATION_S + 0.5, sCam - 70), sMax = sCam + AHEAD - 30;
+    let n = 0;
+    for (const dir of [-1, 1]) {
+      const side = dir < 0 ? 1 : -1;
+      const phase = ((((this.liftT * CHAIR_SPEED * dir) % CHAIR_SP) + CHAIR_SP) % CHAIR_SP) + (dir < 0 ? CHAIR_SP / 2 : 0);
+      const i0 = Math.ceil((sMin - phase) / CHAIR_SP), i1 = Math.floor((sMax - phase) / CHAIR_SP);
+      for (let i = i0; i <= i1 && n < CHAIRS; i++) {
+        const s = i * CHAIR_SP + phase;
+        const k = s < LIFT_S0 ? -1 : Math.floor((s - LIFT_S0) / LIFT_STEP);
+        const sa = k < 0 ? STATION_S : LIFT_S0 + k * LIFT_STEP, sb = LIFT_S0 + (k + 1) * LIFT_STEP;
+        const a = this.towerTop(k, p), b = this.towerTop(k + 1, d);
+        const f = (s - sa) / (sb - sa);
+        d.sub(a);
+        p.addScaledVector(d, f);
+        p.x += side * LIFT_GAP;
+        p.y -= 0.1;
+        q.setFromAxisAngle(UP_Y, Math.atan2(d.x, d.z) + (dir > 0 ? Math.PI : 0));
+        m.compose(p, q, ONE);
+        this.chairs.setMatrixAt(n++, m);
+      }
+    }
+    this.chairs.count = n;
+    this.chairs.instanceMatrix.needsUpdate = true;
+    // Speicher der Stützen klein halten
+    if (this.tops.size > 40) {
+      const kMin = Math.floor((sCam - 200) / LIFT_STEP);
+      for (const key of this.tops.keys()) if (key >= 0 && key < kMin) this.tops.delete(key);
+    }
   }
 
   // ---------------------------------------------------------------- Park-Elemente
@@ -234,11 +449,14 @@ export class WorldView {
     const nu = us.length, ns = ss.length;
     const ox = c.cx(f.s0), oy = c.baseY(f.s0), oz = f.s0;
     const P = new Float32Array(nu * ns * 3);
+    const UU = new Float32Array(nu * ns);
     for (let j = 0; j < ns; j++) {
       const s = ss[j];
       const cx = c.cx(s);
+      const row = f.rowU ? f.rowU(s) : us;
       for (let i = 0; i < nu; i++) {
-        const x = cx + us[i];
+        UU[j * nu + i] = row[i];
+        const x = cx + row[i];
         const o = (j * nu + i) * 3;
         P[o] = x - ox;
         P[o + 1] = c.ground(x, s) - oy;
@@ -264,7 +482,7 @@ export class WorldView {
     for (let j = 0; j < ns - 1; j++) {
       for (let i = 0; i < nu - 1; i++) {
         const a = j * nu + i, b = a + 1, d = a + nu, e = d + 1;
-        const uc = (us[i] + us[i + 1]) / 2, sc = (ss[j] + ss[j + 1]) / 2;
+        const uc = (UU[a] + UU[b] + UU[d] + UU[e]) / 4, sc = (ss[j] + ss[j + 1]) / 2;
         const hex = f.color(uc, sc);
         const sh = (hash2(i, j) - 0.5) * 0.025;
         put([a, d, e], hex, sh);
@@ -327,21 +545,50 @@ export class WorldView {
     cv.width = 512;
     cv.height = 124;
     const ctx = cv.getContext('2d')!;
+    // Pistenschild: weißer Rand, navy Fläche, Schwierigkeits-Symbol links
     ctx.fillStyle = '#ffffff';
     ctx.beginPath();
-    ctx.roundRect(4, 4, 504, 116, 22);
+    ctx.roundRect(2, 2, 508, 120, 18);
     ctx.fill();
-    ctx.fillStyle = SIGN_COLORS[kind];
+    ctx.fillStyle = '#13254b';
     ctx.beginPath();
-    ctx.roundRect(14, 14, 484, 96, 16);
+    ctx.roundRect(10, 10, 492, 104, 12);
     ctx.fill();
-    ctx.font = "400 58px 'Bungee', system-ui, sans-serif";
-    ctx.textAlign = 'center';
+    const diff = label.includes('XXL') || label.includes('BIG GAP') ? 'double' : kind === 'bigair' || kind === 'pipe' ? 'diamond' : kind === 'rollers' ? 'circle' : 'square';
+    const cx = 66, cy = 62;
+    ctx.fillStyle = diff === 'circle' ? '#22a54b' : diff === 'square' ? '#1f66e0' : '#0b0f1a';
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 4;
+    const dia = (x: number, r: number) => {
+      ctx.beginPath();
+      ctx.moveTo(x, cy - r);
+      ctx.lineTo(x + r, cy);
+      ctx.lineTo(x, cy + r);
+      ctx.lineTo(x - r, cy);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+    };
+    if (diff === 'circle') {
+      ctx.beginPath();
+      ctx.arc(cx, cy, 30, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (diff === 'square') ctx.fillRect(cx - 28, cy - 28, 56, 56);
+    else if (diff === 'diamond') dia(cx, 36);
+    else {
+      dia(cx - 18, 26);
+      dia(cx + 18, 26);
+    }
+    let fs = 52;
+    ctx.font = `800 ${fs}px 'Unbounded', system-ui, sans-serif`;
+    while (ctx.measureText(label).width > 370 && fs > 24) {
+      fs -= 2;
+      ctx.font = `800 ${fs}px 'Unbounded', system-ui, sans-serif`;
+    }
+    ctx.textAlign = 'left';
     ctx.textBaseline = 'middle';
-    ctx.fillStyle = 'rgba(0,0,0,0.25)';
-    ctx.fillText(label, 259, 69);
     ctx.fillStyle = '#ffffff';
-    ctx.fillText(label, 256, 65);
+    ctx.fillText(label, 118, 64);
     tex = new THREE.CanvasTexture(cv);
     tex.colorSpace = THREE.SRGBColorSpace;
     tex.anisotropy = 4;
@@ -351,6 +598,7 @@ export class WorldView {
 
   /** Nach dem Laden der Schrift die Schilder neu zeichnen. */
   refreshSigns() {
+    drawBanner();
     for (const t of this.signTex.values()) t.dispose();
     this.signTex.clear();
     for (const g of this.secObjs.values()) this.disposeGroup(g);
@@ -366,25 +614,137 @@ export class WorldView {
     const up = new THREE.Vector3(0, 1, 0);
     const p = new THREE.Vector3();
     const sc = new THREE.Vector3();
+    const tint = new THREE.Color();
     let n = 0;
     const add = (x: number, z: number, scale: number, rot: number) => {
       if (n >= 3200) return;
       p.set(x, this.course.groundBase(x, z) - 0.2, z);
       q.setFromAxisAngle(up, rot);
-      sc.setScalar(scale);
+      // etwas schlanker oder breiter, heller oder dunkler: kein Baum gleicht dem anderen
+      const h1 = hash2(Math.round(x * 10), Math.round(z * 10)), h2 = hash2(Math.round(z * 7), Math.round(x * 3));
+      sc.set(scale * (0.85 + h1 * 0.3), scale * (0.9 + h2 * 0.35), scale * (0.85 + h1 * 0.3));
       m.compose(p, q, sc);
-      this.trees.setMatrixAt(n++, m);
+      this.trees.setMatrixAt(n, m);
+      const v = 0.78 + h2 * 0.32;
+      this.trees.setColorAt(n++, tint.setRGB(v * (0.94 + h1 * 0.08), v, v * (0.96 + h1 * 0.1)));
     };
     for (const sec of this.course.sections) for (const t of sec.trees) add(t.x, t.z, t.scale, t.rot);
+    // Wald am Hang hinter dem Start
+    for (let s = -HUB_TREES_FROM; s < -76; s += 4.5) {
+      for (let u = -46; u < 46; u += 7) {
+        const h = hash2(Math.round(u), Math.round(s));
+        if (h < 0.45) continue;
+        add(u + (hash2(Math.round(s), Math.round(u)) - 0.5) * 5, s, 0.8 + h * 0.7, h * 6);
+      }
+    }
     // Start-Bereich
     for (let s = -HUB_TREES_FROM; s < 60; s += 5) {
       for (const side of [-1, 1]) {
         const u = side * (HALF_W + 6 + hash2(s | 0, side + 5) * 36);
+        if (Math.abs(u - LIFT_U) < 6 || (s < -20 && s > -48 && Math.abs(u - LIFT_U) < 12)) continue;
         add(this.course.cx(s) + u, s, 0.8 + hash2(s | 0, side) * 0.8, s);
       }
     }
     this.trees.count = n;
     this.trees.instanceMatrix.needsUpdate = true;
+    if (this.trees.instanceColor) this.trees.instanceColor.needsUpdate = true;
+  }
+
+  // ---------------------------------------------------------------- Start-Bereich
+
+  private buildHub(): THREE.Group {
+    const c = this.course;
+    const g = new THREE.Group();
+    const parts: THREE.BufferGeometry[] = [];
+    const gy = (x: number, z: number) => c.groundBase(x, z);
+    const box = (w: number, h: number, d: number, x: number, y: number, z: number, hex: number, ry = 0, rz = 0) =>
+      parts.push(paint(place(new THREE.BoxGeometry(w, h, d), x, y, z, 0, ry, rz), hex));
+
+    // Starttor mit Banner
+    const z0 = 2;
+    for (const x of [-7.6, 7.6]) {
+      const y = gy(x, z0);
+      box(1.5, 0.5, 1.5, x, y + 0.1, z0, 0x0c1830);
+      box(0.9, 6.7, 0.9, x, y + 3.35, z0, NAVY);
+      box(0.96, 0.32, 0.96, x, y + 1.3, z0, ORANGE);
+      box(0.96, 0.32, 0.96, x, y + 2.0, z0, ORANGE);
+      box(1.15, 0.3, 1.15, x, y + 6.8, z0, ORANGE);
+      parts.push(paint(place(new THREE.CylinderGeometry(0.05, 0.05, 2.2, 5), x, y + 8, z0), 0xdfe6ee));
+      parts.push(paint(place(new THREE.CylinderGeometry(0.62, 0.62, 0.05, 3), x + 0.55 * Math.sign(-x), y + 8.6, z0, Math.PI / 2, 0, Math.PI / 2, [1, 1, 0.8]), ORANGE));
+    }
+    const banner = new THREE.Mesh(new THREE.BoxGeometry(15.6, 1.95, 0.4), [bannerSide, bannerSide, bannerSide, bannerSide, bannerMat, bannerMat]);
+    banner.position.set(0, gy(0, z0) + 5.75, z0);
+    banner.castShadow = true;
+    g.add(banner);
+
+    // Beachflags neben dem Tor
+    const flagCols = [ORANGE, 0xd6eeff, NAVY];
+    [-12, -15, -18, 12, 15, 18].forEach((x, i) => {
+      const z = z0 - 3 - (i % 3) * 2.5, y = gy(x, z);
+      parts.push(paint(place(new THREE.CylinderGeometry(0.05, 0.06, 4, 5), x, y + 2, z), 0xdfe6ee));
+      box(0.06, 2.6, 0.8, x, y + 2.55, z + 0.42, flagCols[i % 3], 0, 0.04);
+    });
+
+    // Pro-Shop-Hütte links
+    const hx = -16, hz = -26, hy = gy(hx, hz);
+    box(8.4, 0.4, 6.4, hx, hy + 0.1, hz, 0x5b3a26);
+    box(8, 4, 6, hx, hy + 2.2, hz, 0x8f5d3b);
+    for (let i = 0; i < 4; i++) box(8.04, 0.08, 6.04, hx, hy + 0.9 + i * 0.9, hz, 0x7a4c2f);
+    const roof = new THREE.CylinderGeometry(0.01, 5.3, 2.6, 4, 1);
+    roof.rotateY(Math.PI / 4);
+    parts.push(paint(place(roof, hx, hy + 5.5, hz, 0, 0, 0, [1.15, 1, 0.85]), 0xf4f8fc));
+    box(8.9, 0.22, 6.9, hx, hy + 4.25, hz, NAVY);
+    box(0.7, 1.8, 0.7, hx - 2.3, hy + 6.1, hz - 1, 0x6b7280);
+    box(2, 2.7, 0.2, hx + 1.8, hy + 1.65, hz + 3.05, NAVY);
+    box(2.6, 1.4, 0.18, hx - 1.8, hy + 2.5, hz + 3.05, 0xffd59a);
+    box(3.2, 0.14, 1.2, hx - 1.8, hy + 3.45, hz + 3.55, ORANGE, 0, 0);
+    box(3.4, 0.6, 0.16, hx - 1.8, hy + 3.75, hz + 3.12, NAVY);
+
+    // Kisten-Stapel rechts in den Farben der Kisten
+    const cx = 15, cz = -22, cy = gy(cx, cz);
+    const crate = (x: number, y: number, z: number, sz: number, col: number, r: number) => {
+      box(sz, sz, sz, x, y + sz / 2, z, col, r);
+      box(sz * 1.03, sz * 0.16, sz * 1.03, x, y + sz * 0.62, z, NAVY, r);
+      box(sz * 0.16, sz * 1.03, sz * 1.03, x, y + sz / 2, z, NAVY, r);
+    };
+    crate(cx, cy, cz, 2.2, 0x7cc4ff, 0.3);
+    crate(cx + 2.7, cy, cz + 0.6, 1.8, ORANGE, -0.2);
+    crate(cx + 1.1, cy + 2.2, cz + 0.2, 1.6, 0xf5b700, 0.6);
+
+    // Pistenmarkierungen am Start
+    for (let z = -64; z < 0; z += 8) {
+      for (const x of [-22, 22]) {
+        const y = gy(x, z);
+        parts.push(paint(place(new THREE.CylinderGeometry(0.06, 0.07, 1.0, 5), x, y + 0.4, z), NAVY));
+        parts.push(paint(place(new THREE.CylinderGeometry(0.06, 0.06, 0.8, 5), x, y + 1.3, z), ORANGE));
+      }
+    }
+
+    // Bergstation des Lifts mit Umlenkrad, Dach und Kabine
+    const wheel = this.towerTop(-1, new THREE.Vector3());
+    const sx = wheel.x, sz = wheel.z, sy = wheel.y - WHEEL_H;
+    box(9, 5, 11, sx, sy - 2.1, sz, CONCRETE);
+    box(9.2, 0.25, 11.2, sx, sy + 0.45, sz, 0x8d99a8);
+    parts.push(paint(place(new THREE.CylinderGeometry(0.5, 0.65, WHEEL_H, 8), sx, sy + WHEEL_H / 2, sz), STEEL));
+    parts.push(paint(place(new THREE.CylinderGeometry(LIFT_GAP + 0.12, LIFT_GAP + 0.12, 0.3, 20), sx, wheel.y - 0.05, sz), STEEL_D));
+    parts.push(paint(place(new THREE.CylinderGeometry(LIFT_GAP - 0.3, LIFT_GAP - 0.3, 0.32, 20), sx, wheel.y - 0.05, sz), 0x56637a));
+    box(1.9, 1.2, 1.9, sx, wheel.y + 1.0, sz, NAVY);
+    for (const px of [-3, 3]) for (const pz of [-3.4, 3.4]) box(0.28, WHEEL_H + 2.3, 0.28, sx + px, sy + (WHEEL_H + 2.3) / 2, sz + pz, STEEL);
+    box(6.8, 0.36, 7.6, sx, sy + WHEEL_H + 2.4, sz, ORANGE);
+    box(7.0, 0.16, 7.8, sx, sy + WHEEL_H + 2.15, sz, NAVY);
+    box(2.8, 2.6, 2.8, sx - 3.4, sy + 1.9, sz + 5.4, NAVY);
+    box(2.9, 0.9, 2.2, sx - 3.4, sy + 2.3, sz + 5.4, 0xd6eeff);
+    box(3.2, 0.3, 3.2, sx - 3.4, sy + 3.3, sz + 5.4, ORANGE);
+    const t0 = this.towerTop(0, new THREE.Vector3());
+    for (const side of [-1, 1]) {
+      parts.push(beam(this.tmpA.set(sx + side * LIFT_GAP, wheel.y - 0.05, sz), this.tmpB.set(t0.x + side * LIFT_GAP, t0.y - 0.05, t0.z), 0.06, 0x252a35));
+    }
+
+    const m = new THREE.Mesh(merge(parts), hubMat);
+    m.castShadow = true;
+    m.receiveShadow = true;
+    g.add(m);
+    return g;
   }
 
   /** Bäume in der Nähe für Kollisionen. */
@@ -400,6 +760,7 @@ export class WorldView {
 }
 
 const HUB_TREES_FROM = 110;
+const UP_Y = new THREE.Vector3(0, 1, 0), ONE = new THREE.Vector3(1, 1, 1);
 
 function railParts(r: Rail, c: Course, accent: number, ox: number, oy: number, oz: number): THREE.BufferGeometry[] {
   const parts: THREE.BufferGeometry[] = [];
@@ -454,43 +815,6 @@ function pineGeo(): THREE.BufferGeometry {
   return merge(parts);
 }
 
-function buildHub(c: Course): THREE.Group {
-  const g = new THREE.Group();
-  const parts: THREE.BufferGeometry[] = [];
-  const gy = (x: number, z: number) => c.groundBase(x, z);
-  // Startbogen bei s = 0
-  const z0 = 2;
-  for (const x of [-7, 7]) {
-    parts.push(paint(place(new THREE.BoxGeometry(1.1, 6, 1.1), x, gy(x, z0) + 3, z0), 0x2b3550));
-    parts.push(paint(place(new THREE.BoxGeometry(1.3, 0.3, 1.3), x, gy(x, z0) + 6.1, z0), 0xffd23f));
-  }
-  parts.push(paint(place(new THREE.BoxGeometry(15.4, 1.6, 0.6), 0, gy(0, z0) + 5.6, z0), 0xff3fa4));
-  parts.push(paint(place(new THREE.BoxGeometry(15.4, 0.25, 0.7), 0, gy(0, z0) + 6.45, z0), 0xffffff));
-  // Hütte (Shop) links
-  const hx = -16, hz = -26, hy = gy(hx, hz);
-  parts.push(paint(place(new THREE.BoxGeometry(8, 4, 6), hx, hy + 2, hz), 0x8c5229));
-  parts.push(paint(place(new THREE.BoxGeometry(8.4, 0.3, 6.4), hx, hy + 0.1, hz), 0x5b331b));
-  const roof = new THREE.CylinderGeometry(0.01, 5.2, 2.6, 4, 1);
-  roof.rotateY(Math.PI / 4);
-  parts.push(paint(place(roof, hx, hy + 5.3, hz, 0, 0, 0, [1.15, 1, 0.85]), 0xf4f8fc));
-  parts.push(paint(place(new THREE.BoxGeometry(2, 2.6, 0.2), hx + 1.5, hy + 1.3, hz + 3.05), 0x5b331b));
-  parts.push(paint(place(new THREE.BoxGeometry(2.4, 1.4, 0.2), hx - 2, hy + 2.4, hz + 3.05), 0x9fd8ff));
-  // Kisten-Stapel rechts
-  const cx = 15, cz = -22, cy = gy(cx, cz);
-  const crate = (x: number, y: number, z: number, s: number, col: number, r: number) => {
-    parts.push(paint(place(new THREE.BoxGeometry(s, s, s), x, y + s / 2, z, 0, r, 0), col));
-    parts.push(paint(place(new THREE.BoxGeometry(s * 1.02, s * 0.18, s * 1.02), x, y + s * 0.62, z, 0, r, 0), 0xffd23f));
-  };
-  crate(cx, cy, cz, 2.2, 0x4f6bff, 0.3);
-  crate(cx + 2.6, cy, cz + 0.6, 1.8, 0x9b4dff, -0.2);
-  crate(cx + 1.1, cy + 2.2, cz + 0.2, 1.6, 0xff3fa4, 0.6);
-  // Zaun-Pfosten an den Seiten
-  for (let z = -60; z < 0; z += 6) {
-    for (const x of [-22, 22]) parts.push(paint(place(new THREE.BoxGeometry(0.25, 1.2, 0.25), x, gy(x, z) + 0.6, z), 0xff7a2f));
-  }
-  const m = new THREE.Mesh(merge(parts), vcMat());
-  m.castShadow = true;
-  m.receiveShadow = true;
-  g.add(m);
-  return g;
-}
+const bannerMat = new THREE.MeshBasicMaterial({ map: bannerTex });
+const bannerSide = new THREE.MeshLambertMaterial({ color: NAVY });
+const hubMat = vcMat();

@@ -49,11 +49,14 @@ export class CamRig {
     this.t += dt;
     const c = this.cam;
     if (r.hub) {
-      // langsame Fahrt um den Fahrer am Start
-      const a = Math.PI + Math.sin(this.t * 0.18) * 0.65;
-      const want = new THREE.Vector3(r.pos.x + Math.sin(a) * 6.5, r.pos.y + 2.6, r.pos.z + Math.cos(a) * 6.5);
+      // langsame Fahrt um den Fahrer am Start, schräg von vorn; auf breiten Bildschirmen steht
+      // der Fahrer rechts, damit links Platz fürs Menü bleibt
+      const a = -0.95 + Math.sin(this.t * 0.16) * 0.28;
+      const want = new THREE.Vector3(r.pos.x + Math.sin(a) * 5.4, r.pos.y + 1.9, r.pos.z + Math.cos(a) * 5.4);
       this.pos.lerp(want, this.first ? 1 : Math.min(1, dt * 2));
-      this.look.lerp(new THREE.Vector3(r.pos.x, r.pos.y + 1.0, r.pos.z + 2.5), this.first ? 1 : Math.min(1, dt * 3));
+      const off = c.aspect > 1.2 ? 1.25 : 0;
+      const lookWant = new THREE.Vector3(r.pos.x - Math.cos(a) * off, r.pos.y + 0.95, r.pos.z + Math.sin(a) * off);
+      this.look.lerp(lookWant, this.first ? 1 : Math.min(1, dt * 3));
       this.first = false;
       this.yaw = 0;
       c.position.copy(this.pos);
@@ -72,8 +75,8 @@ export class CamRig {
     this.yaw = this.first ? target : lerpAngle(this.yaw, target, Math.min(1, dt * 2.6));
     const sp = r.speed;
     const k = Math.max(0, Math.min(1, (sp - 8) / 18));
-    const dist = 7.2 + k * 2.4 + (r.mode === 'air' ? 1.2 : 0);
-    const wantH = 3.9 + k * 1.1 + (r.mode === 'air' ? 0.6 : 0);
+    const dist = 6.2 + k * 2.3 + (r.mode === 'air' ? 1.2 : 0);
+    const wantH = 3.3 + k * 1.0 + (r.mode === 'air' ? 0.6 : 0);
     this.height += (wantH - this.height) * Math.min(1, dt * 2);
     const bx = -Math.sin(this.yaw), bz = -Math.cos(this.yaw);
     const want = new THREE.Vector3(r.pos.x + bx * dist, r.pos.y + this.height, r.pos.z + bz * dist);

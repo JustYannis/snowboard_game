@@ -5,6 +5,8 @@ import { rng } from '../util/noise';
 import { Feature, Kicker, KickerSize, Pipe, Rollers, SurfTag, smooth } from './features';
 
 export const HALF_W = 48; // befahrbare halbe Breite bis zum Randwall
+/** Seitlicher Abstand der Sessellift-Trasse (rechts neben der Piste). */
+export const LIFT_U = HALF_W + 15;
 export const HUB_LEN = 70;
 const TAU = Math.PI * 2;
 
@@ -27,7 +29,7 @@ export interface Rail {
   minX: number; maxX: number; minZ: number; maxZ: number;
 }
 
-export interface Module { kind: ModuleKind; uc: number; width: number; s0: number; s1: number }
+export interface Module { kind: ModuleKind; uc: number; width: number; s0: number; s1: number; label: string }
 export interface TreeSpot { x: number; z: number; s: number; scale: number; rot: number }
 export interface Sign { x: number; z: number; label: string; kind: ModuleKind }
 
@@ -42,7 +44,7 @@ export interface Section {
   signs: Sign[];
 }
 
-const MOD_W: Record<ModuleKind, number> = { kickers: 20, bigair: 26, pipe: Pipe.width(), rails: 20, rollers: 16 };
+const MOD_W: Record<ModuleKind, number> = { kickers: 22, bigair: 30, pipe: Pipe.width(), rails: 20, rollers: 18 };
 
 const PATTERNS: { mods: ModuleKind[]; w: number }[] = [
   { mods: ['kickers', 'pipe', 'rails'], w: 3 },
@@ -63,6 +65,7 @@ export class Course {
   private ph: number[];
   private nextId = 0;
   private lastIdx = 0;
+  private bigCount = 0;
 
   constructor(seed: number) {
     this.seed = seed;
@@ -216,11 +219,11 @@ export class Course {
       const w = MOD_W[kind];
       const uc = cur + w / 2;
       cur += w + gap;
-      const m: Module = { kind, uc, width: w, s0: s0 + 8, s1: s0 + len - 6 };
+      const m: Module = { kind, uc, width: w, s0: s0 + 8, s1: s0 + len - 6, label: MODULE_LABEL[kind] };
       this.buildModule(sec, m);
       sec.modules.push(m);
       len = Math.max(len, m.s1 - s0 + 6);
-      sec.signs.push({ x: this.cx(s0) + uc, z: s0 + 1, label: MODULE_LABEL[kind], kind });
+      sec.signs.push({ x: this.cx(s0) + uc, z: s0 + 1, label: m.label, kind });
     }
     sec.s1 = s0 + len;
 
@@ -228,8 +231,10 @@ export class Course {
     for (let s = s0 - 10; s < sec.s1 + 10; s += 4 + r() * 4) {
       for (const side of [-1, 1]) {
         const u = side * (HALF_W + 5 + r() * 40);
+        const sc = 0.8 + r() * 0.9, rot = r() * TAU;
+        if (Math.abs(u - LIFT_U) < 6) continue; // Schneise für den Lift
         const x = this.cx(s) + u;
-        sec.trees.push({ x, z: s, s, scale: 0.8 + r() * 0.9, rot: r() * TAU });
+        sec.trees.push({ x, z: s, s, scale: sc, rot });
       }
     }
     const sorted = [...sec.modules].sort((a, b) => a.uc - b.uc);
@@ -252,17 +257,25 @@ export class Course {
       const seqs: KickerSize[][] = [['S', 'M', 'L'], ['M', 'L', 'L'], ['S', 'M', 'M', 'L'], ['M', 'M', 'L'], ['S', 'L', 'M']];
       const seq = seqs[Math.floor(r() * seqs.length)];
       let s = m.s0 + 4;
+      let gaps = 0;
       for (const size of seq) {
-        const k = new Kicker(m.uc + (r() - 0.5) * 3, s, size, this.grad(s));
+        // ab und zu ein Gap statt Table (nur M/L, höchstens eins pro Linie)
+        const gap = size !== 'S' && gaps === 0 && r() < 0.4;
+        if (gap) gaps++;
+        const k = new Kicker(m.uc + (r() - 0.5) * 3, s, size, this.grad(s), gap);
         if (k.s1 > m.s1 && sec.features.length) break;
         sec.features.push(k);
         s = k.s1 + 5 + r() * 5;
         m.s1 = Math.max(m.s1, k.s1);
       }
+      if (gaps) m.label = 'KICKERS + GAP';
     } else if (m.kind === 'bigair') {
-      const k = new Kicker(m.uc, m.s0 + 10, 'XL', this.grad(m.s0 + 10));
+      const xxl = this.bigCount++ % 2 === 1 || r() < 0.3;
+      const gap = !xxl && r() < 0.45;
+      const k = new Kicker(m.uc, m.s0 + 10, xxl ? 'XXL' : 'XL', this.grad(m.s0 + 10), gap);
       sec.features.push(k);
       m.s1 = Math.max(m.s1, k.s1 + 4);
+      m.label = xxl ? 'XXL BIG AIR' : gap ? 'BIG GAP' : 'BIG AIR';
     } else if (m.kind === 'pipe') {
       const p = new Pipe(m.uc, m.s0, m.s1 - m.s0);
       sec.features.push(p);
@@ -270,14 +283,25 @@ export class Course {
       sec.features.push(new Rollers(m.uc, m.s0 + 4, m.s1 - m.s0 - 8, r));
     } else if (m.kind === 'rails') {
       let s = m.s0 + 6;
-      const kinds = ['box', 'rail', 'kink', 'rainbow', 'long', 'down'];
+      const kinds = ['box', 'rail', 'kink', 'rainbow', 'long', 'down', 'flatdown', 'aframe', 'kickbox', 'kickbox'];
       let last = '';
       while (s < m.s1 - 12) {
         let k = kinds[Math.floor(r() * kinds.length)];
         if (k === last) k = kinds[(kinds.indexOf(k) + 1) % kinds.length];
         last = k;
         const u = m.uc + (r() - 0.5) * 9;
-        const L = k === 'long' ? 22 : k === 'rainbow' ? 11 : 12 + r() * 4;
+        if (k === 'kickbox') {
+          // Mini-Kicker, dahinter eine erhöhte Box: man fliegt direkt drauf
+          const kk = new Kicker(u, s, 'MINI', this.grad(s));
+          const L = 10;
+          const b0 = kk.lipS + 1.4;
+          if (b0 + L > m.s1) break;
+          sec.features.push(kk);
+          sec.rails.push(this.makeRail('kickbox', u, b0, L));
+          s = b0 + L + 7 + r() * 6;
+          continue;
+        }
+        const L = k === 'long' ? 22 : k === 'rainbow' ? 11 : k === 'aframe' ? 14 : 12 + r() * 4;
         if (s + L > m.s1) break;
         sec.rails.push(this.makeRail(k, u, s, L));
         s += L + 7 + r() * 6;
@@ -314,6 +338,17 @@ export class Course {
         pts.push(P(u, s + L * t, 0.55 + 1.1 * Math.sin(Math.PI * t)));
       }
       name = 'Rainbow';
+    } else if (kind === 'kickbox') {
+      pts = [P(u, s, 1.0), P(u, s + L, 0.85)];
+      isBox = true;
+      name = 'Kicker to Box';
+    } else if (kind === 'flatdown') {
+      pts = [P(u, s, 0.7), P(u, s + L * 0.45, 1.3), P(u, s + L, 0.65)];
+      name = 'Flat-Down';
+    } else if (kind === 'aframe') {
+      pts = [P(u, s, 0.35), P(u, s + 3.2, 1.0), P(u, s + L - 3.2, 1.0), P(u, s + L, 0.35)];
+      isBox = true;
+      name = 'A-Frame';
     } else if (kind === 'down') {
       pts = [P(u, s, 0.75), P(u, s + L, 0.75)];
       name = 'Lipslide';

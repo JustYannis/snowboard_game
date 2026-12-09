@@ -1,6 +1,6 @@
 // Board-Grafiken, Outfit- und Trail-Vorschaubilder, alles per Canvas gezeichnet.
 import * as THREE from 'three';
-import { BoardSkin, Skin } from '../config';
+import { BoardSkin, OutfitSkin, Skin } from '../config';
 import { rng } from '../util/noise';
 
 const hex = (n: number) => '#' + n.toString(16).padStart(6, '0');
@@ -152,6 +152,91 @@ export function drawBoard(ctx: CanvasRenderingContext2D, b: BoardSkin, W: number
       ctx.lineWidth = 3;
       ctx.stroke();
       break;
+    case 'topo': {
+      // Höhenlinien wie auf einer Pistenkarte
+      ctx.strokeStyle = c1;
+      ctx.lineWidth = Math.max(1.5, W * 0.025);
+      for (let k = 0; k < 3; k++) {
+        const cx = W * (0.2 + r() * 0.6), cy = H * (0.2 + k * 0.3 + r() * 0.1);
+        for (let ring = 1; ring < 9; ring++) {
+          ctx.beginPath();
+          for (let i = 0; i <= 40; i++) {
+            const a = (i / 40) * Math.PI * 2;
+            const wob = 1 + 0.18 * Math.sin(a * 3 + ring + k) + 0.08 * Math.sin(a * 5 - k);
+            ctx.lineTo(cx + Math.cos(a) * ring * W * 0.11 * wob, cy + Math.sin(a) * ring * W * 0.16 * wob);
+          }
+          ctx.stroke();
+        }
+      }
+      ctx.fillStyle = c2;
+      ctx.fillRect(0, H * 0.47, W, H * 0.06);
+      break;
+    }
+    case 'peaks': {
+      // Bergkette mit Schneekappen, unten Abendrot
+      const g = ctx.createLinearGradient(0, 0, 0, H);
+      g.addColorStop(0, c0);
+      g.addColorStop(1, c2);
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, W, H);
+      for (let band = 0; band < 3; band++) {
+        const y0 = H * (0.35 + band * 0.22);
+        ctx.fillStyle = band === 1 ? c1 + 'cc' : c1;
+        ctx.beginPath();
+        ctx.moveTo(0, y0 + W);
+        let x = 0;
+        while (x < W) {
+          const pw = W * (0.25 + r() * 0.3);
+          ctx.lineTo(x + pw / 2, y0 - W * (0.2 + r() * 0.35));
+          ctx.lineTo(x + pw, y0);
+          x += pw;
+        }
+        ctx.lineTo(W, y0 + W);
+        ctx.fill();
+      }
+      break;
+    }
+    case 'halftone': {
+      ctx.fillStyle = c1;
+      const step = W / 7;
+      for (let y = 0; y < H + step; y += step)
+        for (let x = 0; x < W + step; x += step) {
+          const k = Math.max(0, Math.sin((y / H) * Math.PI * 2.2) * 0.5 + 0.5);
+          ctx.beginPath();
+          ctx.arc(x + ((y / step) % 2) * step * 0.5, y, step * 0.48 * k, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      break;
+    }
+    case 'tape': {
+      // Klebeband-Streifen quer
+      for (let i = 0; i < 5; i++) {
+        ctx.save();
+        ctx.translate(W / 2, H * (0.12 + i * 0.19));
+        ctx.rotate((r() - 0.5) * 0.5);
+        ctx.fillStyle = i % 2 ? c1 : c2;
+        ctx.fillRect(-W, -W * 0.08, W * 2, W * 0.16);
+        ctx.restore();
+      }
+      break;
+    }
+    case 'waves': {
+      ctx.strokeStyle = c1;
+      ctx.lineWidth = W * 0.09;
+      for (let y = 0; y < H + W; y += W * 0.32) {
+        ctx.beginPath();
+        for (let x = 0; x <= W; x += 2) ctx.lineTo(x, y + Math.sin((x / W) * Math.PI * 2 + y * 0.05) * W * 0.1);
+        ctx.stroke();
+      }
+      ctx.strokeStyle = c2;
+      ctx.lineWidth = W * 0.03;
+      for (let y = W * 0.16; y < H + W; y += W * 0.64) {
+        ctx.beginPath();
+        for (let x = 0; x <= W; x += 2) ctx.lineTo(x, y + Math.sin((x / W) * Math.PI * 2 + y * 0.05) * W * 0.1);
+        ctx.stroke();
+      }
+      break;
+    }
     case 'gold': {
       const g = ctx.createLinearGradient(0, 0, W, H);
       for (let i = 0; i <= 6; i++) g.addColorStop(i / 6, i % 2 ? c1 : c0);
@@ -168,7 +253,7 @@ export function drawBoard(ctx: CanvasRenderingContext2D, b: BoardSkin, W: number
   // Schrift-Logo in der Mitte
   ctx.translate(W / 2, H / 2);
   ctx.rotate(-Math.PI / 2);
-  ctx.font = `400 ${Math.round(W * 0.26)}px 'Bungee', sans-serif`;
+  ctx.font = `900 ${Math.round(W * 0.2)}px 'Unbounded', sans-serif`;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.fillStyle = 'rgba(0,0,0,0.18)';
@@ -201,12 +286,24 @@ export function boardTexture(b: BoardSkin): THREE.Texture {
 }
 
 const thumbCache = new Map<string, string>();
+let outfitRenderer: ((o: OutfitSkin, size: number) => string | null) | null = null;
+/** Outfits werden als echte 3D-Figur gerendert, sobald das Spiel einen Renderer bereitstellt. */
+export function setOutfitRenderer(fn: (o: OutfitSkin, size: number) => string | null) {
+  outfitRenderer = fn;
+}
 
 /** Vorschaubild für UI (Board quer, Outfit als Figur, Trail als Streifen). */
 export function skinThumb(s: Skin, size = 160): string {
   const key = s.id + size;
   const hit = thumbCache.get(key);
   if (hit) return hit;
+  if (s.kind === 'outfit' && outfitRenderer) {
+    const url = outfitRenderer(s, size);
+    if (url) {
+      thumbCache.set(key, url);
+      return url;
+    }
+  }
   const cv = document.createElement('canvas');
   cv.width = size;
   cv.height = size;
@@ -273,6 +370,22 @@ export function skinThumb(s: Skin, size = 160): string {
     ctx.roundRect(62, 35, 36, 10, 5);
     ctx.fill();
   } else {
+    // Trail auf dunkler Piste, damit auch weiße Spuren gut zu sehen sind
+    ctx.fillStyle = '#13254b';
+    ctx.beginPath();
+    ctx.roundRect(size * 0.04, size * 0.04, size * 0.92, size * 0.92, size * 0.16);
+    ctx.fill();
+    ctx.save();
+    ctx.clip();
+    ctx.strokeStyle = 'rgba(214,238,255,0.08)';
+    ctx.lineWidth = size * 0.02;
+    for (let i = -2; i < 8; i++) {
+      ctx.beginPath();
+      ctx.moveTo(i * size * 0.16, 0);
+      ctx.lineTo(i * size * 0.16 + size * 0.5, size);
+      ctx.stroke();
+    }
+    ctx.restore();
     const g = ctx.createLinearGradient(size * 0.1, size * 0.8, size * 0.9, size * 0.2);
     s.colors.forEach((c, i) => g.addColorStop(s.colors.length === 1 ? 0.5 : i / (s.colors.length - 1), hex(c)));
     ctx.strokeStyle = g;

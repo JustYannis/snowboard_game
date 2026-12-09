@@ -53,6 +53,13 @@ export class Audio {
     if (this.ctx) this.master.gain.setTargetAtTime(m ? 0 : 0.75, this.ctx.currentTime, 0.05);
   }
 
+  /** Pause: Fahrgeräusche aus (sie werden im nächsten Bild beim Weiterfahren wieder gesetzt). */
+  setPaused(on: boolean) {
+    if (!this.ctx || !on) return;
+    const t = this.ctx.currentTime;
+    for (const g of [this.windGain, this.carveGain, this.grindGain]) g.gain.setTargetAtTime(0, t, 0.05);
+  }
+
   /** Jedes Bild: Wind nach Tempo, Scharren nach Kurve, Grind-Geräusch. */
   ride(speed: number, carve: number, grounded: boolean, grinding: boolean, slow: number) {
     if (!this.ctx) return;
