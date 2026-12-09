@@ -1,0 +1,69 @@
+// Spielstand im localStorage (mit Absicherung, falls Speicher gesperrt ist).
+import { STARTER } from './config';
+
+export interface SaveData {
+  points: number;
+  board: number;
+  owned: string[];
+  eqBoard: string;
+  eqOutfit: string;
+  eqTrail: string;
+  best: number;
+  totalTricks: number;
+  muted: boolean;
+  tutorial: number;
+}
+
+export const SAVE_KEY = 'shred-park-v1';
+
+let remote: ((json: string) => void) | null = null;
+export function setRemoteSave(fn: (json: string) => void) {
+  remote = fn;
+}
+
+export const DEFAULT_SAVE: SaveData = {
+  points: 0,
+  board: 0,
+  owned: [...STARTER],
+  eqBoard: 'b_basic',
+  eqOutfit: 'o_basic',
+  eqTrail: 't_basic',
+  best: 0,
+  totalTricks: 0,
+  muted: false,
+  tutorial: 0,
+};
+
+export function load(): SaveData {
+  try {
+    return parseSave(localStorage.getItem(SAVE_KEY));
+  } catch {
+    return structuredClone(DEFAULT_SAVE);
+  }
+}
+
+export function parseSave(raw: string | null): SaveData {
+  const out = structuredClone(DEFAULT_SAVE);
+  try {
+    if (!raw) return out;
+    const d = JSON.parse(raw);
+    for (const k of Object.keys(out) as (keyof SaveData)[]) {
+      const v = d[k];
+      if (Array.isArray(out[k]) ? Array.isArray(v) : typeof v === typeof out[k]) (out as unknown as Record<string, unknown>)[k] = v;
+    }
+    for (const s of STARTER) if (!out.owned.includes(s)) out.owned.push(s);
+    return out;
+  } catch {
+    return out;
+  }
+}
+
+export function save(d: SaveData) {
+  const json = JSON.stringify(d);
+  try {
+    localStorage.setItem(SAVE_KEY, json);
+  } catch {
+    // privater Modus o. ä.: einfach weiterspielen
+  }
+  remote?.(json);
+}

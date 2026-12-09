@@ -1,0 +1,515 @@
+// Spielablauf: Start oben, endlos fahren, Tricks sammeln, zurück nach oben zu Shop und Kisten.
+import * as THREE from 'three';
+import { BOARDS, CRATES, Crate, Skin, SKINS, Rarity, RARITIES, DUPLICATE_REFUND, skinById, BoardSkin, OutfitSkin, TrailSkin } from './config';
+import { Course } from './world/course';
+import { WorldView } from './world/view';
+import { buildSky, SUN_DIR, Sky } from './world/sky';
+import { Rider } from './rider/rider';
+import { Launch, Landing } from './rider/physics';
+import { CamRig } from './camera';
+import { Spray, Trail, Streaks, SpeedBlur } from './fx/fx';
+import { Input } from './input';
+import { Audio } from './audio';
+import { Hud } from './ui/hud';
+import { Menu } from './ui/menu';
+import { load, save, SaveData } from './save';
+import { clearThumbs } from './rider/boardart';
+
+const $ = (id: string) => document.getElementById(id)!;
+const fmt = (n: number) => Math.round(n).toLocaleString('en-US');
+
+export class Game {
+  renderer: THREE.WebGLRenderer;
+  scene = new THREE.Scene();
+  course: Course;
+  view: WorldView;
+  sky: Sky;
+  rider: Rider;
+  camRig: CamRig;
+  spray: Spray;
+  trail: Trail;
+  streaks: Streaks;
+  blur: SpeedBlur;
+  input: Input;
+  audio = new Audio();
+  hud = new Hud();
+  menu: Menu;
+  save: SaveData;
+  state: 'menu' | 'ride' = 'menu';
+  ready = false;
+  t = 0;
+  timeScale = 1;
+  private sun: THREE.DirectionalLight;
+  private combo = { pts: 0, mult: 0, timer: 0 };
+  private slow = 0;
+  private flash = 0;
+  private quality = 2;
+  private fpsAcc = { t: 0, n: 0 };
+  private isTouch: boolean;
+  private tut = { steer: false, ramp: false, hold: false, top: false };
+  private fading = false;
+  private grindPts = 0;
+
+  constructor() {
+    this.save = load();
+    this.isTouch = matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window;
+    document.body.classList.toggle('touch', this.isTouch);
+
+    this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, this.isTouch ? 1.5 : 2));
+    this.renderer.shadowMap.enabled = true;
+    this.renderer.shadowMap.type = THREE.PCFShadowMap;
+    $('app').appendChild(this.renderer.domElement);
+
+    this.scene.background = new THREE.Color(0x9ed6ff);
+    this.scene.fog = new THREE.Fog(0xd8ecff, 120, 330);
+    const hemi = new THREE.HemisphereLight(0xdfeeff, 0x8aa0c8, 1.25);
+    this.scene.add(hemi);
+    this.sun = new THREE.DirectionalLight(0xfff3e2, 2.7);
+    this.sun.castShadow = true;
+    const sz = 26;
+    Object.assign(this.sun.shadow.camera, { left: -sz, right: sz, top: sz, bottom: -sz, near: 1, far: 160 });
+    this.sun.shadow.mapSize.set(this.isTouch ? 1024 : 2048, this.isTouch ? 1024 : 2048);
+    this.sun.shadow.bias = -0.0006;
+    this.sun.shadow.normalBias = 0.04;
+    this.scene.add(this.sun, this.sun.target);
+
+    this.course = new Course(this.newSeed());
+    this.view = new WorldView(this.course, this.scene);
+    this.sky = buildSky(this.scene);
+    this.rider = new Rider(this.course, this.scene);
+    this.camRig = new CamRig(this.course);
+    this.scene.add(this.camRig.cam);
+    this.spray = new Spray(this.scene);
+    this.trail = new Trail(this.scene);
+    this.streaks = new Streaks(this.camRig.cam);
+    this.blur = new SpeedBlur(this.renderer);
+    this.blur.enabled = !this.isTouch;
+    if (this.isTouch) this.quality = 1;
+
+    this.input = new Input($('touch-layer'), $('pad'), $('padKnob'), $('jumpBtn'));
+    this.menu = new Menu({
+      save: this.save,
+      onRide: () => this.startRide(),
+      onBuyBoard: (i) => this.buyBoard(i),
+      onEquipBoard: (i) => this.equipBoard(i),
+      onEquipSkin: (s) => this.equipSkin(s),
+      onOpenCrate: (c) => this.openCrate(c),
+      click: () => this.audio.click(),
+      deny: () => this.audio.deny(),
+      tick: (p) => this.audio.tick(p),
+      reveal: (r) => this.audio.reveal(r),
+      changed: () => this.persist(),
+    });
+
+    this.wireRider();
+    this.applyLoadout();
+    this.placeAtStart();
+
+    $('topBtn').addEventListener('click', () => this.backToTop());
+    $('soundBtn').addEventListener('click', () => {
+      this.save.muted = !this.save.muted;
+      this.audio.setMuted(this.save.muted);
+      $('soundBtn').classList.toggle('off', this.save.muted);
+      this.persist();
+    });
+    $('soundBtn').classList.toggle('off', this.save.muted);
+    this.audio.muted = this.save.muted;
+    const unlock = () => this.audio.unlock();
+    window.addEventListener('pointerdown', unlock);
+    window.addEventListener('keydown', unlock);
+    window.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && this.state === 'ride') this.backToTop();
+      if ((e.key === 'Enter' || e.key === ' ') && this.state === 'menu' && this.ready && $('panel').classList.contains('hidden') && $('crate').classList.contains('hidden')) {
+        e.preventDefault();
+        this.startRide();
+      }
+    });
+    $('touch-layer').addEventListener('pointerdown', (e) => {
+      if (e.pointerType !== 'mouse' && !this.isTouch) {
+        this.isTouch = true;
+        document.body.classList.add('touch');
+      }
+    });
+
+    window.addEventListener('resize', () => this.resize());
+    this.resize();
+    this.expose();
+  }
+
+  private newSeed() {
+    return (Math.random() * 2 ** 31) | 0;
+  }
+
+  async boot() {
+    try {
+      await Promise.race([
+        Promise.all([document.fonts.load("400 40px 'Bungee'"), document.fonts.load("italic 800 40px 'Barlow Condensed'"), document.fonts.load("700 20px 'Barlow Condensed'")]),
+        new Promise((r) => setTimeout(r, 2500)),
+      ]);
+    } catch {
+      /* Schrift fehlt: Ersatzschrift */
+    }
+    clearThumbs();
+    this.view.refreshSigns();
+    this.applyLoadout();
+    // Welt um den Start fertig bauen
+    let guard = 0;
+    while (!this.view.ready(this.rider.pos.z) && guard++ < 80) this.view.update(this.rider.pos.z, 6);
+    this.renderer.compile(this.scene, this.camRig.cam);
+    this.ready = true;
+    this.menu.setReady(true);
+    this.menu.show(true);
+  }
+
+  // ---------------------------------------------------------------- Ausrüstung
+
+  private applyLoadout() {
+    const s = this.save;
+    this.rider.phys.setBoard(BOARDS[s.board]);
+    this.rider.tricks.setSpinStat(BOARDS[s.board].spin);
+    const b = skinById(s.eqBoard) as BoardSkin | undefined;
+    const o = skinById(s.eqOutfit) as OutfitSkin | undefined;
+    const t = skinById(s.eqTrail) as TrailSkin | undefined;
+    if (b) this.rider.rig.setBoard(b);
+    if (o) this.rider.rig.setOutfit(o);
+    if (t) this.trail.setColors(t.colors);
+  }
+
+  private buyBoard(i: number) {
+    const b = BOARDS[i];
+    if (i !== this.save.board + 1 || this.save.points < b.price) return false;
+    this.save.points -= b.price;
+    this.save.board = i;
+    this.audio.buy();
+    this.applyLoadout();
+    this.persist();
+    this.menu.refresh();
+    return true;
+  }
+
+  private equipBoard(i: number) {
+    if (i > this.save.board) return;
+    // Boards sind gestaffelt: immer das beste gekaufte fahren; hier nur Anzeige
+    this.applyLoadout();
+  }
+
+  private equipSkin(s: Skin) {
+    if (!this.save.owned.includes(s.id)) return;
+    if (s.kind === 'board') this.save.eqBoard = s.id;
+    if (s.kind === 'outfit') this.save.eqOutfit = s.id;
+    if (s.kind === 'trail') this.save.eqTrail = s.id;
+    this.applyLoadout();
+    this.persist();
+  }
+
+  private openCrate(c: Crate): { skin: Skin; dupe: boolean } | null {
+    if (this.save.points < c.price) return null;
+    this.save.points -= c.price;
+    const total = Object.values(c.weights).reduce((a, b) => a + b, 0);
+    let r = Math.random() * total;
+    let rar: Rarity = 'common';
+    for (const x of RARITIES) {
+      r -= c.weights[x.id];
+      if (r <= 0) {
+        rar = x.id;
+        break;
+      }
+    }
+    const pool = SKINS.filter((s) => s.rarity === rar && !['b_basic', 'o_basic', 't_basic'].includes(s.id));
+    const skin = pool[Math.floor(Math.random() * pool.length)];
+    const dupe = this.save.owned.includes(skin.id);
+    if (dupe) this.save.points += DUPLICATE_REFUND[skin.rarity];
+    else this.save.owned.push(skin.id);
+    this.persist();
+    this.menu.refresh();
+    return { skin, dupe };
+  }
+
+  private persist() {
+    save(this.save);
+  }
+
+  // ---------------------------------------------------------------- Ablauf
+
+  private placeAtStart() {
+    this.rider.phys.setCourse(this.course);
+    this.rider.phys.placeAt(0, -12, 0);
+    this.rider.phys.frozen = true;
+    this.rider.update(0.016, { steer: 0, hold: false, brake: false }, 'menu');
+    this.camRig.setCourse(this.course);
+    this.trail.clear();
+  }
+
+  startRide() {
+    if (!this.ready || this.state === 'ride') return;
+    this.audio.unlock();
+    this.state = 'ride';
+    this.menu.show(false);
+    this.hud.show(true);
+    this.hud.setPoints(this.save.points);
+    document.body.classList.add('riding');
+    this.input.enabled = true;
+    this.input.reset();
+    this.rider.phys.frozen = false;
+    this.rider.phys.push(7);
+    this.camRig.snap();
+    if (!this.tut.steer && this.save.tutorial < 3) {
+      this.tut.steer = true;
+      this.hud.showHint(this.isTouch ? 'Drag your left thumb to steer. Pick any line you like.' : 'Steer with <kbd>A</kbd> <kbd>D</kbd>. Pick any line you like.', 5);
+    }
+  }
+
+  backToTop() {
+    if (this.state !== 'ride' || this.fading) return;
+    this.fading = true;
+    this.bankCombo();
+    this.audio.whoosh();
+    $('fade').classList.add('on');
+    this.input.enabled = false;
+    setTimeout(() => {
+      this.course = new Course(this.newSeed());
+      this.view.reset(this.course);
+      this.placeAtStart();
+      let guard = 0;
+      while (!this.view.ready(this.rider.pos.z) && guard++ < 80) this.view.update(this.rider.pos.z, 6);
+      this.state = 'menu';
+      this.hud.show(false);
+      document.body.classList.remove('riding');
+      this.menu.show(true);
+      this.camRig.snap();
+      $('fade').classList.remove('on');
+      this.fading = false;
+    }, 380);
+  }
+
+  private wireRider() {
+    const ph = this.rider.phys;
+    ph.treeQuery = (x, z) => this.view.treesNear(x, z, this.treeBuf);
+    ph.onLaunch = (l) => this.onLaunch(l);
+    ph.onLand = (l) => this.onLand(l);
+    ph.onOllie = () => {
+      this.audio.pop();
+      this.spray.emit(ph.pos, new THREE.Vector3(0, 1.5, 0), 3, 8, 0.8);
+    };
+    ph.onGrindStart = (r) => {
+      this.log({ ev: 'grind', name: r.name });
+      this.rider.onGrind(r.name);
+      this.grindPts = 0;
+      this.audio.grindStart();
+      this.combo.timer = 3;
+    };
+    ph.onGrindEnd = () => {
+      const r = this.rider.phys;
+      const name = this.rider.phys.rail?.name ?? this.lastRailName;
+      const pts = Math.round((60 + r.grindT * 160) / 5) * 5;
+      this.addTrick(name, pts, false, false);
+    };
+    ph.onBonk = () => {
+      if (this.combo.pts > 0) this.hud.trick('Bonk!', 'combo lost', 'bail');
+      else this.hud.trick('Bonk!', '', 'bail');
+      this.combo.pts = 0;
+      this.combo.mult = 0;
+      this.audio.bonk();
+      this.camRig.shake = 1;
+      this.rider.rig.wobble = 0.6;
+    };
+  }
+  private treeBuf: { x: number; z: number; r: number }[] = [];
+  private lastRailName = '50-50';
+
+  private log(e: Record<string, unknown>) {
+    const w = window as unknown as { __events?: Record<string, unknown>[] };
+    w.__events?.push({ t: +this.t.toFixed(2), z: +this.rider.pos.z.toFixed(1), ...e });
+  }
+
+  private onLaunch(l: Launch) {
+    this.log({ ev: 'launch', kind: l.kind, T: +l.T.toFixed(2), big: l.big, perfect: l.perfect, charged: +l.charged.toFixed(2), speed: +this.rider.phys.speed.toFixed(1) });
+    if (this.rider.phys.rail) this.lastRailName = this.rider.phys.rail.name;
+    this.rider.onLaunched(Math.random);
+    this.rider.tricks.start(l, Math.random);
+    this.audio.launch(l.big || l.T > 1.4);
+    if (l.perfect) {
+      this.hud.trick('Perfect pop!', '', 'pop');
+      this.camRig.punch = 1;
+    }
+    if (l.T > 1.5) this.slow = 1;
+    if (!this.tut.hold && l.T > 0.9 && this.tut.ramp && this.save.tutorial < 3) {
+      this.tut.hold = true;
+      this.hud.showHint(this.isTouch ? 'Press again in the air to spin more. Let go before you land!' : 'Hold <kbd class="wide">Space</kbd> in the air to spin more. Let go before you land!', 4.5);
+      this.save.tutorial = Math.max(this.save.tutorial, 2);
+    }
+  }
+
+  private onLand(l: Landing) {
+    const res = this.rider.tricks.plan ? this.rider.tricks.finish(l.impact, l.onLandingZone, this.input.hold) : null;
+    this.log({ ev: 'land', impact: +l.impact.toFixed(1), zone: l.onLandingZone, trick: res?.name, pts: res?.points, sketchy: res?.sketchy, perfect: res?.perfect });
+    this.rider.onLanded(this.rider.isSwitchLanding());
+    const strength = Math.min(1, l.impact / 14);
+    this.audio.land(strength);
+    const p = this.rider.pos;
+    this.spray.emit(p, new THREE.Vector3(this.rider.phys.vel.x * 0.25, 2 + strength * 3, this.rider.phys.vel.z * 0.25), 4 + strength * 4, 10 + Math.round(strength * 26), 1 + strength * 0.6);
+    if (l.impact > 9) this.camRig.shake = Math.min(1.2, l.impact / 14);
+    this.slow = 0;
+    if (!res) return;
+    if (res.sketchy) {
+      this.hud.trick('Sketchy!', this.combo.pts > 0 ? 'combo lost' : 'let go earlier', 'bail');
+      this.combo.pts = 0;
+      this.combo.mult = 0;
+      this.audio.bail();
+      this.rider.rig.wobble = 0.9;
+      this.rider.phys.vel.multiplyScalar(0.7);
+      return;
+    }
+    if (res.small) return;
+    this.addTrick(res.name, res.points, res.perfect, res.degrees >= 720 || this.rider.tricks.launch?.big === true);
+    if (res.perfect) {
+      this.audio.perfect();
+      if (res.points > 600) this.rider.rig.celebrate = 0.55;
+      this.camRig.punch = 0.6;
+    }
+  }
+
+  private addTrick(name: string, pts: number, perfect: boolean, big: boolean) {
+    this.combo.pts += pts;
+    this.combo.mult = Math.min(12, this.combo.mult + 1);
+    this.combo.timer = 3;
+    this.save.totalTricks++;
+    this.audio.trick(this.combo.mult);
+    this.hud.trick(name, `+${fmt(pts)}${perfect ? '  PERFECT' : ''}`, (big ? 'big ' : '') + (perfect ? 'perfect' : ''));
+  }
+
+  private bankCombo() {
+    if (this.combo.pts <= 0) return;
+    const gain = this.combo.pts * Math.max(1, this.combo.mult);
+    this.save.points += gain;
+    this.save.best = Math.max(this.save.best, gain);
+    this.combo.pts = 0;
+    this.combo.mult = 0;
+    this.hud.bankFlash();
+    this.hud.setPoints(this.save.points, true);
+    this.audio.bank(gain);
+    this.persist();
+    if (!this.tut.top && this.save.points >= 1500 && this.save.tutorial < 3) {
+      this.tut.top = true;
+      this.save.tutorial = 3;
+      this.hud.showHint('Enough points for a crate! Tap the mountain button to go back up.', 5);
+    }
+  }
+
+  // ---------------------------------------------------------------- Bild
+
+  frame(dtRaw: number) {
+    const dtReal = Math.min(dtRaw, 0.05);
+    // Zeitlupe am höchsten Punkt großer Sprünge
+    const ph = this.rider.phys;
+    let target = 1;
+    if (this.slow > 0 && ph.mode === 'air') {
+      const p = ph.airT / Math.max(0.1, ph.airTotal);
+      if (p > 0.28 && p < 0.62) target = 0.45;
+    }
+    this.timeScale += (target - this.timeScale) * Math.min(1, dtReal * 10);
+    const dt = dtReal * this.timeScale;
+    this.t += dt;
+
+    const inp = { steer: this.input.steer, hold: this.input.hold, brake: this.input.brake };
+    this.rider.update(dt, inp, this.state === 'ride' ? 'ride' : 'menu');
+    const pos = this.rider.pos;
+    this.view.update(pos.z, 2);
+
+    if (this.state === 'ride') this.rideFrame(dt, dtReal);
+
+    // Kamera, Licht, Himmel
+    const fall = Math.atan2(this.course.cx(pos.z + 10) - this.course.cx(pos.z), 10);
+    this.camRig.update({ pos, vel: ph.vel, mode: ph.mode, speed: ph.speed, fallYaw: fall, hub: this.state === 'menu', dt: dtReal });
+    this.sun.target.position.copy(pos);
+    this.sun.position.copy(pos).addScaledVector(SUN_DIR, 70);
+    this.sky.update(dtReal, this.camRig.cam.position);
+    this.spray.update(dt, pos);
+    this.trail.update(pos);
+    this.streaks.update(dtReal, this.state === 'ride' ? ph.speed : 0);
+    this.hud.update(dtReal);
+    this.flash = Math.max(0, this.flash - dtReal * 3);
+    const blurK = this.state === 'ride' ? Math.max(0, Math.min(1, (ph.speed - 13) / 14)) * 0.85 + (1 - this.timeScale) * 0.4 : 0;
+    if (!(window as unknown as { __noRender?: boolean }).__noRender) this.blur.render(this.scene, this.camRig.cam, blurK, this.flash * 0.25);
+    this.trackFps(dtRaw);
+  }
+
+  private rideFrame(dt: number, dtReal: number) {
+    const ph = this.rider.phys;
+    const pos = ph.pos;
+    // Spur und Spray
+    const grounded = ph.mode === 'ground';
+    this.trail.add(pos, this.rider.side, grounded);
+    if (grounded) {
+      const carve = Math.abs(ph.turnRate) * ph.speed;
+      const rate = Math.max(0, carve - 8) * 0.9 + (this.input.brake ? 30 : 0);
+      const n = Math.floor(rate * dt + Math.random());
+      if (n > 0 && ph.speed > 5) {
+        const side = Math.sign(ph.turnRate) || 1;
+        const v = new THREE.Vector3().copy(this.rider.side).multiplyScalar(side * 3.5).addScaledVector(ph.vel, 0.25);
+        v.y += 1.8;
+        const at = pos.clone().addScaledVector(this.rider.side, -side * 0.25);
+        this.spray.emit(at, v, 2.4, Math.min(n, 4), 0.9);
+      }
+    } else if (ph.mode === 'grind') {
+      if (Math.random() < 0.5) this.spray.emit(pos, new THREE.Vector3(0, 1.2, 0).addScaledVector(ph.vel, -0.1), 2.5, 1, 0.5, 0xbfe6ff, 0.4);
+    }
+
+    // Combo-Zeit läuft nur am Boden ab
+    if (this.combo.pts > 0) {
+      if (grounded) this.combo.timer -= dtReal;
+      if (this.combo.timer <= 0) this.bankCombo();
+    }
+    const grindLive = ph.mode === 'grind' ? Math.round((60 + ph.grindT * 160) / 5) * 5 : 0;
+    this.hud.setCombo(this.combo.pts + grindLive, Math.max(1, this.combo.mult + (grindLive ? 1 : 0)), this.combo.timer / 3);
+    this.hud.setSpeed(ph.speed);
+    this.hud.setCharge(ph.charge, grounded && ph.holding && ph.charge > 0.08);
+    this.audio.ride(ph.speed, ph.turnRate, grounded, ph.mode === 'grind', 1 - this.timeScale);
+
+    // Tutorial: erste Rampe
+    if (!this.tut.ramp && ph.tag?.kind === 'ramp' && this.save.tutorial < 3) {
+      this.tut.ramp = true;
+      this.hud.showHint(this.isTouch ? 'Hold the pink button on the ramp, let go at the lip!' : 'Hold <kbd class="wide">Space</kbd> on the ramp, let go at the lip!', 3.5);
+      this.save.tutorial = Math.max(this.save.tutorial, 1);
+    }
+  }
+
+  private trackFps(dt: number) {
+    if (this.state !== 'ride') return;
+    this.fpsAcc.t += dt;
+    this.fpsAcc.n++;
+    if (this.fpsAcc.t > 4) {
+      const fps = this.fpsAcc.n / this.fpsAcc.t;
+      this.fpsAcc = { t: 0, n: 0 };
+      if (fps < 42 && this.quality > 0) {
+        this.quality--;
+        if (this.quality === 1) this.blur.enabled = false;
+        if (this.quality === 0) {
+          this.renderer.setPixelRatio(1);
+          this.sun.shadow.mapSize.set(1024, 1024);
+          this.sun.shadow.map?.dispose();
+          this.sun.shadow.map = null;
+          this.resize();
+        }
+      }
+    }
+  }
+
+  private resize() {
+    const w = window.innerWidth, h = window.innerHeight;
+    this.renderer.setSize(w, h);
+    const cam = this.camRig.cam;
+    cam.aspect = w / h;
+    cam.updateProjectionMatrix();
+    const s = this.renderer.getDrawingBufferSize(new THREE.Vector2());
+    this.blur.setSize(s.x, s.y);
+  }
+
+  private expose() {
+    // für automatische Tests
+    (window as unknown as { __game: Game }).__game = this;
+  }
+}
+
+export { CRATES, RARITIES };

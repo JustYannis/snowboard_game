@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+    <meta name="theme-color" content="#8fd3ff" />
+    <title>Shred Park</title>
+    <!--crazygames-sdk-->
+  </head>
+  <body>
+    <div id="app"></div>
+    <div id="touch-layer"></div>
+
+    <!-- Fahren -->
+    <div id="hud" class="hidden">
+      <div class="pts sticker" id="ptsBox"><span class="pts-ico">★</span><b class="num" id="pts">0</b></div>
+      <div class="top-btns">
+        <button class="round" id="topBtn" aria-label="Back to the top"><svg viewBox="0 0 24 24"><path d="M2 20 9 8l4 6 3-4 6 10Z" /><path d="M12 2v5M9.5 4.5 12 2l2.5 2.5" /></svg></button>
+        <button class="round" id="soundBtn" aria-label="Sound on or off"><svg viewBox="0 0 24 24"><path d="M4 9h4l5-4v14l-5-4H4Z" /><path class="wave" d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12" /></svg></button>
+      </div>
+      <div class="combo" id="combo">
+        <div class="combo-pts"><b class="num" id="comboPts">0</b><i>×</i><b class="num mult" id="comboMult">1</b></div>
+        <div class="combo-bar"><i id="comboBar"></i></div>
+      </div>
+      <div id="feed"></div>
+      <div class="speed"><b class="num" id="speed">0</b><span>km/h</span></div>
+      <div class="hint" id="hint"></div>
+      <div id="charge" class="charge"><i></i></div>
+    </div>
+
+    <!-- Handy -->
+    <div id="pad" class="touch-only"><div id="padKnob"></div></div>
+    <div id="jumpBtn" class="touch-only"><span>HOLD<br />&amp; POP</span></div>
+
+    <!-- Start / Hütte -->
+    <div id="menu">
+      <h1 class="logo" aria-label="Shred Park"><span class="l1">SHRED</span><span class="l2">PARK</span></h1>
+      <p class="tag">Endless snowboard park. Pick a line, send it.</p>
+      <div class="pts sticker big"><span class="pts-ico">★</span><b class="num" id="menuPts">0</b></div>
+      <button class="btn go" id="rideBtn"><span id="rideLabel">Loading…</span></button>
+      <div class="menu-row">
+        <button class="btn sm" data-panel="boards">Boards</button>
+        <button class="btn sm" data-panel="crates">Crates<i class="dot" id="crateDot"></i></button>
+        <button class="btn sm" data-panel="locker">Locker</button>
+      </div>
+      <p class="controls desktop-only"><kbd>A</kbd><kbd>D</kbd> to steer. Hold <kbd class="wide">Space</kbd> before a kicker, let go at the lip.</p>
+      <p class="controls touch-only">Left thumb steers. Right thumb holds and pops.</p>
+    </div>
+
+    <div id="panel" class="hidden">
+      <div class="sheet">
+        <header><h2 id="panelTitle"></h2><button class="round x" id="panelClose" aria-label="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18" /></svg></button></header>
+        <div class="tabs" id="panelTabs"></div>
+        <div class="panel-body" id="panelBody"></div>
+      </div>
+    </div>
+
+    <div id="crate" class="hidden">
+      <h2 id="crateTitle">Opening…</h2>
+      <div class="reel-wrap"><div class="reel" id="reel"></div><i class="marker"></i></div>
+      <div class="reveal" id="reveal">
+        <div class="reveal-card" id="revealCard"></div>
+        <div class="reveal-btns"><button class="btn go sm" id="equipBtn">Equip</button><button class="btn sm" id="againBtn">Open another</button><button class="btn sm ghost" id="crateClose">Done</button></div>
+      </div>
+    </div>
+
+    <div id="fade"></div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

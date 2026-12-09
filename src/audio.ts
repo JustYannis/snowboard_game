@@ -1,0 +1,177 @@
+// Alle Geräusche live mit WebAudio: Fahrtwind, Kanten-Scharren, Landung, Grind, Kisten-Ticks.
+
+export class Audio {
+  ctx: AudioContext | null = null;
+  muted = false;
+  private master!: GainNode;
+  private noise!: AudioBuffer;
+  private windGain!: GainNode;
+  private windFilter!: BiquadFilterNode;
+  private carveGain!: GainNode;
+  private carveFilter!: BiquadFilterNode;
+  private grindGain!: GainNode;
+  private grindFilter!: BiquadFilterNode;
+
+  unlock() {
+    if (this.ctx) {
+      if (this.ctx.state === 'suspended') this.ctx.resume();
+      return;
+    }
+    const AC = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+    if (!AC) return;
+    const ctx = new AC();
+    this.ctx = ctx;
+    this.master = ctx.createGain();
+    this.master.gain.value = this.muted ? 0 : 0.75;
+    const comp = ctx.createDynamicsCompressor();
+    this.master.connect(comp).connect(ctx.destination);
+    this.noise = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate);
+    const d = this.noise.getChannelData(0);
+    for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+
+    const loop = (type: BiquadFilterType, f: number, q: number) => {
+      const src = ctx.createBufferSource();
+      src.buffer = this.noise;
+      src.loop = true;
+      const filt = ctx.createBiquadFilter();
+      filt.type = type;
+      filt.frequency.value = f;
+      filt.Q.value = q;
+      const g = ctx.createGain();
+      g.gain.value = 0;
+      src.connect(filt).connect(g).connect(this.master);
+      src.start(0, Math.random());
+      return { g, filt };
+    };
+    ({ g: this.windGain, filt: this.windFilter } = loop('lowpass', 400, 0.7));
+    ({ g: this.carveGain, filt: this.carveFilter } = loop('bandpass', 1400, 0.9));
+    ({ g: this.grindGain, filt: this.grindFilter } = loop('bandpass', 3200, 6));
+  }
+
+  setMuted(m: boolean) {
+    this.muted = m;
+    if (this.ctx) this.master.gain.setTargetAtTime(m ? 0 : 0.75, this.ctx.currentTime, 0.05);
+  }
+
+  /** Jedes Bild: Wind nach Tempo, Scharren nach Kurve, Grind-Geräusch. */
+  ride(speed: number, carve: number, grounded: boolean, grinding: boolean, slow: number) {
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime;
+    const k = Math.min(1, speed / 26);
+    this.windGain.gain.setTargetAtTime(0.03 + k * k * 0.22, t, 0.15);
+    this.windFilter.frequency.setTargetAtTime((250 + k * 1300) * (1 - slow * 0.6), t, 0.15);
+    const cv = grounded && !grinding ? Math.min(1, 0.25 + Math.abs(carve) * 0.9) * k : 0;
+    this.carveGain.gain.setTargetAtTime(cv * 0.32, t, 0.06);
+    this.carveFilter.frequency.setTargetAtTime(900 + k * 900 + Math.abs(carve) * 500, t, 0.08);
+    this.grindGain.gain.setTargetAtTime(grinding ? 0.16 : 0, t, 0.03);
+    this.grindFilter.frequency.setTargetAtTime(2600 + speed * 40, t, 0.05);
+  }
+
+  private tone(freq: number, dur: number, type: OscillatorType, vol: number, slideTo?: number, delay = 0) {
+    if (!this.ctx || this.muted) return;
+    const ctx = this.ctx;
+    const t = ctx.currentTime + delay;
+    const o = ctx.createOscillator();
+    o.type = type;
+    o.frequency.setValueAtTime(freq, t);
+    if (slideTo) o.frequency.exponentialRampToValueAtTime(slideTo, t + dur);
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0, t);
+    g.gain.linearRampToValueAtTime(vol, t + 0.006);
+    g.gain.exponentialRampToValueAtTime(0.0008, t + dur);
+    o.connect(g).connect(this.master);
+    o.start(t);
+    o.stop(t + dur + 0.02);
+  }
+
+  private hiss(dur: number, vol: number, freq: number, delay = 0, type: BiquadFilterType = 'bandpass', sweepTo?: number) {
+    if (!this.ctx || this.muted) return;
+    const ctx = this.ctx;
+    const t = ctx.currentTime + delay;
+    const s = ctx.createBufferSource();
+    s.buffer = this.noise;
+    const f = ctx.createBiquadFilter();
+    f.type = type;
+    f.frequency.setValueAtTime(freq, t);
+    if (sweepTo) f.frequency.exponentialRampToValueAtTime(sweepTo, t + dur);
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.0008, t);
+    g.gain.exponentialRampToValueAtTime(vol, t + Math.min(0.05, dur * 0.3));
+    g.gain.exponentialRampToValueAtTime(0.0008, t + dur);
+    s.connect(f).connect(g).connect(this.master);
+    s.start(t, Math.random());
+    s.stop(t + dur + 0.02);
+  }
+
+  pop() {
+    this.tone(180, 0.09, 'triangle', 0.22, 90);
+    this.hiss(0.12, 0.2, 2500, 0, 'highpass');
+  }
+
+  launch(big: boolean) {
+    this.hiss(big ? 0.9 : 0.5, big ? 0.22 : 0.12, 600, 0, 'bandpass', 2400);
+  }
+
+  whoosh() {
+    this.hiss(0.35, 0.12, 500, 0, 'bandpass', 1800);
+  }
+
+  land(strength: number) {
+    this.hiss(0.2 + strength * 0.25, 0.2 + strength * 0.3, 900, 0, 'lowpass', 200);
+    this.tone(95, 0.18, 'sine', 0.25 * strength, 50);
+  }
+
+  grindStart() {
+    this.tone(1800, 0.06, 'square', 0.05, 2400);
+    this.hiss(0.1, 0.2, 4000, 0, 'highpass');
+  }
+
+  trick(mult: number) {
+    const base = 660 * Math.pow(1.06, Math.min(12, mult));
+    this.tone(base, 0.12, 'triangle', 0.1);
+    this.tone(base * 1.5, 0.18, 'triangle', 0.08, undefined, 0.06);
+  }
+
+  perfect() {
+    [784, 988, 1175, 1568].forEach((f, i) => this.tone(f, 0.22, 'triangle', 0.1, undefined, i * 0.05));
+  }
+
+  bank(amount: number) {
+    const n = Math.min(6, 2 + Math.floor(Math.log10(Math.max(10, amount))));
+    for (let i = 0; i < n; i++) this.tone(988 * Math.pow(1.12, i), 0.1, 'square', 0.05, undefined, i * 0.05);
+  }
+
+  bail() {
+    this.tone(330, 0.2, 'sawtooth', 0.08, 120);
+    this.hiss(0.4, 0.2, 700, 0, 'lowpass', 150);
+  }
+
+  bonk() {
+    this.tone(140, 0.2, 'sine', 0.3, 60);
+    this.hiss(0.3, 0.25, 500, 0, 'lowpass');
+  }
+
+  click() {
+    this.tone(700, 0.05, 'sine', 0.1, 900);
+  }
+
+  buy() {
+    [523, 659, 784, 1046].forEach((f, i) => this.tone(f, 0.25, 'triangle', 0.14, undefined, i * 0.08));
+  }
+
+  deny() {
+    this.tone(220, 0.12, 'square', 0.07);
+    this.tone(180, 0.18, 'square', 0.07, undefined, 0.1);
+  }
+
+  tick(pitch = 1) {
+    this.tone(1300 * pitch, 0.03, 'square', 0.05);
+  }
+
+  reveal(rarity: number) {
+    const chords = [[523, 659], [587, 740, 880], [659, 831, 988], [698, 880, 1046, 1318], [784, 988, 1175, 1568], [880, 1108, 1318, 1760, 2217]];
+    const ch = chords[Math.max(0, Math.min(5, rarity))];
+    ch.forEach((f, i) => this.tone(f, 0.6 + rarity * 0.1, 'triangle', 0.1, undefined, i * 0.07));
+    if (rarity >= 3) this.hiss(1.2, 0.1, 5000, 0.1, 'highpass');
+  }
+}
