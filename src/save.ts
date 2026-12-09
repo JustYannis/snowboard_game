@@ -16,6 +16,8 @@ export interface SaveData {
   goalsDone: number;
   runs: number;
   bestRun: number;
+  /** Airs aus der Halfpipe insgesamt (Hinweis nur für Neulinge) */
+  pipeAirs: number;
 }
 
 export const SAVE_KEY = 'shred-park-v1';
@@ -39,6 +41,7 @@ export const DEFAULT_SAVE: SaveData = {
   goalsDone: 0,
   runs: 0,
   bestRun: 0,
+  pipeAirs: 0,
 };
 
 export function load(): SaveData {

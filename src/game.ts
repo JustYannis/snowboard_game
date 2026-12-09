@@ -51,7 +51,7 @@ export class Game {
   private quality = 2;
   private fpsAcc = { t: 0, n: 0 };
   private isTouch: boolean;
-  private tut = { steer: false, ramp: false, hold: false, top: false };
+  private tut = { steer: false, ramp: false, hold: false, top: false, pipe: false };
   private fading = false;
   private grindPts = 0;
   paused = false;
@@ -493,7 +493,10 @@ export class Game {
     this.lastSize = l.size;
     if (this.state === 'ride' && !this.finished) {
       this.goals.launch(l.kind);
-      if (l.kind === 'pipe') this.hud.refreshGoals(this.goals.list);
+      if (l.kind === 'pipe') {
+        this.hud.refreshGoals(this.goals.list);
+        this.save.pipeAirs++;
+      }
     }
     this.audio.launch(l.big || l.T > 1.4);
     if (l.perfect) {
@@ -718,6 +721,11 @@ export class Game {
     this.hud.setCharge(ph.charge, grounded && ph.holding && ph.charge > 0.08);
     this.audio.ride(ph.speed, ph.turnRate, grounded, ph.mode === 'grind', 1 - this.timeScale);
 
+    // Hinweis in der ersten Halfpipe (bis man ein paar Airs geschafft hat)
+    if (!this.tut.pipe && ph.tag?.kind === 'pipe' && (ph.tag.pf ?? 0) > 0.5 && this.save.pipeAirs < 3) {
+      this.tut.pipe = true;
+      this.hud.showHint(this.isTouch ? 'Halfpipe! Steer up a wall. Hold the orange button for a bigger air.' : 'Halfpipe! Carve up a wall with <kbd>A</kbd> <kbd>D</kbd>. Hold <kbd class="wide">Space</kbd> for a bigger air.', 4.5);
+    }
     // Tutorial: erste Rampe
     if (!this.tut.ramp && ph.tag?.kind === 'ramp' && this.save.tutorial < 3) {
       this.tut.ramp = true;

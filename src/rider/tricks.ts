@@ -58,6 +58,8 @@ export class TrickRunner {
   usedHold = false;
   grabTime = 0;
   launch: Launch | null = null;
+  /** Taste war schon beim Absprung gedrückt (Pipe-Wand hoch geladen): erst loslassen, dann zählt Halten als Extra-Drehung */
+  private latch = false;
   private spinRate = 9;
   private holdRate = 11;
 
@@ -74,6 +76,7 @@ export class TrickRunner {
     this.holdingExtra = false;
     this.usedHold = false;
     this.grabTime = 0;
+    this.latch = true;
     const T = l.T;
     const dYaw = l.dYaw;
     // große Sprünge (Kicker, Pipe): Drehungen nur mit geladenem Absprung; kleine Sprünge: automatisch
@@ -116,7 +119,8 @@ export class TrickRunner {
     this.t += dt;
     this.plan.T = Math.max(T, this.t + 0.02);
     const left = this.plan.T - this.t;
-    if (holding && left > 0.12 && this.t > 0.08) {
+    if (!holding) this.latch = false;
+    if (holding && !this.latch && left > 0.12 && this.t > 0.08) {
       this.holdingExtra = true;
       this.usedHold = true;
       this.extra += this.holdRate * dt * this.extraDir;
