@@ -56,7 +56,9 @@ export class Game {
   private grindPts = 0;
   paused = false;
   goals = new RunGoals(0, Math.random);
-  run = { pts: 0, goalPts: 0, bestTrick: '', bestTrickPts: 0, bestCombo: 0, topSpeed: 0, bails: 0, t: 0 };
+  run = { pts: 0, goalPts: 0, bestTrick: '', bestTrickPts: 0, bestCombo: 0, topSpeed: 0, bails: 0, t: 0, flakes: 0 };
+  private flakeChain = 0;
+  private flakeT = 0;
   finished = false;
   private finishT = 0;
   private endShown = false;
@@ -93,6 +95,7 @@ export class Game {
     this.rider = new Rider(this.course, this.scene);
     this.camRig = new CamRig(this.course);
     this.scene.add(this.camRig.cam);
+    this.view.cam = this.camRig.cam.position;
     this.spray = new Spray(this.scene);
     this.trail = new Trail(this.scene);
     this.streaks = new Streaks(this.camRig.cam);
@@ -358,7 +361,7 @@ export class Game {
     this.rider.phys.push(7);
     this.camRig.snap();
     // neuer Lauf: Statistik und drei Ziele
-    this.run = { pts: 0, goalPts: 0, bestTrick: '', bestTrickPts: 0, bestCombo: 0, topSpeed: 0, bails: 0, t: 0 };
+    this.run = { pts: 0, goalPts: 0, bestTrick: '', bestTrickPts: 0, bestCombo: 0, topSpeed: 0, bails: 0, t: 0, flakes: 0 };
     this.finished = false;
     this.finishT = 0;
     this.endShown = false;
@@ -677,6 +680,10 @@ export class Game {
       if (Math.random() < 0.5) this.spray.emit(pos, new THREE.Vector3(0, 1.2, 0).addScaledVector(ph.vel, -0.1), 2.5, 1, 0.5, 0xbfe6ff, 0.4);
     }
 
+    // Schneeflocken einsammeln
+    this.flakeT += dtReal;
+    if (!this.finished) this.collectFlakes();
+
     // Lauf: Zeit, Tempo, Pistenplan, Ziellinie
     if (!this.finished) {
       this.run.t += dtReal;
@@ -716,6 +723,31 @@ export class Game {
       this.tut.ramp = true;
       this.hud.showHint(this.isTouch ? 'Hold the orange button on the ramp, let go at the lip!' : 'Hold <kbd class="wide">Space</kbd> on the ramp, let go at the lip!', 3.5);
       this.save.tutorial = Math.max(this.save.tutorial, 1);
+    }
+  }
+
+  private collectFlakes() {
+    const ph = this.rider.phys, p = ph.pos;
+    const cx = p.x, cy = p.y + 0.9, cz = p.z;
+    for (const sec of this.course.sections) {
+      if (sec.s0 > cz + 3) break;
+      if (sec.reach < cz - 3) continue;
+      for (const f of sec.flakes) {
+        if (f.got || Math.abs(f.z - cz) > 2) continue;
+        const dx = f.x - cx, dy = f.y - cy, dz = f.z - cz;
+        if (dx * dx + dy * dy * 0.7 + dz * dz > 1.75 * 1.75) continue;
+        f.got = true;
+        this.flakeChain = this.flakeT < 1.3 ? this.flakeChain + 1 : 0;
+        this.flakeT = 0;
+        this.run.flakes++;
+        this.run.pts += 10;
+        this.save.points += 10;
+        this.hud.setPoints(this.save.points, true);
+        this.audio.flake(this.flakeChain);
+        this.spray.emit(new THREE.Vector3(f.x, f.y, f.z), new THREE.Vector3(ph.vel.x * 0.4, 1.5, ph.vel.z * 0.4), 2.2, 7, 0.55, 0x7cc4ff, 0.5);
+        this.goals.flake();
+        this.hud.refreshGoals(this.goals.list);
+      }
     }
   }
 
@@ -768,6 +800,7 @@ export class Game {
     $('runCombo').textContent = fmt(r.bestCombo);
     $('runSpeed').textContent = `${Math.round(r.topSpeed)} km/h`;
     $('runBails').textContent = String(r.bails);
+    $('runFlakes').textContent = String(r.flakes);
     Hud.fillGoals($('runGoals'), this.goals.list);
     $('runEnd').classList.remove('hidden');
     ($('runAgainBtn') as HTMLButtonElement).focus({ preventScroll: true });

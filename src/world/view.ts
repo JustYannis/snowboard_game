@@ -206,6 +206,10 @@ export class WorldView {
   private signTex = new Map<string, THREE.Texture>();
   private hub: THREE.Group;
   private chairs: THREE.InstancedMesh;
+  private flakes: THREE.InstancedMesh;
+  /** Kameraposition (Referenz), damit Flocken direkt vor der Linse verschwinden */
+  cam: THREE.Vector3 | null = null;
+  private tmpS = new THREE.Vector3();
   private liftT = 0;
   private tops = new Map<number, THREE.Vector3>();
   private tmpM = new THREE.Matrix4();
@@ -229,8 +233,37 @@ export class WorldView {
     this.chairs.frustumCulled = false;
     this.chairs.castShadow = true;
     this.group.add(this.chairs);
+    this.flakes = new THREE.InstancedMesh(flakeGeo(), new THREE.MeshLambertMaterial({ color: 0x5cb6ff, emissive: 0x2a74e0, emissiveIntensity: 0.6 }), 900);
+    this.flakes.count = 0;
+    this.flakes.frustumCulled = false;
+    this.group.add(this.flakes);
     this.hub = this.buildHub();
     this.group.add(this.hub);
+  }
+
+  /** Flocken in Sichtweite drehen und wippen lassen; eingesammelte verschwinden. */
+  private updateFlakes(sCam: number) {
+    const t = this.liftT;
+    let n = 0;
+    const cap = 900;
+    for (const sec of this.course.sections) {
+      if (sec.reach < sCam - 30 || sec.s0 > sCam + AHEAD) continue;
+      for (const f of sec.flakes) {
+        if (f.got || f.z < sCam - 30 || f.z > sCam + AHEAD || n >= cap) continue;
+        this.tmpQ.setFromAxisAngle(UP_Y, t * 2.4 + f.z * 0.7);
+        this.tmpP.set(f.x, f.y + Math.sin(t * 3 + f.z) * 0.1, f.z);
+        let k = 1;
+        if (this.cam) {
+          const d = this.tmpP.distanceTo(this.cam);
+          k = Math.max(0, Math.min(1, (d - 2.5) / 3));
+          if (k <= 0) continue;
+        }
+        this.tmpM.compose(this.tmpP, this.tmpQ, this.tmpS.setScalar(k));
+        this.flakes.setMatrixAt(n++, this.tmpM);
+      }
+    }
+    this.flakes.count = n;
+    this.flakes.instanceMatrix.needsUpdate = true;
   }
 
   /** Neuer Lauf: alles verwerfen. */
@@ -255,6 +288,7 @@ export class WorldView {
     const c = this.course;
     this.liftT += dt;
     this.updateChairs(s);
+    this.updateFlakes(s);
     const made = c.ensure(s + AHEAD + 60);
     const gone = c.prune(s - BEHIND - 40);
     if (made.length || gone.length) this.treesDirty = true;
@@ -886,6 +920,20 @@ function railParts(r: Rail, c: Course, accent: number, ox: number, oy: number, o
   }
   void up;
   return parts;
+}
+
+/** sechszackiger Stern als Schneeflocke */
+function flakeGeo(): THREE.BufferGeometry {
+  const sh = new THREE.Shape();
+  for (let i = 0; i < 12; i++) {
+    const a = (i / 12) * Math.PI * 2 + Math.PI / 2, r = i % 2 ? 0.17 : 0.44;
+    if (i) sh.lineTo(Math.cos(a) * r, Math.sin(a) * r);
+    else sh.moveTo(Math.cos(a) * r, Math.sin(a) * r);
+  }
+  const g = new THREE.ExtrudeGeometry(sh, { depth: 0.1, bevelEnabled: false });
+  g.translate(0, 0, -0.05);
+  g.computeVertexNormals();
+  return g;
 }
 
 function pineGeo(): THREE.BufferGeometry {

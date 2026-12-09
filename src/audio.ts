@@ -148,6 +148,13 @@ export class Audio {
     for (let i = 0; i < n; i++) this.tone(988 * Math.pow(1.12, i), 0.1, 'square', 0.05, undefined, i * 0.05);
   }
 
+  /** Schneeflocke eingesammelt; in schneller Folge steigt die Tonhöhe */
+  flake(chain: number) {
+    const f = 1175 * Math.pow(1.0595, Math.min(14, chain) * 2);
+    this.tone(f, 0.09, 'triangle', 0.08);
+    this.tone(f * 2, 0.12, 'sine', 0.035, undefined, 0.03);
+  }
+
   /** Lauf-Ziel geschafft */
   goal() {
     [1046, 1318, 1568].forEach((f, i) => this.tone(f, 0.28, 'triangle', 0.11, undefined, i * 0.07));

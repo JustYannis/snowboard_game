@@ -2,6 +2,7 @@
 // Alles hängt am Seed eines Laufs, also sieht jeder Lauf anders aus.
 import * as THREE from 'three';
 import { rng } from '../util/noise';
+import { G } from '../config';
 import { Feature, Kicker, KickerSize, Pipe, Rollers, SurfTag, smooth } from './features';
 
 export const HALF_W = 48; // befahrbare halbe Breite bis zum Randwall
@@ -28,6 +29,8 @@ export interface Rail {
 
 export interface TreeSpot { x: number; z: number; s: number; scale: number; rot: number }
 export interface Sign { x: number; z: number; label: string; kind: ModuleKind }
+/** Schneeflocke zum Einsammeln (Welt-Koordinaten) */
+export interface Flake { x: number; y: number; z: number; got: boolean }
 
 /**
  * Ein Stück der Strecke (fester Längenbereich, lückenlos aneinander). Elemente gehören dem Stück, in dem
@@ -42,6 +45,7 @@ export interface Section {
   rails: Rail[];
   trees: TreeSpot[];
   signs: Sign[];
+  flakes: Flake[];
   /** größtes s, bis zu dem Elemente dieses Stücks reichen */
   reach: number;
 }
@@ -253,7 +257,7 @@ export class Course {
    */
   private makeSection(s0: number): Section {
     const r = this.rand;
-    const sec: Section = { id: this.nextId++, s0, s1: s0 + BLOCK, features: [], over: [], rails: [], trees: [], signs: [], reach: s0 + BLOCK };
+    const sec: Section = { id: this.nextId++, s0, s1: s0 + BLOCK, features: [], over: [], rails: [], trees: [], signs: [], flakes: [], reach: s0 + BLOCK };
     // ragen ältere Elemente hier herein?
     this.live = this.live.filter((f) => f.s1 > s0);
     for (const f of this.live) sec.over.push(f);
@@ -285,6 +289,21 @@ export class Course {
     }
     // ein XXL sollte jeder früh einmal sehen
     if (this.lastXXL < 0 && s0 > 380 && s0 < 700) for (let i = 0; i < 6 && this.lastXXL < 0; i++) this.place(sec, 'xxl', (r() * 2 - 1) * 30, s0 + r() * BLOCK);
+
+    // Flocken-Linien im freien Gelände: eine Schlangenlinie lädt zum Carven ein
+    const lines = 1 + (r() < 0.6 ? 1 : 0);
+    for (let i = 0; i < lines; i++) {
+      for (let tr = 0; tr < 8; tr++) {
+        const n = 6, step = 3.4, amp = 2 + r() * 3, ph = r() * TAU;
+        const u = (r() * 2 - 1) * (HALF_W - 8), s = s0 + r() * BLOCK;
+        if (s < START_FREE + 12 || !this.free({ u0: u - amp - 1.5, u1: u + amp + 1.5, s0: s - 3, s1: s + n * step + 3 })) continue;
+        for (let k = 0; k < n; k++) {
+          const ss = s + k * step, x = this.cx(ss) + u + amp * Math.sin(ph + k * 0.95);
+          sec.flakes.push({ x, y: this.groundBase(x, ss) + 0.95, z: ss, got: false });
+        }
+        break;
+      }
+    }
 
     for (const f of sec.features) {
       sec.reach = Math.max(sec.reach, f.s1);
@@ -320,6 +339,7 @@ export class Course {
       if (!this.free(rc)) return false;
       this.occ.push(rc);
       sec.features.push(k);
+      this.flakesKicker(sec, k);
       if (size === 'XXL') this.lastXXL = s;
       if (size === 'XL' || size === 'XXL' || gap) {
         const label = size === 'XXL' ? 'XXL' : size === 'XL' ? (gap ? 'BIG GAP' : 'BIG AIR') : 'GAP';
@@ -345,6 +365,7 @@ export class Course {
       if (!this.free(rc)) return false;
       this.occ.push(rc);
       sec.features.push(...ks);
+      for (const k of ks) this.flakesKicker(sec, k);
       return true;
     }
     if (kind === 'combo') {
@@ -360,6 +381,8 @@ export class Course {
         this.occ.push(rc);
         sec.rails.push(rail);
         sec.features.push(k);
+        this.flakesRail(sec, rail);
+        this.flakesKicker(sec, k);
       } else {
         const k = kicker(r() < 0.6 ? 'S' : 'M', u, s);
         const rs = k.s1 + 5;
@@ -369,6 +392,8 @@ export class Course {
         this.occ.push(rc);
         sec.features.push(k);
         sec.rails.push(rail);
+        this.flakesKicker(sec, k);
+        this.flakesRail(sec, rail);
       }
       return true;
     }
@@ -378,7 +403,9 @@ export class Course {
       const rc = box(u - 1.2, u + 1.2, s - 8, s + L + 6);
       if (!this.free(rc)) return false;
       this.occ.push(rc);
-      sec.rails.push(this.makeRail(rk, u, s, L));
+      const rail = this.makeRail(rk, u, s, L);
+      sec.rails.push(rail);
+      this.flakesRail(sec, rail);
       return true;
     }
     if (kind === 'kickbox') {
@@ -390,7 +417,9 @@ export class Course {
       if (!this.free(rc)) return false;
       this.occ.push(rc);
       sec.features.push(kk);
-      sec.rails.push(this.makeRail('kickbox', u, b0, L));
+      const box2 = this.makeRail('kickbox', u, b0, L);
+      sec.rails.push(box2);
+      this.flakesRail(sec, box2);
       return true;
     }
     if (kind === 'pipe') {
@@ -401,6 +430,13 @@ export class Course {
       this.occ.push(rc);
       sec.features.push(p);
       sec.signs.push({ x: this.cx(s - 6) + (u > 0 ? p.u0 - 2.2 : p.u1 + 2.2), z: s - 6, label: 'HALFPIPE', kind: 'pipe' });
+      // über den Kanten, abwechselnd links und rechts: wer hoch genug airt, sammelt sie
+      let side = r() < 0.5 ? -1 : 1;
+      for (let ss = s + 12; ss < p.s1 - 8; ss += 9) {
+        const x = this.cx(ss) + u + side * (p.fw / 2 + p.dTop - 0.4);
+        sec.flakes.push({ x, y: this.groundBase(x, ss) + p.Hc + 1.3, z: ss, got: false });
+        side = -side;
+      }
       this.lastPipe = s;
       return true;
     }
@@ -413,6 +449,34 @@ export class Course {
       return true;
     }
     return false;
+  }
+
+  /** drei Flocken auf der Flugbahn bei Zielgeschwindigkeit */
+  private flakesKicker(sec: Section, k: Kicker) {
+    if (k.mini) return;
+    const sl = k.s0 + k.Lr;
+    const pitch = Math.atan((2 * k.H) / k.Lr) - Math.atan(this.slopeOver(k.s0, k.s0 + 30));
+    const vz = k.design * Math.cos(pitch), vy = k.design * Math.sin(pitch);
+    const x0 = this.cx(sl) + k.uc, y0 = this.groundBase(x0, sl) + k.H;
+    for (const f of [0.24, 0.5, 0.76]) {
+      const t = k.airTime * f, z = sl + vz * t;
+      sec.flakes.push({ x: this.cx(z) + k.uc, y: y0 + vy * t - 0.5 * G * t * t + 0.95, z, got: false });
+    }
+  }
+
+  /** Flocken knapp über der Rail: wer grindet, sammelt sie */
+  private flakesRail(sec: Section, rail: Rail) {
+    for (let d = 1.6; d < rail.total - 1; d += 2.6) {
+      let acc = 0;
+      for (const sg of rail.segs) {
+        if (d <= acc + sg.len) {
+          const p = sg.a.clone().addScaledVector(sg.d, d - acc);
+          sec.flakes.push({ x: p.x, y: p.y + 0.95, z: p.z, got: false });
+          break;
+        }
+        acc += sg.len;
+      }
+    }
   }
 
   private railKind() {

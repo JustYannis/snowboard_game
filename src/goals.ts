@@ -1,7 +1,7 @@
 // Lauf-Ziele: drei zufällige Aufgaben pro Abfahrt, die mit jedem geschafften Ziel etwas schwerer werden.
 // Geben Bonuspunkte und einen Grund, auch mal die Pipe, die Rails oder die XXL zu nehmen.
 
-export type GoalKind = 'spin' | 'air' | 'grinds' | 'grindT' | 'pipeAirs' | 'xxl' | 'clean' | 'mult' | 'combo' | 'runScore' | 'speed' | 'noBail';
+export type GoalKind = 'spin' | 'air' | 'grinds' | 'grindT' | 'pipeAirs' | 'xxl' | 'clean' | 'mult' | 'combo' | 'runScore' | 'speed' | 'noBail' | 'flakes';
 
 export interface Goal {
   kind: GoalKind;
@@ -41,8 +41,9 @@ function make(kind: GoalKind, t: number): Goal {
     case 'mult': target = pick([2, 2.5, 3, 4, 5]); text = `Build a ×${target} combo`; w = 1.1; break;
     case 'combo': target = pick([800, 1500, 2500, 4000, 6000]); text = `Bank a combo worth ${fmt(target)}`; w = 1.2; break;
     case 'runScore': target = pick([3000, 5000, 8000, 12000, 16000]); text = `Score ${fmt(target)} this run`; break;
-    case 'speed': target = pick([62, 68, 74, 80, 86]); text = `Hit ${target} km/h`; w = 0.8; break;
+    case 'speed': target = pick([70, 76, 82, 88, 94]); text = `Hit ${target} km/h`; w = 0.8; break;
     case 'noBail': target = 1; text = 'Reach the finish without a bail'; w = 1.3; break;
+    case 'flakes': target = pick([12, 20, 28, 36, 45]); text = `Collect ${target} snowflakes`; break;
   }
   return { kind, target, text, reward: Math.round((REWARD[t] * w) / 50) * 50, done: false, count: 0 };
 }
@@ -53,13 +54,14 @@ export class RunGoals {
   private bailed = false;
 
   constructor(tier: number, rand: () => number) {
-    const pool: GoalKind[] = ['spin', 'air', 'grinds', 'grindT', 'pipeAirs', 'clean', 'mult', 'combo', 'runScore', 'speed', 'noBail'];
+    const pool: GoalKind[] = ['spin', 'air', 'grinds', 'grindT', 'pipeAirs', 'clean', 'mult', 'combo', 'runScore', 'speed', 'noBail', 'flakes', 'flakes'];
     if (tier >= 1) pool.push('xxl');
     // höchstens ein reines Punkte-Ziel, damit die drei sich unterscheiden
     const scoreKinds: GoalKind[] = ['combo', 'runScore'];
     while (this.list.length < 3 && pool.length) {
       const i = Math.floor(rand() * pool.length);
       const k = pool.splice(i, 1)[0];
+      if (this.list.some((g) => g.kind === k)) continue;
       if (scoreKinds.includes(k) && this.list.some((g) => scoreKinds.includes(g.kind))) continue;
       this.list.push(make(k, tier));
     }
@@ -108,6 +110,10 @@ export class RunGoals {
     this.bailed = true;
   }
 
+  flake() {
+    this.each('flakes', (g) => ++g.count >= g.target && this.hit(g));
+  }
+
   finish() {
     if (!this.bailed) this.each('noBail', (g) => this.hit(g));
   }
@@ -115,7 +121,7 @@ export class RunGoals {
   /** Kurztext für Zähl-Ziele, z. B. "2/3". */
   static progress(g: Goal) {
     if (g.done) return '';
-    if (g.kind === 'grinds' || g.kind === 'pipeAirs' || (g.kind === 'clean' && g.target > 1)) return `${g.count}/${g.target}`;
+    if (g.kind === 'grinds' || g.kind === 'pipeAirs' || g.kind === 'flakes' || (g.kind === 'clean' && g.target > 1)) return `${g.count}/${g.target}`;
     return '';
   }
 }
