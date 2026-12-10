@@ -65,17 +65,19 @@ export class CamRig {
     this.t += dt;
     const c = this.cam;
     if (r.hub) {
-      // langsame Fahrt um den Fahrer am Start, schräg von vorn; am Desktop steht der Fahrer mittig
-      // zwischen Logo und Knöpfen, auf Handys quer rechts (links ist dort das Menü)
-      // hochkant steht der Fahrer kleiner zwischen Logo und Knöpfen
+      // langsame Fahrt um den Fahrer am Start, von vorn mit Blick aufs Gesicht; am Desktop steht der
+      // Fahrer mittig zwischen Logo und Knöpfen, auf Handys quer rechts (links ist dort das Menü),
+      // hochkant kleiner zwischen Logo und Knöpfen
       const tall = c.aspect < 0.85;
       const side = c.aspect > 1.2 && window.innerHeight <= 520;
-      const a = (side ? -0.95 : -1.75) + Math.sin(this.t * 0.16) * 0.28;
+      const a = (side ? -0.95 : -1.2) + Math.sin(this.t * 0.16) * 0.28;
       const d = tall ? 8.2 : 5.4;
       const want = new THREE.Vector3(r.pos.x + Math.sin(a) * d, r.pos.y + (tall ? 2.4 : 1.9), r.pos.z + Math.cos(a) * d);
       this.pos.lerp(want, this.first ? 1 : Math.min(1, dt * 2));
-      const off = side ? 1.25 : 0;
-      const lookWant = new THREE.Vector3(r.pos.x - Math.cos(a) * off, r.pos.y + (tall ? 0.05 : off ? 0.95 : 0.5), r.pos.z + Math.sin(a) * off);
+      // Panel (Locker, Boards, Kisten) rechts offen: Fahrer nach links, damit man das Outfit sieht
+      const panel = c.aspect > 1.2 && document.body.classList.contains('panel-open');
+      const off = side ? 1.25 : panel ? -1.5 : 0;
+      const lookWant = new THREE.Vector3(r.pos.x - Math.cos(a) * off, r.pos.y + (tall ? 0.55 : off > 0 ? 0.95 : 0.5), r.pos.z + Math.sin(a) * off);
       this.look.lerp(lookWant, this.first ? 1 : Math.min(1, dt * 3));
       this.first = false;
       this.yaw = 0;

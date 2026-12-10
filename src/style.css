@@ -221,6 +221,10 @@ body.ad-menu .m-main { right: calc(350px + var(--safe-r)); }
   letter-spacing: 0.04em;
 }
 #menuAd { right: calc(26px + var(--safe-r)); bottom: calc(26px + var(--safe-b)); }
+/* Panel offen: Menü ausblenden, damit der Fahrer mit neuem Outfit frei steht */
+.m-main, .m-how { transition: opacity 0.2s; }
+body.panel-open .m-main, body.panel-open .m-how { opacity: 0; pointer-events: none; }
+body.panel-open .m-main > * { pointer-events: none; }
 
 /* ------------------------------------------------------------ HUD */
 

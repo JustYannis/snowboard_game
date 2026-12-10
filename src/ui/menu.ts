@@ -227,6 +227,7 @@ export class Menu {
   open(kind: PanelKind) {
     this.current = kind;
     this.panel.classList.remove('hidden');
+    document.body.classList.add('panel-open');
     this.render();
     this.body.scrollTop = 0;
     ($('panelClose') as HTMLButtonElement).focus({ preventScroll: true });
@@ -237,6 +238,7 @@ export class Menu {
     if (!this.current) return;
     this.current = null;
     this.panel.classList.add('hidden');
+    document.body.classList.remove('panel-open');
     this.returnFocus?.focus({ preventScroll: true });
     this.h.onLayout();
   }

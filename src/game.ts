@@ -238,9 +238,9 @@ export class Game {
         rig.update(1, { mode: 'stand', grab: null, grabW: 0, charge: 0, lean: 0, speed: 0 });
         rig.root.rotation.y = 0.35;
         scene.add(rig.root);
-        const cam = new THREE.PerspectiveCamera(28, 1, 0.1, 50);
-        cam.position.set(-3.4, 0.75, 1.9);
-        cam.lookAt(0, 0.12, 0);
+        const cam = new THREE.PerspectiveCamera(30, 1, 0.1, 50);
+        cam.position.set(-3.4, 0.85, 1.9);
+        cam.lookAt(0, 0.22, 0);
         const rt = new THREE.WebGLRenderTarget(S, S);
         rt.texture.colorSpace = THREE.SRGBColorSpace;
         this.thumb = { scene, cam, rig, rt };

@@ -114,8 +114,38 @@ function lensTexture() {
   return t;
 }
 
-type Slot = 'jacket' | 'pants' | 'helmet' | 'goggles' | 'trim' | 'skin' | 'boot' | 'edge' | 'sole';
-const SLOTS: Slot[] = ['jacket', 'pants', 'helmet', 'goggles', 'trim', 'skin', 'boot', 'edge', 'sole'];
+type Slot = 'jacket' | 'pants' | 'helmet' | 'goggles' | 'trim' | 'skin' | 'boot' | 'edge' | 'sole' | 'hair' | 'eye' | 'cheek';
+const SLOTS: Slot[] = ['jacket', 'pants', 'helmet', 'goggles', 'trim', 'skin', 'boot', 'edge', 'sole', 'hair', 'eye', 'cheek'];
+
+/** Wie der Fahrer aussieht: Kopfgröße, Kopfbedeckung, Gesicht, Schnitt der Kleidung. */
+export type LookId = 'pro' | 'beanie' | 'hood' | 'cap' | 'critter';
+interface Look {
+  head: number; // Kopf-Skalierung (größer = mehr Charakter, besser lesbar)
+  wear: 'helmet' | 'beanie' | 'cap' | 'hood' | 'ears';
+  face: boolean; // Augen, Mund, Wangen sichtbar
+  gog: 'face' | 'up' | 'shades';
+  gaiter: boolean; // Halstuch über dem Kinn
+  scarf: boolean; // Schal mit wehenden Enden
+  puffer: boolean; // Steppjacke mit Wülsten
+  bag: number; // Hosenweite
+  bulk: number; // Jackenweite
+  hem: number; // Jacke länger
+  hair: number;
+  mitt: number;
+}
+export const LOOKS: Record<LookId, Look> = {
+  pro: { head: 1.18, wear: 'helmet', face: false, gog: 'face', gaiter: true, scarf: false, puffer: true, bag: 1.12, bulk: 1.06, hem: 0.02, hair: 0x3a2618, mitt: 1.2 },
+  beanie: { head: 1.32, wear: 'beanie', face: true, gog: 'up', gaiter: false, scarf: false, puffer: false, bag: 1.22, bulk: 1.1, hem: 0.07, hair: 0x6b3f22, mitt: 1.25 },
+  hood: { head: 1.22, wear: 'hood', face: false, gog: 'face', gaiter: true, scarf: false, puffer: false, bag: 1.3, bulk: 1.16, hem: 0.12, hair: 0x3a2618, mitt: 1.2 },
+  cap: { head: 1.28, wear: 'cap', face: true, gog: 'shades', gaiter: false, scarf: false, puffer: false, bag: 1.25, bulk: 1.1, hem: 0.08, hair: 0x2b1d14, mitt: 1.2 },
+  critter: { head: 1.36, wear: 'ears', face: true, gog: 'up', gaiter: false, scarf: true, puffer: true, bag: 1.15, bulk: 1.08, hem: 0.03, hair: 0x3a2618, mitt: 1.3 },
+};
+export const LOOK_IDS = Object.keys(LOOKS) as LookId[];
+let defaultLook: LookId = 'beanie';
+if (import.meta.env.DEV) {
+  const q = new URLSearchParams(location.search).get('look') as LookId | null;
+  if (q && q in LOOKS) defaultLook = q;
+}
 type PartDef = [THREE.BufferGeometry, Slot];
 
 /** Geometrie verschieben/drehen/skalieren. */
@@ -194,6 +224,8 @@ export class RiderRig {
   private pelvis = new THREE.Group();
   private torso = new THREE.Group();
   private head = new THREE.Group();
+  private scarf: THREE.Object3D[] = [];
+  private look!: Look;
   private pose = newPose();
   private target = newPose();
   private tmpPose = newPose();
@@ -209,7 +241,7 @@ export class RiderRig {
   celebrate = 0;
   squash = 0;
 
-  constructor() {
+  constructor(look: LookId = defaultLook) {
     this.root.add(this.inner);
     this.inner.position.y = -COM;
     for (const s of SLOTS) this.cols[s] = new THREE.Color();
@@ -258,61 +290,148 @@ export class RiderRig {
     }
     add(new Body(feet));
 
+    const L = LOOKS[look];
+    this.look = L;
     // Beine: weite Hose, unten über den Boots ausgestellt; Knie sitzt am Ende des Oberschenkels
-    const knee = (): PartDef => [at(sph(0.094, 10, 8), 0, 0.36, 0), 'pants'];
-    this.thighF = add(limb(0.36, 0.1, 0.092, 'pants', [knee()]));
-    this.thighB = add(limb(0.36, 0.1, 0.092, 'pants', [knee()]));
-    this.shinF = add(limb(0.36, 0.09, 0.112, 'pants'));
-    this.shinB = add(limb(0.36, 0.09, 0.112, 'pants'));
+    const bg2 = L.bag;
+    const knee = (): PartDef => [at(sph(0.094 * bg2, 10, 8), 0, 0.36, 0), 'pants'];
+    this.thighF = add(limb(0.36, 0.1 * bg2, 0.092 * bg2, 'pants', [knee()]));
+    this.thighB = add(limb(0.36, 0.1 * bg2, 0.092 * bg2, 'pants', [knee()]));
+    this.shinF = add(limb(0.36, 0.09 * bg2, 0.118 * bg2, 'pants'));
+    this.shinB = add(limb(0.36, 0.09 * bg2, 0.118 * bg2, 'pants'));
 
     // Becken
     this.inner.add(this.pelvis);
-    add(new Body([[at(sph(1, 12, 8), 0, -0.01, 0, 0.15, 0.13, 0.2), 'pants']]), this.pelvis);
+    add(new Body([[at(sph(1, 12, 8), 0, -0.01, 0, 0.15 * bg2, 0.13, 0.2 * bg2), 'pants']]), this.pelvis);
 
     // Oberkörper: weite Jacke mit Bund, Bruststreifen, Kapuze und Halstuch
-    const prof = [V(0, -0.11, 0), V(0.19, -0.13, 0), V(0.218, -0.09, 0), V(0.222, 0.06, 0), V(0.212, 0.22, 0), V(0.192, 0.35, 0), V(0.152, 0.445, 0), V(0.08, 0.5, 0), V(0, 0.51, 0)]
+    const hm = L.hem;
+    const prof = [V(0, -0.11 - hm, 0), V(0.19, -0.13 - hm, 0), V(0.218, -0.09 - hm * 0.6, 0), V(0.222, 0.06, 0), V(0.212, 0.22, 0), V(0.192, 0.35, 0), V(0.152, 0.445, 0), V(0.08, 0.5, 0), V(0, 0.51, 0)]
       .map((v) => new THREE.Vector2(v.x, v.y));
-    const JX = 0.84, JZ = 1.12;
+    const JX = 0.84 * L.bulk, JZ = 1.12 * L.bulk;
     const torsoParts: PartDef[] = [
       [at(new THREE.LatheGeometry(prof, 14), 0, 0, 0, JX, 1, JZ), 'jacket'],
-      [at(cyl(0.226, 0.224, 0.055, 14, true), 0, -0.095, 0, JX, 1, JZ), 'trim'],
-      [at(cyl(0.217, 0.221, 0.07, 14, true), 0, 0.17, 0, JX, 1, JZ), 'trim'],
+      [at(cyl(0.226, 0.224, 0.055, 14, true), 0, -0.095 - hm, 0, JX, 1, JZ), 'trim'],
       [at(sph(0.13, 10, 8), 0.13, 0.43, 0, 0.85, 0.72, 1.15), 'jacket'],
-      [at(sph(0.078, 10, 8), 0, 0.43, 0.19), 'jacket'],
-      [at(sph(0.078, 10, 8), 0, 0.43, -0.19), 'jacket'],
+      [at(sph(0.078, 10, 8), 0, 0.43, 0.19 * L.bulk), 'jacket'],
+      [at(sph(0.078, 10, 8), 0, 0.43, -0.19 * L.bulk), 'jacket'],
       [at(cyl(0.088, 0.1, 0.12, 12), -0.005, 0.53, 0), 'trim'],
     ];
+    if (L.puffer) {
+      // Steppjacke: Wülste rund um den Körper
+      for (const [y, r] of [[-0.02, 0.222], [0.1, 0.22], [0.24, 0.21], [0.35, 0.19]]) {
+        torsoParts.push([at(new THREE.TorusGeometry(r, 0.026, 6, 18), 0, y, 0, JX, JZ, 1, Math.PI / 2), 'jacket']);
+      }
+    } else {
+      torsoParts.push([at(cyl(0.217, 0.221, 0.07, 14, true), 0, 0.17, 0, JX, 1, JZ), 'trim']);
+    }
+    if (L.scarf) torsoParts.push([at(new THREE.TorusGeometry(0.105, 0.045, 8, 16), -0.005, 0.5, 0, 1, 1, 1, Math.PI / 2), 'trim']);
     add(new Body(torsoParts), this.torso);
     this.inner.add(this.torso);
+    if (L.scarf) {
+      // Schalenden hängen hinten und wehen im Fahrtwind
+      for (const z of [0.05, -0.04]) {
+        const g = new THREE.BoxGeometry(0.035, 0.26, 0.075);
+        g.translate(0, -0.13, 0);
+        const tail = add(new Body([[g, 'trim']]), this.torso);
+        tail.mesh.position.set(0.12, 0.5, z);
+        this.scarf.push(tail.mesh);
+      }
+    }
 
-    // Kopf: Gesicht, Helm, Brillenrahmen und Riemen; Glas extra (leuchtet ohne Licht)
-    const headParts: PartDef[] = [
-      [at(sph(0.135, 12, 9), -0.012, -0.02, 0), 'skin'],
-      [at(new THREE.SphereGeometry(0.168, 16, 10, 0, Math.PI * 2, 0, Math.PI * 0.58), 0.01, -0.005, 0, 1.05, 1, 1), 'helmet'],
-      [at(new THREE.TorusGeometry(0.17, 0.02, 5, 18), 0.01, -0.012, 0, 1.05, 1, 1, Math.PI / 2), 'goggles'],
-      // Rahmen nur vorn: Zylinder-Ausschnitt um -x
-      [at(new THREE.CylinderGeometry(0.176, 0.176, 0.098, 16, 1, true, -Math.PI / 2 - 1.08, 2.16), -0.004, -0.012, 0), 'goggles'],
-    ];
+    // Kopf
+    const headParts: PartDef[] = [[at(sph(0.135, 14, 10), -0.012, -0.02, 0), 'skin']];
+    const hemi = (r: number) => new THREE.SphereGeometry(r, 18, 10, 0, Math.PI * 2, 0, Math.PI / 2);
+    if (L.wear === 'helmet') {
+      headParts.push([at(new THREE.SphereGeometry(0.168, 16, 10, 0, Math.PI * 2, 0, Math.PI * 0.58), 0.01, -0.005, 0, 1.05, 1, 1), 'helmet']);
+      headParts.push([at(new THREE.BoxGeometry(0.24, 0.035, 0.06), 0.02, 0.16, 0, 1, 1, 1, 0, 0, -0.1), 'trim']);
+    } else if (L.wear === 'beanie' || L.wear === 'ears') {
+      headParts.push([at(hemi(0.152), -0.005, 0.015, 0, 1, 1.12, 1), 'helmet']);
+      headParts.push([at(cyl(0.158, 0.16, 0.055, 18), -0.005, 0.03, 0), 'trim']);
+      if (L.wear === 'beanie') headParts.push([at(sph(0.058, 10, 8), 0.005, 0.2, 0), 'trim']);
+      else {
+        for (const z of [0.1, -0.1]) {
+          headParts.push([at(sph(1, 10, 8), 0.0, 0.17, z, 0.032, 0.07, 0.058, Math.sign(z) * 0.4), 'helmet']);
+          headParts.push([at(sph(1, 8, 6), -0.024, 0.165, z * 1.03, 0.012, 0.045, 0.036, Math.sign(z) * 0.4), 'cheek']);
+        }
+      }
+      // Haare schauen unten am Rand raus
+      headParts.push([at(sph(1, 10, 8), 0.07, -0.035, 0.1, 0.075, 0.07, 0.05), 'hair']);
+      headParts.push([at(sph(1, 10, 8), 0.07, -0.035, -0.1, 0.075, 0.07, 0.05), 'hair']);
+      headParts.push([at(sph(1, 10, 8), 0.115, -0.05, 0, 0.06, 0.09, 0.11), 'hair']);
+    } else if (L.wear === 'cap') {
+      headParts.push([at(hemi(0.152), 0, 0.0, 0, 1, 0.85, 1), 'helmet']);
+      headParts.push([at(new THREE.BoxGeometry(0.16, 0.014, 0.17), 0.2, 0.008, 0, 1, 1, 1, 0, 0, -0.18), 'trim']);
+      headParts.push([at(sph(0.022, 8, 6), 0, 0.13, 0), 'trim']);
+      headParts.push([at(sph(1, 10, 8), 0.06, -0.03, 0.11, 0.08, 0.06, 0.05), 'hair']);
+      headParts.push([at(sph(1, 10, 8), 0.06, -0.03, -0.11, 0.08, 0.06, 0.05), 'hair']);
+      headParts.push([at(sph(1, 10, 8), 0.12, -0.05, 0, 0.06, 0.08, 0.11), 'hair']);
+    } else {
+      // Kapuze vorn offen
+      headParts.push([at(new THREE.SphereGeometry(0.2, 18, 12, 0.95, Math.PI * 2 - 1.9, 0, Math.PI * 0.8), 0.025, 0.0, 0, 1, 1.05, 1), 'jacket']);
+      headParts.push([at(hemi(0.148), 0.0, 0.0, 0, 1, 1.0, 1), 'hair']);
+    }
+    if (L.gaiter) headParts.push([at(cyl(0.122, 0.112, 0.09, 16), -0.012, -0.1, 0), 'trim']);
     add(new Body(headParts), this.head);
-    const lens = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.182, 0.182, 0.07, 16, 1, true, -Math.PI / 2 - 0.92, 1.84),
-      new THREE.MeshBasicMaterial({ map: lensTexture() })
-    );
-    lens.position.set(-0.004, -0.012, 0);
-    this.head.add(lens);
-    this.head.position.y = 0.67;
+
+    // Gesicht ohne Umriss (sonst werden Augen zu Klecksen)
+    if (L.face) {
+      const face: PartDef[] = [];
+      const shades = L.gog === 'shades';
+      for (const z of [0.048, -0.048]) {
+        if (!shades) {
+          face.push([at(sph(1, 10, 8), -0.134, -0.035, z, 0.011, 0.027, 0.018), 'eye']);
+          face.push([at(sph(0.0065, 6, 5), -0.144, -0.025, z - 0.004), 'sole']);
+        }
+        face.push([at(sph(1, 8, 6), -0.113, -0.07, z * 1.6, 0.008, 0.016, 0.024), 'cheek']);
+      }
+      const smile = new THREE.TorusGeometry(0.028, 0.0065, 4, 12, Math.PI);
+      smile.rotateZ(Math.PI);
+      face.push([at(smile, -0.129, -0.078, 0, 1, 1, 1, 0, Math.PI / 2, 0), 'eye']);
+      add(new Body(face, false), this.head);
+    }
+
+    // Brille: im Gesicht, hochgeschoben auf der Mütze oder als Sonnenbrille
+    if (L.gog === 'shades') {
+      const sh: PartDef[] = [];
+      for (const z of [0.05, -0.05]) sh.push([at(sph(1, 10, 8), -0.14, -0.032, z, 0.014, 0.032, 0.042), 'goggles']);
+      sh.push([at(new THREE.BoxGeometry(0.012, 0.012, 0.04), -0.148, -0.025, 0), 'goggles']);
+      add(new Body(sh), this.head);
+    } else {
+      const gog = new THREE.Group();
+      add(new Body([
+        [at(new THREE.TorusGeometry(0.17, 0.02, 5, 18), 0.01, -0.012, 0, 1.05, 1, 1, Math.PI / 2), 'goggles'],
+        [at(new THREE.CylinderGeometry(0.176, 0.176, 0.098, 16, 1, true, -Math.PI / 2 - 1.08, 2.16), -0.004, -0.012, 0), 'goggles'],
+      ]), gog);
+      const lens = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.182, 0.182, 0.07, 16, 1, true, -Math.PI / 2 - 0.92, 1.84),
+        new THREE.MeshBasicMaterial({ map: lensTexture() })
+      );
+      lens.position.set(-0.004, -0.012, 0);
+      gog.add(lens);
+      if (L.gog === 'up') {
+        gog.position.set(0.012, 0.085, 0);
+        gog.rotation.z = -0.38;
+        gog.scale.setScalar(1.04);
+      }
+      this.head.add(gog);
+    }
+    this.head.scale.setScalar(L.head);
+    this.head.position.y = 0.67 + (L.head - 1) * 0.14;
     this.torso.add(this.head);
 
     // Arme: Ärmel mit Ellbogen, Bündchen am Handgelenk, Fäustlinge
-    const elbow = (): PartDef => [at(sph(0.07, 10, 8), 0, 0.27, 0), 'jacket'];
-    this.upperF = add(limb(0.27, 0.074, 0.068, 'jacket', [elbow()]));
-    this.upperB = add(limb(0.27, 0.074, 0.068, 'jacket', [elbow()]));
-    const cuff = (): PartDef => [at(cyl(0.07, 0.068, 0.05, 10), 0, 0.245, 0), 'trim'];
-    this.foreF = add(limb(0.27, 0.068, 0.062, 'jacket', [cuff()]));
-    this.foreB = add(limb(0.27, 0.068, 0.062, 'jacket', [cuff()]));
+    const ab = Math.sqrt(L.bulk);
+    const elbow = (): PartDef => [at(sph(0.07 * ab, 10, 8), 0, 0.27, 0), 'jacket'];
+    this.upperF = add(limb(0.27, 0.074 * ab, 0.068 * ab, 'jacket', [elbow()]));
+    this.upperB = add(limb(0.27, 0.074 * ab, 0.068 * ab, 'jacket', [elbow()]));
+    const cuff = (): PartDef => [at(cyl(0.07 * ab, 0.068 * ab, 0.05, 10), 0, 0.245, 0), 'trim'];
+    this.foreF = add(limb(0.27, 0.068 * ab, 0.062 * ab, 'jacket', [cuff()]));
+    this.foreB = add(limb(0.27, 0.068 * ab, 0.062 * ab, 'jacket', [cuff()]));
+    const mk = L.mitt;
     const mitt = () => new Body([
-      [at(sph(1, 10, 8), 0, 0.045, 0, 0.068, 0.088, 0.076), 'goggles'],
-      [at(sph(0.032, 8, 6), -0.035, 0.03, 0.045), 'goggles'],
+      [at(sph(1, 10, 8), 0, 0.045 * mk, 0, 0.068 * mk, 0.088 * mk, 0.076 * mk), 'goggles'],
+      [at(sph(0.032 * mk, 8, 6), -0.035 * mk, 0.03 * mk, 0.045 * mk), 'goggles'],
     ]);
     this.mittF = add(mitt());
     this.mittB = add(mitt());
@@ -333,6 +452,9 @@ export class RiderRig {
     c.boot.setHex(0x272b38);
     c.edge.setHex(0x1c2029);
     c.sole.setHex(0xe9edf2);
+    c.hair.setHex(this.look.hair);
+    c.eye.setHex(0x141826);
+    c.cheek.setHex(0xff8f9a);
     for (const b of this.bodies) b.paint(c);
   }
 
@@ -390,6 +512,13 @@ export class RiderRig {
       this.squash = Math.max(0, this.squash - dt * 3.5);
       this.target.hipY -= this.squash * 0.22;
       this.target.pitch += this.squash * 0.4;
+    }
+    // Schalenden: hängen im Stand, wehen bei Tempo nach hinten
+    const wind = Math.min(1, s.speed / 14);
+    for (let i = 0; i < this.scarf.length; i++) {
+      const m = this.scarf[i];
+      m.rotation.x = 0.15 + wind * 1.05 + Math.sin(this.t * (11 + i * 3) + i) * (0.05 + wind * 0.18);
+      m.rotation.z = 0.25 + wind * 0.2;
     }
     const k = Math.min(1, dt * (s.mode === 'air' ? 16 : 11));
     lerpPose(this.pose, this.pose, this.target, k);
