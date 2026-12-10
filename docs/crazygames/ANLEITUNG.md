@@ -19,9 +19,9 @@ Die englischen Texte für das Formular (Beschreibung, Steuerung, Tags) stehen in
 2. **Neues Spiel anlegen:** Im Developer Portal ein neues Spiel einreichen. Name: `Shred Park`.
 3. **Build hochladen:** Als Typ **HTML5** wählen und `shred-park-crazygames.zip` hochladen.
 4. **Im Preview-Tool testen:** einmal spielen.
-   - Lädt das Spiel, kommt das Menü mit **Ride**?
+   - Lädt das Spiel, kommt das Startmenü mit dem pinken Streifen und **Play**?
    - Eine Abfahrt fahren, Tricks machen, Ergebnis-Karte ansehen.
-   - Im Basic Launch ist Werbung aus. Dann zeigt das Spiel **keine** Werbe-Knöpfe (kein „Double it", keine Gratis-Kiste, keine Banner). Das ist so gewollt: CrazyGames lehnt Knöpfe ab, die nichts tun.
+   - Im Basic Launch ist Werbung aus. Dann zeigt das Spiel **keine** Werbe-Knöpfe (kein „Double it", keine grüne „FREE“-Kachel, keine Banner). Das ist so gewollt: CrazyGames lehnt Knöpfe ab, die nichts tun.
 5. **Formular ausfüllen** (Texte aus `store-text.md` kopieren):
    - Beschreibung und Steuerung
    - Kategorie *Sports*, Tags wie vorgeschlagen
@@ -35,7 +35,7 @@ Die englischen Texte für das Formular (Beschreibung, Steuerung, Tags) stehen in
 - **Basic Launch:** mindestens 7 Tage und 500 Spiele (spätestens nach 21 Tagen ist die Phase vorbei). Werbung ist aus. CrazyGames schaut auf Spielzeit, Wiederkehrer am nächsten Tag und wie oft das Cover angeklickt wird.
 - **Full Launch:** Wenn die Zahlen passen. Ab dann schaltet das SDK die Werbung frei und das Spiel zeigt sie von selbst, ohne Code-Änderung:
   - **Midgame-Video** nur bei „Ride again" zwischen zwei Läufen (wie oft, regelt CrazyGames selbst)
-  - **Belohnungs-Videos:** „Double it" auf der Ergebnis-Karte und eine Gratis-Kiste im Menü (alle 4 Minuten)
+  - **Belohnungs-Videos:** „Double it" auf der Ergebnis-Karte und die grüne „FREE"-Kachel im Menü für eine Gratis-Kiste (alle 4 Minuten)
   - **Banner** nur im Menü und auf der Ergebnis-Karte, nie während der Fahrt
 
 ## Neuen Build bauen
