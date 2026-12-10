@@ -137,6 +137,13 @@ export class Game {
     this.ads.onAdAudio = (on) => this.audio.setAdMute(on);
     this.ads.onPlatformMute = (on) => this.audio.setPlatformMute(on);
     this.ads.onNotice = (t) => this.notice(t);
+    // Werbung kam dazu oder fiel weg (Adblocker erkannt, kein Video, keine Banner): Knöpfe und Banner anpassen
+    this.ads.onChange = () => {
+      this.syncBanners();
+      if (this.ready) this.updateFreeCrate();
+      const dbl = $('doubleBtn');
+      if (this.endShown && !this.doubled && !this.ads.canReward) dbl.classList.add('hidden');
+    };
 
     this.wireRider();
     this.applyLoadout();
@@ -321,7 +328,7 @@ export class Game {
     const w = window.innerWidth, h = window.innerHeight;
     const menuOn = this.ready && this.state === 'menu' && !this.menu.busy && !this.fading;
     let mSize: BannerSize | null = null;
-    if (menuOn) {
+    if (menuOn && this.ads.canBanner('menuAd')) {
       if (w >= 1000 && h >= 620) mSize = { w: 300, h: 250 };
       else if (h < 520 && w >= 760) mSize = { w: 320, h: 50 };
       else if (w >= 340 && h >= 600) mSize = { w: 320, h: 50 };
@@ -330,7 +337,7 @@ export class Game {
     this.ads.banner('menuAd', mSize);
     const endOn = this.endShown && this.state === 'ride' && !this.fading;
     let eSize: BannerSize | null = null;
-    if (endOn) {
+    if (endOn && this.ads.canBanner('endAd')) {
       if (w >= 800 && h >= 720) eSize = { w: 728, h: 90 };
       else if (w >= 340 && h >= 660) eSize = { w: 320, h: 50 };
     }
@@ -344,7 +351,7 @@ export class Game {
 
   /** Gratis-Kiste per Belohnungs-Video (mit Wartezeit, damit es nicht zu oft kommt) */
   private async freeCrate() {
-    if (!this.ads.available || this.freeCrateLeft() > 0) {
+    if (!this.ads.canReward || this.freeCrateLeft() > 0) {
       this.audio.deny();
       return;
     }
@@ -361,7 +368,7 @@ export class Game {
 
   private updateFreeCrate() {
     const btn = $('freeCrateBtn') as HTMLButtonElement;
-    btn.classList.toggle('hidden', !this.ads.available);
+    btn.classList.toggle('hidden', !this.ads.canReward);
     const left = this.freeCrateLeft();
     const label = btn.querySelector('span')!;
     if (left > 0) {
@@ -385,6 +392,7 @@ export class Game {
     this.syncBanners();
     if (!ok) {
       btn.disabled = false;
+      btn.classList.toggle('hidden', !this.ads.canReward);
       return;
     }
     const total = this.run.pts + this.run.goalPts;
@@ -1062,7 +1070,7 @@ export class Game {
     }
     Hud.fillGoals($('runGoals'), this.goals.list);
     const dbl = $('doubleBtn') as HTMLButtonElement;
-    dbl.classList.toggle('hidden', !this.ads.available || total <= 0);
+    dbl.classList.toggle('hidden', !this.ads.canReward || total <= 0);
     dbl.classList.remove('used');
     dbl.disabled = false;
     dbl.querySelector('span')!.textContent = 'Double it';

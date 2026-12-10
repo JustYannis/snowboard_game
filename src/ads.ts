@@ -1,7 +1,10 @@
-// Werbung und Plattform (CrazyGames SDK v3). Ohne SDK (eigene Vorschau) läuft ein Probe-Modus:
-// Platzhalter-Banner und ein kurzes "Werbung"-Overlay, damit man den Ablauf sieht.
+// Werbung und Plattform (CrazyGames SDK v3).
+// Werbung erscheint nur, wenn es wirklich welche gibt: Im Basic Launch, im Kids-Modus, mit Adblocker
+// und auf der eigenen Webseite (ohne SDK) gibt es keine Werbe-Knöpfe und keine Banner.
+// Probe-Modus mit Platzhaltern nur über ?ads=demo in der Adresse.
 // Regeln von CrazyGames: Banner nie während der Fahrt, Video-Pause nur zwischen Läufen (das SDK begrenzt
-// selbst auf etwa alle 3 Minuten), Ton aus, solange eine Werbung läuft, Belohnung nur nach adFinished.
+// selbst auf etwa alle 3 Minuten), Ton aus, solange eine Werbung läuft, Belohnung nur nach adFinished,
+// kein Belohnungs-Knopf ohne Wirkung.
 
 interface CgAdCallbacks {
   adStarted?: () => void;
@@ -11,11 +14,12 @@ interface CgAdCallbacks {
 interface CgSdk {
   init(): Promise<void>;
   environment: 'local' | 'crazygames' | 'disabled' | 'uninitialized';
-  ad: { requestAd(kind: 'midgame' | 'rewarded', cb?: CgAdCallbacks): void; hasAdblock(): Promise<boolean> };
+  ad: { requestAd(kind: 'midgame' | 'rewarded', cb?: CgAdCallbacks): void; hasAdblock(): Promise<boolean>; initInfo?: unknown };
   banner: {
     requestBanner(o: { id: string; width: number; height: number }): Promise<void> | void;
     clearBanner(id: string): void;
     clearAllBanners(): void;
+    isBannerAdsEnabled?(): boolean;
   };
   game: {
     gameplayStart(): void;
@@ -33,6 +37,28 @@ export type AdMode = 'sdk' | 'demo' | 'off';
 export type BannerSize = { w: number; h: number };
 
 const DEMO_MIDGAME_GAP = 180_000;
+/** nach "gerade keine Werbung" den Knopf so lange ausblenden */
+const RETRY_MS = 90_000;
+
+type Placement = 'rewarded' | 'midroll' | 'ingameBanner';
+
+/**
+ * Darf das SDK in dieser Sitzung Werbung zeigen? Das SDK prüft das selbst erst beim Anfragen
+ * (Fehler "adsDisabled"); damit kein Knopf ohne Wirkung erscheint, lesen wir dieselben Angaben vorher.
+ * Unbekannt = erlaubt; dann greifen die Fehler beim Anfragen.
+ */
+function sdkAllows(info: unknown, p: Placement): boolean {
+  if (!info || typeof info !== 'object') return true;
+  const i = info as Record<string, unknown> & { adsAllowedByPlacement?: Record<string, { allowed?: unknown }> };
+  const byPl = i.adsAllowedByPlacement?.[p];
+  if (byPl && typeof byPl.allowed === 'boolean') return byPl.allowed;
+  if (i.isBot || i.isKids) return false;
+  if (i.launchFlow === 'basic') return false;
+  if (p === 'rewarded' && i.disableRewardedAds) return false;
+  if (p === 'midroll' && i.disableMidgameAds) return false;
+  if (p === 'ingameBanner' && (i.disableBanners || i.isApp)) return false;
+  return true;
+}
 
 export class Ads {
   mode: AdMode = 'off';
@@ -41,6 +67,11 @@ export class Ads {
   private busy = false;
   private lastDemoMid = -Infinity;
   private banners = new Map<string, string>();
+  private allow = { rewarded: false, midgame: false, banner: false };
+  private rewardedPauseUntil = 0;
+  private bannerFailUntil = new Map<string, number>();
+  /** Werbe-Knöpfe oder Banner sind dazugekommen oder weggefallen */
+  onChange: () => void = () => {};
   /** Werbung läuft: Spiel stumm schalten */
   onAdAudio: (adPlaying: boolean) => void = () => {};
   /** Plattform möchte Ton aus (Einstellung bei CrazyGames) */
@@ -52,8 +83,11 @@ export class Ads {
     const w = window as unknown as { CrazyGames?: { SDK?: CgSdk } };
     const sdk = w.CrazyGames?.SDK;
     if (!sdk) {
-      // kein SDK eingebunden: eigene Vorschau mit Platzhaltern
-      this.mode = 'demo';
+      // kein SDK (eigene Webseite): keine Werbung. Probe-Modus nur auf Wunsch
+      if (/[?&]ads=demo\b/.test(location.search)) {
+        this.mode = 'demo';
+        this.allow = { rewarded: true, midgame: true, banner: true };
+      }
       return;
     }
     try {
@@ -64,6 +98,26 @@ export class Ads {
       }
       this.sdk = sdk;
       this.mode = 'sdk';
+      const info = sdk.ad.initInfo;
+      let bannerOk = sdkAllows(info, 'ingameBanner');
+      try {
+        if (typeof sdk.banner.isBannerAdsEnabled === 'function') bannerOk = sdk.banner.isBannerAdsEnabled();
+      } catch {
+        /* alte SDK-Fassung */
+      }
+      this.allow = { rewarded: sdkAllows(info, 'rewarded'), midgame: sdkAllows(info, 'midroll'), banner: bannerOk };
+      // mit Adblocker keine Belohnungs-Knöpfe (sie hätten keine Wirkung)
+      if (this.allow.rewarded) {
+        sdk.ad
+          .hasAdblock()
+          .then((blocked) => {
+            if (blocked && this.allow.rewarded) {
+              this.allow.rewarded = false;
+              this.onChange();
+            }
+          })
+          .catch(() => {});
+      }
       const s = sdk.game.settings;
       if (s?.muteAudio) this.onPlatformMute(true);
       sdk.game.addSettingsChangeListener?.((st) => this.onPlatformMute(!!st.muteAudio));
@@ -73,8 +127,14 @@ export class Ads {
     }
   }
 
-  get available() {
-    return this.mode !== 'off';
+  /** Belohnungs-Video kann gerade angeboten werden (sonst Knopf ausblenden) */
+  get canReward() {
+    return this.mode !== 'off' && this.allow.rewarded && performance.now() >= this.rewardedPauseUntil;
+  }
+
+  /** Banner in diesem Container möglich */
+  canBanner(id: string) {
+    return this.mode !== 'off' && this.allow.banner && performance.now() >= (this.bannerFailUntil.get(id) ?? 0);
   }
 
   /** Spielstand-Speicher der Plattform (falls vorhanden) */
@@ -116,13 +176,14 @@ export class Ads {
       this.lastDemoMid = performance.now();
       return this.demoVideo('Ad break', 3).then(() => undefined);
     }
-    if (this.mode !== 'sdk' || !this.sdk) return Promise.resolve();
+    if (this.mode !== 'sdk' || !this.sdk || !this.allow.midgame) return Promise.resolve();
     return new Promise((resolve) => {
       this.busy = true;
       let started = false;
-      const done = () => {
+      const done = (e?: { code?: string }) => {
         this.busy = false;
         if (started) this.onAdAudio(false);
+        if (e?.code === 'adsDisabled') this.allow.midgame = false;
         resolve();
       };
       try {
@@ -131,8 +192,8 @@ export class Ads {
             started = true;
             this.onAdAudio(true);
           },
-          adFinished: done,
-          adError: done,
+          adFinished: () => done(),
+          adError: (e) => done(e),
         });
       } catch {
         done();
@@ -144,7 +205,7 @@ export class Ads {
   rewarded(): Promise<boolean> {
     if (this.busy) return Promise.resolve(false);
     if (this.mode === 'demo') return this.demoVideo('Reward video', 4);
-    if (this.mode !== 'sdk' || !this.sdk) return Promise.resolve(false);
+    if (this.mode !== 'sdk' || !this.sdk || !this.canReward) return Promise.resolve(false);
     return new Promise((resolve) => {
       this.busy = true;
       let started = false;
@@ -161,8 +222,18 @@ export class Ads {
           },
           adFinished: () => end(true),
           adError: (e) => {
-            this.onNotice(e?.code === 'adblock' ? 'Ads are blocked, so there is no reward video.' : 'No video available right now. Try again in a bit.');
+            const code = e?.code;
+            if (code === 'adsDisabled' || code === 'adblock') {
+              // in dieser Sitzung gibt es keine Belohnungs-Videos: Knöpfe weg
+              this.allow.rewarded = false;
+              this.onNotice(code === 'adblock' ? 'Ads are blocked, so there is no reward video.' : 'No reward videos right now.');
+            } else {
+              // kein Video verfügbar: Knopf eine Weile ausblenden, dann wieder anbieten
+              this.rewardedPauseUntil = performance.now() + RETRY_MS;
+              this.onNotice('No video available right now. Try again later.');
+            }
             end(false);
+            this.onChange();
           },
         });
       } catch {
@@ -175,7 +246,7 @@ export class Ads {
   banner(id: string, size: BannerSize | null) {
     const el = document.getElementById(id);
     if (!el) return;
-    if (!size || this.mode === 'off') {
+    if (!size || !this.canBanner(id)) {
       this.clearBanner(id);
       return;
     }
@@ -193,11 +264,20 @@ export class Ads {
     // erst im nächsten Bild anfragen, wenn der Container sicher sichtbar ist
     requestAnimationFrame(() => {
       if (this.banners.get(id) !== key) return;
+      const fail = (e: unknown) => {
+        if (this.banners.get(id) !== key) return;
+        const code = (e as { code?: string } | null)?.code;
+        // keine Banner in dieser Sitzung (Basic Launch, App, ...) oder gerade keins da: Platz freigeben
+        if (code === 'bannersDisabled') this.allow.banner = false;
+        else this.bannerFailUntil.set(id, performance.now() + (code === 'bannerCooldown' ? 21_000 : 60_000));
+        this.clearBanner(id);
+        this.onChange();
+      };
       try {
         const r = this.sdk!.banner.requestBanner({ id, width: size.w, height: size.h });
-        if (r && typeof (r as Promise<void>).catch === 'function') (r as Promise<void>).catch(() => {});
-      } catch {
-        /* kein Banner: Platz bleibt leer */
+        if (r && typeof (r as Promise<void>).catch === 'function') (r as Promise<void>).catch(fail);
+      } catch (e) {
+        fail(e);
       }
     });
   }

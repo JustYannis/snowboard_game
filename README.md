@@ -25,7 +25,9 @@ Kicker springen automatisch ab und haben eine Landehilfe. Wer nicht lenkt, folgt
 - Banner nur im Menü und auf der Ergebnis-Karte, nie während der Fahrt
 - `gameplayStart`/`gameplayStop` bei Fahrt, Pause und Ziel; Ton aus während der Werbung
 
-Ohne SDK (normale Web-Version) zeigt das Spiel Platzhalter, damit man Ablauf und Layout sieht.
+Werbe-Knöpfe und Banner erscheinen nur, wenn das SDK für diese Werbeart wirklich Werbung erlaubt. Im Basic Launch, mit Adblocker oder für Bots bleiben sie unsichtbar, und nach einem Fehlschlag macht der Knopf 90 Sekunden Pause.
+
+Ohne SDK (normale Web-Version) gibt es keine Werbung. Mit `?ads=demo` in der Adresse zeigt das Spiel Platzhalter, damit man Ablauf und Layout prüfen kann.
 
 ## Entwickeln
 
