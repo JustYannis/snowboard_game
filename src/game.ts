@@ -14,6 +14,7 @@ import { Input, Swipe } from './input';
 import { Audio } from './audio';
 import { Hud } from './ui/hud';
 import { Menu, CrateResult } from './ui/menu';
+import { startMenuSnow } from './ui/menufx';
 import { load, save, SaveData } from './save';
 import { clearThumbs, setOutfitRenderer } from './rider/boardart';
 import { RiderRig } from './rider/rig';
@@ -133,6 +134,7 @@ export class Game {
       reveal: (r) => this.audio.reveal(r),
       changed: () => this.persist(),
     });
+    startMenuSnow($('menuSnow') as HTMLCanvasElement, $('menu'));
 
     this.ads.onAdAudio = (on) => this.audio.setAdMute(on);
     this.ads.onPlatformMute = (on) => this.audio.setPlatformMute(on);
@@ -373,12 +375,15 @@ export class Game {
     const label = btn.querySelector('span')!;
     if (left > 0) {
       const sec = Math.ceil(left / 1000);
-      label.textContent = `Free crate in ${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`;
+      label.textContent = `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`;
+      btn.title = 'Next free crate soon';
       btn.disabled = true;
     } else {
-      label.textContent = 'Watch ad: free crate';
+      label.textContent = 'Free';
+      btn.title = 'Watch an ad for a free crate';
       btn.disabled = false;
     }
+    btn.setAttribute('aria-label', btn.title);
   }
 
   /** Ergebnis verdoppeln per Belohnungs-Video */

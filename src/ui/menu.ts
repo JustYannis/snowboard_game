@@ -197,7 +197,7 @@ export class Menu {
 
   setReady(ready: boolean) {
     this.ride.disabled = !ready;
-    $('rideLabel').textContent = ready ? 'Ride' : 'Loading…';
+    $('rideLabel').textContent = ready ? 'Play' : 'Loading…';
   }
 
   show(on: boolean) {
@@ -212,6 +212,8 @@ export class Menu {
   refresh() {
     const s = this.h.save;
     $('menuPts').textContent = fmt(s.points);
+    $('menuBest').textContent = fmt(s.bestRun);
+    $('menuBestWrap').classList.toggle('hidden', s.bestRun <= 0);
     $('panelPts').textContent = fmt(s.points);
     const cheapest = Math.min(...CRATES.map((c) => c.price));
     const can = Math.floor(s.points / cheapest);

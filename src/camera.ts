@@ -65,9 +65,8 @@ export class CamRig {
     this.t += dt;
     const c = this.cam;
     if (r.hub) {
-      // langsame Fahrt um den Fahrer am Start, von vorn mit Blick aufs Gesicht; am Desktop steht der
-      // Fahrer mittig zwischen Logo und Knöpfen, auf Handys quer rechts (links ist dort das Menü),
-      // hochkant kleiner zwischen Logo und Knöpfen
+      // langsame Fahrt um den Fahrer am Start, von vorn mit Blick aufs Gesicht; breit steht er rechts
+      // neben der Menü-Diagonale, hochkant kleiner zwischen Logo und Knöpfen
       const tall = c.aspect < 0.85;
       const side = c.aspect > 1.2 && window.innerHeight <= 520;
       const a = (side ? -0.95 : -1.2) + Math.sin(this.t * 0.16) * 0.28;
@@ -76,7 +75,11 @@ export class CamRig {
       this.pos.lerp(want, this.first ? 1 : Math.min(1, dt * 2));
       // Panel (Locker, Boards, Kisten) rechts offen: Fahrer nach links, damit man das Outfit sieht
       const panel = c.aspect > 1.2 && document.body.classList.contains('panel-open');
-      const off = side ? 1.25 : panel ? -1.5 : 0;
+      // Breit: pinke Menü-Diagonale links, der Fahrer steht rechts frei
+      // (mit Werbebanner rechts unten etwas weiter links, zwischen Diagonale und Banner)
+      const wide = c.aspect > 1.2;
+      const ad = wide && window.innerWidth < 1500 && document.body.classList.contains('ad-menu');
+      const off = side ? 1.25 : panel ? -1.5 : ad ? 0.6 : wide ? 1.35 : 0;
       const lookWant = new THREE.Vector3(r.pos.x - Math.cos(a) * off, r.pos.y + (tall ? 0.55 : off > 0 ? 0.95 : 0.5), r.pos.z + Math.sin(a) * off);
       this.look.lerp(lookWant, this.first ? 1 : Math.min(1, dt * 3));
       this.first = false;

@@ -18,6 +18,11 @@
         <symbol id="i-flag" viewBox="0 0 24 24"><path d="M5 21V3.5" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" fill="none" /><path d="M5 4h14v9H5z" fill="#fff" stroke="currentColor" stroke-width="1.6" /><path d="M5 4h3.5v3H5zM12 4h3.5v3H12zM8.5 7H12v3H8.5zM15.5 7H19v3h-3.5zM5 10h3.5v3H5zM12 10h3.5v3H12z" fill="currentColor" /></symbol>
         <symbol id="i-sound" viewBox="0 0 24 24"><path d="M4 9h4l5-4.5v15L8 15H4z" /><path d="M16 8.5a5 5 0 0 1 0 7M18.6 6a8.5 8.5 0 0 1 0 12" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" /></symbol>
         <symbol id="i-mute" viewBox="0 0 24 24"><path d="M4 9h4l5-4.5v15L8 15H4z" /><path d="m16.5 9.5 5 5M21.5 9.5l-5 5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" /></symbol>
+        <symbol id="i-board" viewBox="0 0 24 24"><path d="M17.6 2.4a3.6 3.6 0 0 1 4 4c-.3 2.2-2.5 4.6-6.4 8.5s-6.3 6.1-8.5 6.4a3.6 3.6 0 0 1-4-4c.3-2.2 2.5-4.6 6.4-8.5s6.3-6.1 8.5-6.4ZM8 13.5l-1.5 1.5 2.5 2.5 1.5-1.5Zm5.5-5.5L12 9.5l2.5 2.5 1.5-1.5Z" /></symbol>
+        <symbol id="i-crate" viewBox="0 0 24 24"><path d="M3 8h18v13a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1Zm-1-4a1 1 0 0 1 1-1h18a1 1 0 0 1 1 1v3H2Zm8-1h4v19h-4Z" fill-rule="evenodd" /><path d="M12 3c-2-3-6-2-5 0h5Zm0 0c2-3 6-2 5 0h-5Z" /></symbol>
+        <symbol id="i-jacket" viewBox="0 0 24 24"><path d="M8.5 2h7l1 1.5L21 6l1.5 8-3 1-1-4V22h-13V11l-1 4-3-1L3 6l4.5-2.5ZM11 3.5 12 7l1-3.5Z" /></symbol>
+        <symbol id="i-trophy" viewBox="0 0 24 24"><path d="M6 2h12v2h4v3a5 5 0 0 1-4.6 5A6 6 0 0 1 13 15.9V19h4v3H7v-3h4v-3.1A6 6 0 0 1 6.6 12 5 5 0 0 1 2 7V4h4Zm-2 4v1a3 3 0 0 0 2 2.8V6Zm16 0h-2v3.8A3 3 0 0 0 20 7Z" /></symbol>
+        <symbol id="i-tv" viewBox="0 0 24 24"><path fill-rule="evenodd" d="M3 4h18a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1Zm7 3.8v6.4l5.4-3.2Z" /><path d="M8 20h8v2H8Z" /></symbol>
         <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7.5" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round" /></symbol>
       </defs>
     </svg>
@@ -48,22 +53,34 @@
 
     <!-- Start -->
     <div id="menu">
-      <div class="m-pts chip-pts"><svg><use href="#i-flake" /></svg><b id="menuPts">0</b></div>
-      <button class="m-sound round-btn" id="menuSound" aria-label="Sound off"><svg class="on"><use href="#i-sound" /></svg><svg class="off"><use href="#i-mute" /></svg></button>
+      <div class="m-fx" aria-hidden="true">
+        <div class="fx-grade"></div>
+        <div class="fx-sun"><div class="fx-rays"></div></div>
+        <canvas id="menuSnow"></canvas>
+        <i class="fx-sp" style="left: 62%; top: 22%"></i>
+        <i class="fx-sp" style="left: 88%; top: 40%; animation-delay: -0.9s"></i>
+        <i class="fx-sp" style="left: 74%; top: 64%; animation-delay: -1.7s"></i>
+        <i class="fx-sp" style="left: 54%; top: 46%; animation-delay: -2.4s"></i>
+        <i class="fx-sp" style="left: 93%; top: 16%; animation-delay: -0.4s"></i>
+      </div>
+      <div class="m-band" aria-hidden="true"></div>
+      <div class="m-top">
+        <div class="m-best chip-st hidden" id="menuBestWrap" title="Best run"><svg><use href="#i-trophy" /></svg><b id="menuBest">0</b></div>
+        <div class="m-pts chip-st" title="Flakes"><svg><use href="#i-flake" /></svg><b id="menuPts">0</b></div>
+        <button class="m-sound round-btn" id="menuSound" aria-label="Sound off"><svg class="on"><use href="#i-sound" /></svg><svg class="off"><use href="#i-mute" /></svg></button>
+      </div>
       <div class="m-main">
         <h1 class="logo" aria-label="Shred Park"><span class="l1">Shred</span><span class="l2">Park</span></h1>
-        <p class="m-tag">60-second runs. Endless tricks.</p>
         <div class="m-bottom">
           <button class="b-play" id="rideBtn"><svg><use href="#i-play" /></svg><span id="rideLabel">Loading…</span></button>
           <div class="m-row">
-            <button class="b-sec" data-panel="boards">Boards<em class="badge" id="boardDot">!</em></button>
-            <button class="b-sec" data-panel="crates">Crates<em class="badge" id="crateDot"></em></button>
-            <button class="b-sec" data-panel="locker">Locker</button>
+            <button class="b-tile t-crate" data-panel="crates" aria-label="Crates" title="Crates"><svg><use href="#i-crate" /></svg><em class="badge" id="crateDot"></em></button>
+            <button class="b-tile t-board" data-panel="boards" aria-label="Boards" title="Boards"><svg><use href="#i-board" /></svg><em class="badge" id="boardDot">!</em></button>
+            <button class="b-tile t-locker" data-panel="locker" aria-label="Locker" title="Locker"><svg><use href="#i-jacket" /></svg></button>
+            <button class="b-tile t-ad" id="freeCrateBtn" aria-label="Watch an ad for a free crate" title="Watch an ad for a free crate"><svg><use href="#i-tv" /></svg><span>Free</span></button>
           </div>
-          <button class="b-ad" id="freeCrateBtn"><svg><use href="#i-play" /></svg><span>Watch ad: free crate</span></button>
         </div>
       </div>
-      <p class="m-how desktop-only"><kbd>←</kbd><kbd>→</kbd> steer &nbsp; in the air: <kbd>←</kbd><kbd>→</kbd> spin <kbd>↑</kbd> flip <kbd>↓</kbd> grab</p>
       <div class="ad-slot" id="menuAd"></div>
     </div>
 
