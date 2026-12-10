@@ -94,29 +94,29 @@ bannerTex.anisotropy = 4;
 function drawBanner() {
   const ctx = bannerCanvas.getContext('2d')!;
   const W = 1024, H = 136;
-  ctx.fillStyle = '#13254b';
+  ctx.fillStyle = '#1B1446';
   ctx.fillRect(0, 0, W, H);
-  ctx.fillStyle = '#ff5b14';
+  ctx.fillStyle = '#FF2E88';
   ctx.fillRect(0, H - 12, W, 12);
   ctx.textBaseline = 'middle';
-  ctx.font = "900 76px 'Unbounded', system-ui, sans-serif";
+  ctx.font = "400 84px 'Lilita One', system-ui, sans-serif";
   const t1 = 'SHRED', t2 = 'PARK';
   const w1 = ctx.measureText(t1).width;
-  ctx.font = "900 58px 'Unbounded', system-ui, sans-serif";
+  ctx.font = "400 64px 'Lilita One', system-ui, sans-serif";
   const w2 = ctx.measureText(t2).width;
   const pill = w2 + 56, gap = 22;
   const x0 = (W - (w1 + gap + pill)) / 2;
-  ctx.font = "900 76px 'Unbounded', system-ui, sans-serif";
+  ctx.font = "400 84px 'Lilita One', system-ui, sans-serif";
   ctx.fillStyle = '#ffffff';
   ctx.fillText(t1, x0, H / 2 - 2);
   ctx.save();
   ctx.translate(x0 + w1 + gap + pill / 2, H / 2 - 4);
   ctx.rotate(-0.06);
-  ctx.fillStyle = '#ff5b14';
+  ctx.fillStyle = '#FF2E88';
   ctx.beginPath();
   ctx.roundRect(-pill / 2, -38, pill, 76, 38);
   ctx.fill();
-  ctx.font = "900 58px 'Unbounded', system-ui, sans-serif";
+  ctx.font = "400 64px 'Lilita One', system-ui, sans-serif";
   ctx.fillStyle = '#ffffff';
   ctx.textAlign = 'center';
   ctx.fillText(t2, 0, 3);
@@ -155,22 +155,22 @@ finishTex.anisotropy = 4;
 function drawFinish() {
   const ctx = finishCanvas.getContext('2d')!;
   const W = 1024, H = 160;
-  ctx.fillStyle = '#13254b';
+  ctx.fillStyle = '#1B1446';
   ctx.fillRect(0, 0, W, H);
   // Schachbrett links und rechts
   const q = 20;
   for (const x0 of [0, W - q * 4]) {
     for (let i = 0; i < 4; i++) for (let j = 0; j < H / q; j++) {
-      ctx.fillStyle = (i + j) % 2 ? '#ffffff' : '#13254b';
+      ctx.fillStyle = (i + j) % 2 ? '#ffffff' : '#1B1446';
       ctx.fillRect(x0 + i * q, j * q, q, q);
     }
   }
-  ctx.fillStyle = '#ff5b14';
+  ctx.fillStyle = '#FF2E88';
   ctx.fillRect(0, H - 14, W, 14);
   ctx.fillRect(0, 0, W, 8);
   ctx.textBaseline = 'middle';
   ctx.textAlign = 'center';
-  ctx.font = "900 92px 'Unbounded', system-ui, sans-serif";
+  ctx.font = "400 100px 'Lilita One', system-ui, sans-serif";
   ctx.fillStyle = '#ffffff';
   ctx.fillText('FINISH', W / 2, H / 2 - 2);
   finishTex.needsUpdate = true;
@@ -184,7 +184,7 @@ lineCanvas.height = 32;
 {
   const ctx = lineCanvas.getContext('2d')!;
   for (let i = 0; i < 4; i++) for (let j = 0; j < 2; j++) {
-    ctx.fillStyle = (i + j) % 2 ? '#f7f9fb' : '#13254b';
+    ctx.fillStyle = (i + j) % 2 ? '#f7f9fb' : '#1B1446';
     ctx.fillRect(i * 16, j * 16, 16, 16);
   }
 }
@@ -631,7 +631,7 @@ export class WorldView {
     ctx.beginPath();
     ctx.roundRect(2, 2, 508, 120, 18);
     ctx.fill();
-    ctx.fillStyle = '#13254b';
+    ctx.fillStyle = '#1B1446';
     ctx.beginPath();
     ctx.roundRect(10, 10, 492, 104, 12);
     ctx.fill();
@@ -661,10 +661,10 @@ export class WorldView {
       dia(cx + 18, 26);
     }
     let fs = 52;
-    ctx.font = `800 ${fs}px 'Unbounded', system-ui, sans-serif`;
+    ctx.font = `400 ${fs}px 'Lilita One', system-ui, sans-serif`;
     while (ctx.measureText(label).width > 370 && fs > 24) {
       fs -= 2;
-      ctx.font = `800 ${fs}px 'Unbounded', system-ui, sans-serif`;
+      ctx.font = `400 ${fs}px 'Lilita One', system-ui, sans-serif`;
     }
     ctx.textAlign = 'left';
     ctx.textBaseline = 'middle';

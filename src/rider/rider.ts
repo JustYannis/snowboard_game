@@ -89,24 +89,16 @@ export class Rider {
     if (mode === 'ride') p.update(dt, inp);
     const target = tmpQ;
     if (p.mode === 'air' && this.tricks.plan) {
-      this.tricks.update(dt, p.airTotal, inp.hold);
+      this.tricks.update(dt, p.airTotal);
       const plan = this.tricks.plan;
       const t = this.tricks;
       // Basis: Fahrtrichtung (folgt der Luftsteuerung; in der Pipe die beim Absprung), Board waagrecht
       const baseYaw = plan.kind === 'pipe' ? this.launchYaw : Math.atan2(p.vel.x, p.vel.z);
       target.setFromAxisAngle(UP, baseYaw + this.switchOff);
-      const spin = t.spinAngle();
-      if (plan.cork) {
-        const fullTurns = Math.floor(Math.abs(plan.spin) / (Math.PI * 2)) * Math.PI * 2 * Math.sign(plan.spin);
-        const frac = plan.spin === 0 ? 0 : (spin - t.extra) / plan.spin;
-        const rest = (plan.spin - fullTurns) * frac + t.extra;
-        target.multiply(tmpQ2.setFromAxisAngle(UP, rest));
-        const axis = tmpA.set(0.55, 0.83, 0).normalize();
-        target.multiply(tmpQ2.setFromAxisAngle(axis, fullTurns * frac));
-      } else {
-        target.multiply(tmpQ2.setFromAxisAngle(UP, spin));
-      }
-      if (plan.flips) target.multiply(tmpQ2.setFromAxisAngle(X, t.flipAngle()));
+      target.multiply(tmpQ2.setFromAxisAngle(UP, t.spinAngle()));
+      // Salto um die Querachse des Boards (mit Spin zusammen sieht das wie ein Cork aus)
+      const fl = t.flipAngle();
+      if (fl !== 0) target.multiply(tmpQ2.setFromAxisAngle(X, fl));
       // Absprung: kurz aus der Rampen-Neigung herausdrehen
       const blend = Math.min(1, p.airT / 0.22);
       tmpQ2.copy(this.launchQuat).slerp(target, blend);
@@ -139,7 +131,7 @@ export class Rider {
       // Sturz: seitlich überschlagen, liegen bleiben, aufstehen
       this.bailRoll = 0;
       if (p.bailT > 0) {
-        const el = 1.35 - p.bailT;
+        const el = 1.1 - p.bailT;
         const lieA = Math.PI / 2 * this.bailDir;
         if (el < 0.55) this.bailRoll = (el / 0.55) * (Math.PI * 2 * this.bailDir + lieA);
         else if (p.bailT > 0.35) this.bailRoll = lieA;
@@ -158,7 +150,7 @@ export class Rider {
     else r.position.copy(p.pos).addScaledVector(comDir, COM);
     r.quaternion.copy(this.quat);
 
-    const rigMode = mode === 'menu' ? 'stand' : p.bailT > 0.3 ? 'bail' : p.mode === 'air' ? 'air' : p.mode === 'grind' ? 'grind' : p.holding ? 'crouch' : 'ride';
+    const rigMode = mode === 'menu' ? 'stand' : p.bailT > 0.3 ? 'bail' : p.mode === 'air' ? 'air' : p.mode === 'grind' ? 'grind' : 'ride';
     this.rig.update(dt, {
       mode: rigMode,
       grab: this.tricks.plan?.grab ?? null,

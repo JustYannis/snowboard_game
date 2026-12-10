@@ -1,4 +1,5 @@
-// Tricks: Planung nach Flugzeit (automatisch, sieht immer gut aus) und Extra-Drehung durch Halten.
+// Tricks per Wischen: seitlich = Drehung (360 je Wisch), hoch = Salto, runter = Grab (so lange man hält).
+// Mehrere Wischer in einem Sprung kombinieren sich. Was bis zur Landung nicht fertig gedreht ist, wird ein Sturz.
 import { Launch } from './physics';
 
 export type Grab = 'indy' | 'mute' | 'melon' | 'stalefish' | 'nose' | 'tail' | 'method' | 'japan';
@@ -13,18 +14,14 @@ const GRAB_NAMES: Record<Grab, string> = {
   japan: 'Japan',
 };
 const GRABS = Object.keys(GRAB_NAMES) as Grab[];
+export type Move = 'left' | 'right' | 'up' | 'down';
 
-const PI = Math.PI;
+const PI = Math.PI, TAU = PI * 2;
 const easeSpin = (x: number) => 0.5 - 0.5 * Math.cos(PI * Math.max(0, Math.min(1, x)));
-const sstep = (a: number, b: number, x: number) => {
-  const t = Math.max(0, Math.min(1, (x - a) / (b - a)));
-  return t * t * (3 - 2 * t);
-};
 
 export interface Plan {
-  spin: number; // Gesamtdrehung um die Hochachse (rad, Vorzeichen = Richtung)
-  flips: number; // ganze Saltos (Vorzeichen: + rückwärts)
-  cork: boolean;
+  /** automatische Drehung (Pipe: 180° zurück in die Pipe), rad mit Vorzeichen */
+  base: number;
   grab: Grab | null;
   T: number;
   big: boolean;
@@ -34,109 +31,130 @@ export interface Plan {
 export interface TrickResult {
   name: string;
   points: number;
-  /** Sturz: Combo weg */
   bail: boolean;
   bailReason: string;
-  /** wackelig gelandet: halbe Punkte, Combo bleibt */
   sketchy: boolean;
   perfect: boolean;
   degrees: number;
+  flips: number;
+  grabbed: boolean;
+  /** kleiner Hüpfer ohne Trick: zählt nicht */
   small: boolean;
 }
 
 /** Aufprall-Grenzen (m/s senkrecht zur Landefläche) */
-export const IMPACT_SKETCHY = 11.5;
-export const IMPACT_BAIL = 17;
+export const IMPACT_SKETCHY = 12.5;
+/** ab hier landet man schwer: mehr Wackeln und Tempoverlust */
+export const IMPACT_HARD = 19;
 
 export class TrickRunner {
   plan: Plan | null = null;
   t = 0;
-  extra = 0; // Extra-Drehung durch Halten (rad)
-  extraTarget = 0;
-  extraDir = 1;
-  holdingExtra = false;
-  usedHold = false;
-  grabTime = 0;
   launch: Launch | null = null;
-  /** Taste war schon beim Absprung gedrückt (Pipe-Wand hoch geladen): erst loslassen, dann zählt Halten als Extra-Drehung */
-  private latch = false;
-  private spinRate = 9;
-  private holdRate = 11;
+  /** Drehung durch Wischen: Ziel und aktueller Stand (rad) */
+  spinT = 0;
+  spin = 0;
+  flipT = 0;
+  flip = 0;
+  grabW = 0;
+  grabTime = 0;
+  /** Spieler hat in diesem Sprung selbst gedreht (dann zählt auch ein schräges Board als Fehler) */
+  usedSpin = false;
+  moves = 0;
+  private grabHeld = false;
+  private grabMin = 0;
+  private grabIdx = Math.floor(Math.random() * GRABS.length);
+  private spinRate = 14;
+  private flipRate = 11.5;
 
   setSpinStat(s: number) {
-    this.spinRate = ((520 + 380 * s) * PI) / 180;
-    this.holdRate = ((620 + 320 * s) * PI) / 180;
+    this.spinRate = ((780 + 320 * s) * PI) / 180;
+    this.flipRate = ((640 + 260 * s) * PI) / 180;
+  }
+
+  get left() {
+    return this.plan ? this.plan.T - this.t : 0;
   }
 
   start(l: Launch, rand: () => number) {
     this.launch = l;
     this.t = 0;
-    this.extra = 0;
-    this.extraTarget = 0;
-    this.holdingExtra = false;
-    this.usedHold = false;
+    this.spinT = this.spin = 0;
+    this.flipT = this.flip = 0;
+    this.grabW = 0;
     this.grabTime = 0;
-    this.latch = true;
-    const T = l.T;
-    const dYaw = l.dYaw;
-    // große Sprünge (Kicker, Pipe): Drehungen nur mit geladenem Absprung; kleine Sprünge: automatisch
-    const bigKind = l.kind === 'kicker' || l.kind === 'pipe';
-    const power = l.perfect ? 1 : l.charged >= 0.25 ? 0.45 + 0.45 * l.charged : 0;
-    let budget = Math.max(0, T - 0.34) * this.spinRate;
-    if (bigKind) budget *= power;
-    else budget *= 0.75;
-    if (l.big) budget *= 1.2;
-    let flips = 0;
-    let cork = false;
-    const canFlip = ((l.kind === 'kicker' && T > 1.2) || (l.kind === 'pipe' && T > 1.45)) && power >= 0.75;
-    if (canFlip && rand() < (l.big ? 0.65 : 0.4)) {
-      flips = T > 2.25 && rand() < 0.55 ? 2 : 1;
-      if (rand() < 0.5) flips = -flips;
-      budget -= Math.abs(flips) * 0.45 * this.spinRate;
+    this.grabHeld = false;
+    this.grabMin = 0;
+    this.usedSpin = false;
+    this.moves = 0;
+    // in der Pipe dreht man automatisch zurück; sonst landet man so, wie man abgesprungen ist
+    const base = l.kind === 'pipe' && Math.abs(l.dYaw) > 0.5 ? l.dYaw : 0;
+    void rand;
+    this.plan = { base, grab: null, T: l.T, big: l.big, kind: l.kind };
+  }
+
+  /**
+   * Ein Wischer in der Luft. Gibt zurück, was dazukam (für die Anzeige), oder null, wenn der Wischer
+   * nichts mehr bewirkt (zu knapp vor dem Boden für alles außer einem Grab).
+   */
+  input(m: Move): string | null {
+    const p = this.plan;
+    if (!p) return null;
+    const left = this.left;
+    if (left < 0.12) return null;
+    this.moves++;
+    if (m === 'left' || m === 'right') {
+      const dir = m === 'right' ? -1 : 1;
+      // Richtungswechsel: erst fertig drehen lassen, dann in die neue Richtung weiter
+      if (this.spinT !== 0 && Math.sign(this.spinT) !== dir) {
+        this.spinT = Math.round(this.spin / TAU) * TAU;
+        if (Math.abs(this.spinT - this.spin) > PI * 0.75) this.spinT = Math.sign(this.spin) * Math.ceil(Math.abs(this.spin) / TAU) * TAU;
+        this.spinT += dir * TAU;
+      } else this.spinT += dir * TAU;
+      this.usedSpin = true;
+      return `${Math.round((Math.abs(this.spinT) * 180) / PI)}`;
     }
-    // gültige Drehungen: Richtungswechsel + Vielfache von 180°
-    const dir = Math.abs(dYaw) > 0.5 ? Math.sign(dYaw) : rand() < 0.5 ? 1 : -1;
-    const base = Math.abs(dYaw) > 0.5 ? Math.abs(dYaw) : 0;
-    let spinAbs = base;
-    if (T > 0.42) {
-      for (let m = 1; m < 12; m++) {
-        const cand = base + m * PI;
-        if (cand - base <= budget + 0.25) spinAbs = cand;
-      }
-      // ohne Rampe: lieber normal als switch landen
-      const odd = Math.round((spinAbs - base) / PI) % 2 === 1;
-      if (odd && l.kind !== 'pipe' && spinAbs - PI >= base && rand() < 0.5) spinAbs -= PI;
+    if (m === 'up') {
+      this.flipT += TAU;
+      const n = Math.round(this.flipT / TAU);
+      return n === 1 ? 'Flip' : n === 2 ? 'Double Flip' : `${n}× Flip`;
     }
-    if (flips && spinAbs - base >= PI * 1.5) cork = true;
-    const grab: Grab | null = T > 0.45 || l.kind === 'pipe' ? GRABS[Math.floor(rand() * GRABS.length)] : null;
-    this.extraDir = dir;
-    this.plan = { spin: dir * spinAbs, flips, cork, grab, T, big: l.big, kind: l.kind };
+    // Grab: neuer Griff bei jedem Wischer nach unten
+    this.grabIdx = (this.grabIdx + 1 + Math.floor(Math.random() * 3)) % GRABS.length;
+    p.grab = GRABS[this.grabIdx];
+    this.grabHeld = true;
+    this.grabMin = 0.4;
+    return GRAB_NAMES[p.grab];
+  }
+
+  /** Finger/Taste nach dem Grab-Wischer noch unten? */
+  holdGrab(held: boolean) {
+    if (!held) this.grabHeld = false;
   }
 
   /** Fortschritt mit aktueller Flugzeit-Schätzung. */
-  update(dt: number, T: number, holding: boolean) {
-    if (!this.plan) return;
+  update(dt: number, T: number) {
+    const p = this.plan;
+    if (!p) return;
     this.t += dt;
-    this.plan.T = Math.max(T, this.t + 0.02);
-    const left = this.plan.T - this.t;
-    if (!holding) this.latch = false;
-    if (holding && !this.latch && left > 0.12 && this.t > 0.08) {
-      this.holdingExtra = true;
-      this.usedHold = true;
-      this.extra += this.holdRate * dt * this.extraDir;
-      this.extraTarget = this.extra;
-    } else {
-      if (this.holdingExtra) {
-        // auf die nächste halbe Umdrehung aufrunden
-        const a = Math.abs(this.extra);
-        this.extraTarget = Math.ceil(a / PI - 0.08) * PI * this.extraDir;
-        this.holdingExtra = false;
-      }
-      const d = this.extraTarget - this.extra;
-      const step = 15 * dt;
-      this.extra += Math.abs(d) < step ? d : Math.sign(d) * step;
-    }
-    if (this.grabWeight() > 0.6 || (this.holdingExtra && this.plan.grab)) this.grabTime += dt;
+    p.T = Math.max(T, this.t + 0.02);
+    const left = p.T - this.t;
+    // Drehung: feste Geschwindigkeit, wird knapp vor dem Boden schneller (bis 1.9×), damit es reicht
+    const turn = (cur: number, target: number, rate: number) => {
+      const d = target - cur;
+      if (Math.abs(d) < 1e-4) return target;
+      const need = Math.abs(d) / Math.max(0.05, left - 0.06);
+      const r = Math.min(rate * 1.9, Math.max(rate, need));
+      const step = r * dt;
+      return Math.abs(d) <= step ? target : cur + Math.sign(d) * step;
+    };
+    this.spin = turn(this.spin, this.spinT, this.spinRate);
+    this.flip = turn(this.flip, this.flipT, this.flipRate);
+    // Grab: hält, solange der Finger unten ist (mindestens kurz), löst sich knapp vor der Landung
+    this.grabMin -= dt;
+    const want = p.grab && (this.grabHeld || this.grabMin > 0) && left > 0.16 ? 1 : 0;
+    this.grabW += (want - this.grabW) * Math.min(1, dt * (want ? 16 : 10));
+    if (this.grabW > 0.6) this.grabTime += dt;
   }
 
   get p() {
@@ -145,60 +163,81 @@ export class TrickRunner {
 
   spinAngle() {
     if (!this.plan) return 0;
-    return this.plan.spin * easeSpin((this.p - 0.06) / 0.8) + this.extra;
+    return this.plan.base * easeSpin((this.p - 0.06) / 0.8) + this.spin;
   }
 
   flipAngle() {
-    if (!this.plan || !this.plan.flips) return 0;
-    return this.plan.flips * 2 * PI * easeSpin((this.p - 0.12) / 0.72);
+    return this.plan ? this.flip : 0;
   }
 
   grabWeight() {
-    if (!this.plan?.grab) return 0;
-    const p = this.p;
-    const w = sstep(0.12, 0.28, p) * (1 - sstep(0.66, 0.82, p));
-    return this.holdingExtra ? Math.max(w, 0.9) : w;
+    return this.plan?.grab ? this.grabW : 0;
+  }
+
+  /** Was gerade in der Luft läuft, als Text (für die Live-Anzeige). */
+  liveName() {
+    if (!this.plan || this.moves === 0) return '';
+    return this.compose(this.spinT, Math.round(this.flipT / TAU), this.plan.grab, this.plan.kind, false);
+  }
+
+  private compose(spinT: number, flips: number, grab: Grab | null, kind: Launch['kind'], grabbed: boolean) {
+    const deg = Math.round((Math.abs(spinT) * 180) / PI / 180) * 180;
+    const fsbs = spinT * (kind === 'pipe' ? 1 : -1) > 0 ? 'Frontside' : 'Backside';
+    let name = '';
+    if (flips === 0) {
+      if (deg >= 180) name = kind === 'pipe' && deg === 540 && grab === 'method' ? 'McTwist' : `${fsbs} ${deg}`;
+    } else {
+      const dbl = flips === 2 ? 'Double ' : flips === 3 ? 'Triple ' : flips > 3 ? `${flips}× ` : '';
+      if (deg >= 360) name = `${dbl}Cork ${deg}`;
+      else name = `${dbl}Backflip`;
+    }
+    if (grab && (grabbed || this.grabW > 0.3)) name = (name ? name + ' ' : '') + GRAB_NAMES[grab];
+    return name;
   }
 
   /** Auswertung bei der Landung. */
-  finish(impact: number, onLandingZone: boolean, holdingNow: boolean): TrickResult {
+  finish(impact: number, onLandingZone: boolean): TrickResult {
     const plan = this.plan!;
     const l = this.launch!;
-    const rest = Math.abs(this.extraTarget - this.extra);
+    const restSpin = Math.abs(this.spinT - this.spin);
+    const restFlip = Math.abs(this.flipT - this.flip);
     const T = Math.min(this.t, plan.T + 0.2);
     let bailReason = '';
-    if (this.usedHold && holdingNow) bailReason = 'Let go before you land';
-    else if (rest > 0.9) bailReason = 'Under-rotated';
-    else if (impact > IMPACT_BAIL) bailReason = onLandingZone ? 'Too hard' : 'Flat landing';
+    // Stürze nur durch eigene Fehler (zu spät/zu viel gedreht). In der Luft lenkt man nicht,
+    // also wird eine harte Landung nur wackelig, nie ein Sturz.
+    if (restFlip > 0.55) bailReason = 'Over-rotated';
+    else if (restSpin > 0.7) bailReason = 'Too late!';
     const bail = bailReason !== '';
-    const sketchy = !bail && (rest > 0.35 || impact > IMPACT_SKETCHY);
-    const total = Math.abs(plan.spin) + Math.abs(this.extraTarget);
-    const deg = Math.round((total * 180) / PI / 180) * 180;
-    const flips = Math.abs(plan.flips);
-    let name = '';
-    const fsbs = (plan.spin + this.extraTarget) * (plan.kind === 'pipe' ? 1 : -1) > 0 ? 'Frontside' : 'Backside';
-    if (flips === 0) {
-      if (deg >= 180) name = plan.kind === 'pipe' && deg === 540 && plan.grab === 'method' ? 'McTwist' : `${fsbs} ${deg}`;
-      else name = plan.grab ? '' : plan.kind === 'rail' ? 'Pop Out' : plan.kind === 'kicker' || plan.kind === 'pipe' ? 'Straight Air' : 'Air';
-    } else if (plan.cork || deg >= 360) {
-      const dbl = flips === 2 ? 'Double ' : flips === 3 ? 'Triple ' : '';
-      name = deg >= 360 ? `${fsbs} ${dbl}${plan.cork ? 'Cork' : 'Rodeo'} ${deg}` : `${dbl}${plan.flips > 0 ? 'Backflip' : 'Frontflip'}`;
-    } else {
-      name = flips === 2 ? (plan.flips > 0 ? 'Double Backflip' : 'Double Frontflip') : plan.flips > 0 ? 'Backflip' : 'Frontflip';
-    }
-    const grabbed = plan.grab && this.grabTime > 0.12;
-    if (grabbed) name = (name ? name + ' ' : '') + GRAB_NAMES[plan.grab!];
-    if (!name) name = 'Air';
+    const sketchy = !bail && (restSpin > 0.3 || impact > IMPACT_SKETCHY);
+    const flips = Math.round(this.flipT / TAU);
+    const deg = Math.round((Math.abs(this.spinT) * 180) / PI / 180) * 180;
+    const grabbed = !!plan.grab && this.grabTime > 0.1;
+    let name = this.compose(this.spinT, flips, plan.grab, plan.kind, grabbed);
+    if (!name) name = plan.kind === 'rail' ? 'Pop Out' : plan.kind === 'kicker' || plan.kind === 'pipe' ? 'Straight Air' : 'Air';
 
-    // Punkte: Drehungen und Saltos zählen am meisten, Flugzeit und Grab etwas
-    let pts = T * 14 + (deg / 180) * 32 + flips * 110 + (plan.cork ? 40 : 0) + (grabbed ? 12 + this.grabTime * 22 : 0);
-    if (plan.big) pts *= 1.3;
-    if (l.perfect) pts += 25;
-    const perfect = !bail && !sketchy && onLandingZone && T > 0.6 && impact < 7 + 2 * T;
+    // Punkte: Drehungen und Saltos zählen am meisten, Grabs nach Haltezeit, dazu Flugzeit.
+    // Kombinationen geben einen Bonus (Spin + Flip + Grab in einem Sprung)
+    const turns = deg / 360;
+    let pts = T * 40 + turns * 180 + turns * turns * 40 + flips * 320 + flips * flips * 60 + (grabbed ? 60 + this.grabTime * 160 : 0);
+    const parts = (deg >= 360 ? 1 : 0) + (flips > 0 ? 1 : 0) + (grabbed ? 1 : 0);
+    if (parts >= 2) pts *= parts === 3 ? 1.6 : 1.3;
+    if (plan.big) pts *= 1.35;
+    const perfect = !bail && !sketchy && onLandingZone && T > 0.5 && impact < 9 + 2 * T;
     if (perfect) pts *= 1.25;
     if (sketchy) pts *= 0.5;
     if (bail) pts = 0;
     this.plan = null;
-    return { name, points: Math.round(pts / 5) * 5, bail, bailReason, sketchy, perfect, degrees: deg, small: T < 0.45 && deg === 0 && !grabbed };
+    return {
+      name,
+      points: Math.round(pts / 10) * 10,
+      bail,
+      bailReason,
+      sketchy,
+      perfect,
+      degrees: deg,
+      flips,
+      grabbed,
+      small: T < 0.5 && deg === 0 && flips === 0 && !grabbed,
+    };
   }
 }

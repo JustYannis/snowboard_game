@@ -22,7 +22,7 @@ export class Audio {
     const ctx = new AC();
     this.ctx = ctx;
     this.master = ctx.createGain();
-    this.master.gain.value = this.muted ? 0 : 0.75;
+    this.master.gain.value = this.silent ? 0 : 0.75;
     const comp = ctx.createDynamicsCompressor();
     this.master.connect(comp).connect(ctx.destination);
     this.noise = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate);
@@ -48,9 +48,31 @@ export class Audio {
     ({ g: this.grindGain, filt: this.grindFilter } = loop('bandpass', 3200, 6));
   }
 
+  private adMute = false;
+  private platformMute = false;
+
+  /** stumm: Spieler-Schalter, laufende Werbung oder Plattform-Einstellung */
+  get silent() {
+    return this.muted || this.adMute || this.platformMute;
+  }
+
+  private applyGain() {
+    if (this.ctx) this.master.gain.setTargetAtTime(this.silent ? 0 : 0.75, this.ctx.currentTime, 0.05);
+  }
+
   setMuted(m: boolean) {
     this.muted = m;
-    if (this.ctx) this.master.gain.setTargetAtTime(m ? 0 : 0.75, this.ctx.currentTime, 0.05);
+    this.applyGain();
+  }
+
+  setAdMute(on: boolean) {
+    this.adMute = on;
+    this.applyGain();
+  }
+
+  setPlatformMute(on: boolean) {
+    this.platformMute = on;
+    this.applyGain();
   }
 
   /** Pause: Fahrgeräusche aus (sie werden im nächsten Bild beim Weiterfahren wieder gesetzt). */
@@ -75,7 +97,7 @@ export class Audio {
   }
 
   private tone(freq: number, dur: number, type: OscillatorType, vol: number, slideTo?: number, delay = 0) {
-    if (!this.ctx || this.muted) return;
+    if (!this.ctx || this.silent) return;
     const ctx = this.ctx;
     const t = ctx.currentTime + delay;
     const o = ctx.createOscillator();
@@ -92,7 +114,7 @@ export class Audio {
   }
 
   private hiss(dur: number, vol: number, freq: number, delay = 0, type: BiquadFilterType = 'bandpass', sweepTo?: number) {
-    if (!this.ctx || this.muted) return;
+    if (!this.ctx || this.silent) return;
     const ctx = this.ctx;
     const t = ctx.currentTime + delay;
     const s = ctx.createBufferSource();
@@ -137,6 +159,36 @@ export class Audio {
     const base = 660 * Math.pow(1.06, Math.min(12, mult));
     this.tone(base, 0.12, 'triangle', 0.1);
     this.tone(base * 1.5, 0.18, 'triangle', 0.08, undefined, 0.06);
+  }
+
+  /** Wischer in der Luft: kurzes Zischen, Flip tiefer, Grab mit Klack */
+  swish(kind: string, n: number) {
+    const up = Math.min(6, n) * 0.08;
+    if (kind === 'down') {
+      this.tone(520, 0.06, 'square', 0.05, 380);
+      this.hiss(0.12, 0.12, 1800, 0, 'bandpass', 900);
+      return;
+    }
+    this.hiss(0.22, 0.16, kind === 'up' ? 700 : 1200, 0, 'bandpass', kind === 'up' ? 2600 : 3600);
+    this.tone((kind === 'up' ? 330 : 440) * (1 + up), 0.12, 'triangle', 0.06, (kind === 'up' ? 660 : 880) * (1 + up));
+  }
+
+  /** Schub nach sauberer Landung */
+  boost() {
+    this.hiss(0.6, 0.2, 400, 0, 'bandpass', 3200);
+    this.tone(220, 0.35, 'sawtooth', 0.04, 660);
+  }
+
+  /** Combo-Stufe höher */
+  kick(mult: number) {
+    const f = 523 * Math.pow(1.0595, Math.min(24, mult * 2));
+    this.tone(f, 0.08, 'square', 0.045);
+    this.tone(f * 1.5, 0.1, 'square', 0.035, undefined, 0.05);
+  }
+
+  /** Zähler auf dem Ergebnis-Bildschirm */
+  count(p: number) {
+    this.tone(900 + p * 900, 0.03, 'square', 0.03);
   }
 
   perfect() {

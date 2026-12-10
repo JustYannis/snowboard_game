@@ -67,11 +67,14 @@ export class CamRig {
     if (r.hub) {
       // langsame Fahrt um den Fahrer am Start, schräg von vorn; auf breiten Bildschirmen steht
       // der Fahrer rechts, damit links Platz fürs Menü bleibt
+      // hochkant steht der Fahrer kleiner zwischen Logo und Knöpfen
+      const tall = c.aspect < 0.85;
       const a = -0.95 + Math.sin(this.t * 0.16) * 0.28;
-      const want = new THREE.Vector3(r.pos.x + Math.sin(a) * 5.4, r.pos.y + 1.9, r.pos.z + Math.cos(a) * 5.4);
+      const d = tall ? 8.2 : 5.4;
+      const want = new THREE.Vector3(r.pos.x + Math.sin(a) * d, r.pos.y + (tall ? 2.4 : 1.9), r.pos.z + Math.cos(a) * d);
       this.pos.lerp(want, this.first ? 1 : Math.min(1, dt * 2));
       const off = c.aspect > 1.2 ? 1.25 : 0;
-      const lookWant = new THREE.Vector3(r.pos.x - Math.cos(a) * off, r.pos.y + 0.95, r.pos.z + Math.sin(a) * off);
+      const lookWant = new THREE.Vector3(r.pos.x - Math.cos(a) * off, r.pos.y + (tall ? 0.05 : 0.95), r.pos.z + Math.sin(a) * off);
       this.look.lerp(lookWant, this.first ? 1 : Math.min(1, dt * 3));
       this.first = false;
       this.yaw = 0;

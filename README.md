@@ -1,17 +1,31 @@
 # Shred Park
 
-Endloser Low-Poly-Snowboardpark im Browser (Three.js, Vite, TypeScript). Jede Abfahrt erzeugt einen neuen Zufallspark mit Kickern, Big Air, Halfpipe, Rails und Rollers nebeneinander. Mit Tricks verdient man Punkte; damit kauft man bessere Boards oder öffnet Kisten mit Board-Designs, Outfits und Schnee-Spuren.
+Schnelles Low-Poly-Snowboardspiel für den Browser (Three.js, Vite, TypeScript). Ein Lauf dauert etwa eine Minute: Jede Abfahrt erzeugt einen neuen Park mit Kickern, Big Air, Halfpipe, Rails und Rollers. Tricks hintereinander ergeben eine Combo mit Multiplikator (×Anzahl Tricks, bis ×10). Mit den Punkten kauft man bessere Boards oder öffnet Kisten mit Board-Designs, Outfits und Schnee-Spuren.
 
 ## Steuerung
 
+Alles mit einem Daumen, irgendwo auf dem Bildschirm. Es gibt keine Knöpfe im Spiel.
+
 | | PC | Handy |
 |---|---|---|
-| Lenken | A / D oder Pfeiltasten | linker Daumen ziehen |
-| Laden und Abspringen | Leertaste halten, an der Kante loslassen | rechter Daumen halten und loslassen |
-| Mehr Drehung in der Luft | Leertaste in der Luft halten, vor der Landung loslassen | rechter Daumen |
-| Bremsen | S / Pfeil runter | – |
+| Lenken | A / D oder Pfeiltasten | Daumen auflegen und seitlich ziehen |
+| Springen (auch auf flachem Schnee, von Rails) | ↑ / W / Leertaste | nach oben wischen |
+| In der Luft: Drehung | ← / → | seitlich wischen (jeder Wischer +360°) |
+| In der Luft: Salto | ↑ | nach oben wischen |
+| In der Luft: Grab | ↓ halten | nach unten wischen und Finger liegen lassen |
 
-Kleine Sprünge (Rollers, Rail-Ausstiege) machen automatisch Tricks. Kicker, Big Air und Halfpipe haben Landehilfen, damit es auch ohne Übung gut aussieht.
+Kicker springen automatisch ab und haben eine Landehilfe. Wer nicht lenkt, folgt sanft der Piste. Stürze gibt es nur bei zu später oder zu viel Drehung; harte Landungen werden nur wackelig. Eine saubere Landung gibt einen kurzen Tempo-Schub.
+
+## Werbung (CrazyGames)
+
+`src/ads.ts` nutzt das CrazyGames SDK v3, wenn es geladen ist:
+
+- Video zwischen zwei Läufen (Midgame) nur bei „Ride again“
+- Belohnungs-Videos: „Double it“ auf der Ergebnis-Karte und eine Gratis-Kiste im Menü (alle 4 Minuten)
+- Banner nur im Menü und auf der Ergebnis-Karte, nie während der Fahrt
+- `gameplayStart`/`gameplayStop` bei Fahrt, Pause und Ziel; Ton aus während der Werbung
+
+Ohne SDK (normale Web-Version) zeigt das Spiel Platzhalter, damit man Ablauf und Layout sieht.
 
 ## Entwickeln
 

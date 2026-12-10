@@ -253,7 +253,7 @@ export function drawBoard(ctx: CanvasRenderingContext2D, b: BoardSkin, W: number
   // Schrift-Logo in der Mitte
   ctx.translate(W / 2, H / 2);
   ctx.rotate(-Math.PI / 2);
-  ctx.font = `900 ${Math.round(W * 0.2)}px 'Unbounded', sans-serif`;
+  ctx.font = `400 ${Math.round(W * 0.22)}px 'Lilita One', sans-serif`;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.fillStyle = 'rgba(0,0,0,0.18)';

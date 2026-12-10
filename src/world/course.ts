@@ -10,7 +10,7 @@ export const HALF_W = 48; // befahrbare halbe Breite bis zum Randwall
 export const LIFT_U = HALF_W + 15;
 export const HUB_LEN = 70;
 /** Ziellinie: ein Lauf ist etwa zwei Minuten lang */
-export const FINISH_S = 1500;
+export const FINISH_S = 1060;
 const TAU = Math.PI * 2;
 /** Gefälle im Startbereich und Länge des Übergangs in den richtigen Hang */
 const HUB = 0.03, BLEND = 60, BLEND_H = 0.25;
@@ -264,7 +264,7 @@ export class Course {
     this.occ = this.occ.filter((o) => o.s1 > s0 - 10);
 
     const dist = Math.max(0, s0 - START_FREE);
-    const d = Math.min(1, dist / 1400); // Schwierigkeit wächst mit der Strecke
+    const d = Math.min(1, dist / 920); // Schwierigkeit wächst mit der Strecke
     if (sec.id === 0) {
       // Einstieg: ein mittlerer Kicker fast in der Mitte und eine Box daneben
       this.place(sec, 'kM', (r() - 0.5) * 10, START_FREE + 15);

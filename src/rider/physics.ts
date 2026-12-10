@@ -1,5 +1,6 @@
 // Fahrphysik (arcade): Carven, Absprung an Kanten und Coping, Landung, Grinds.
-// Eine Taste: tippen = Ollie, halten = in die Hocke (Kraft laden), an der Kante loslassen = Perfect Pop.
+// Schanzen springen von selbst ab, Wischen nach oben ist ein Ollie (auch von der Rail).
+// Ein Tempomat hält das Grundtempo hoch, damit zwischen den Hindernissen nie Leerlauf entsteht.
 import * as THREE from 'three';
 import { G, SUBSTEP, BoardTier } from '../config';
 import { Course, Rail, railClosest, railPoint } from '../world/course';
@@ -28,7 +29,8 @@ export interface Landing {
 
 export interface InputState {
   steer: number;
-  hold: boolean;
+  /** einmalig: Ollie (am Boden) bzw. von der Rail abspringen */
+  pop: boolean;
   brake: boolean;
 }
 
@@ -37,7 +39,7 @@ const tmpN = new THREE.Vector3(), tmpV = new THREE.Vector3(), tmpQ = new THREE.Q
 const pL = new THREE.Vector3(), pA = new THREE.Vector3(), pN = new THREE.Vector3(), pT = new THREE.Vector3(), tmpB = new THREE.Vector3(), tmpH = new THREE.Vector3();
 const yawOf = (v: THREE.Vector3) => Math.atan2(v.x, v.z);
 const clamp = (x: number, a: number, b: number) => (x < a ? a : x > b ? b : x);
-const NO_INPUT: InputState = { steer: 0, hold: false, brake: false };
+const NO_INPUT: InputState = { steer: 0, pop: false, brake: false };
 export const wrapPi = (a: number) => {
   a = (a + Math.PI) % (Math.PI * 2);
   if (a < 0) a += Math.PI * 2;
@@ -72,16 +74,16 @@ export class RiderPhysics {
   private railCooldown = 0;
   private lastRail: Rail | null = null;
   private acc = 0;
-  private popPending = -1; // Zeit seit Loslassen auf einer Rampe
-  private popPower = 0;
   private lastRampT = 9;
   private lastRampTag: SurfTag | null = null;
   private airKind: LaunchKind = 'ollie';
   private lift = 0;
   private brakeSide = 0;
-  private wasHolding = false;
-  private holdTime = 0;
   private slamAcc = 0;
+  /** Tempomat: Grundtempo (m/s) und kurzer Schub nach sauberen Landungen */
+  cruise = 20;
+  private boostT = 0;
+  private boostV = 0;
 
   onLaunch?: (l: Launch) => void;
   onLand?: (l: Landing) => void;
@@ -96,16 +98,23 @@ export class RiderPhysics {
   treeQuery?: (x: number, z: number) => { x: number; z: number; r: number }[];
 
   // Werte aus dem Board
-  private quad = 0.0075;
-  private ollie = 5.2;
-  private chargePop = 2.6;
+  private quad = 0.0045;
+  private ollie = 5.6;
+  private kickPop = 2.2;
 
   constructor(private course: Course) {}
 
   setBoard(b: BoardTier) {
-    this.quad = 0.0074 - 0.0028 * b.speed;
-    this.ollie = 5.4 + 2.2 * b.pop;
-    this.chargePop = 2.8 + 1.6 * b.pop;
+    this.quad = 0.0045 - 0.0015 * b.speed;
+    this.ollie = 5.8 + 1.8 * b.pop;
+    this.kickPop = 1.8 + 1.4 * b.pop;
+    this.cruise = 20 + 4.5 * b.speed;
+  }
+
+  /** Schub: für ein paar Sekunden schneller als der Tempomat. */
+  boost(extra: number, secs: number) {
+    this.boostV = Math.max(this.boostV, Math.max(this.speed, this.cruise) + extra);
+    this.boostT = Math.max(this.boostT, secs);
   }
 
   setCourse(c: Course) {
@@ -132,17 +141,25 @@ export class RiderPhysics {
 
   /** Sturz: kurz keine Kontrolle, rutscht aus. */
   bail() {
-    this.bailT = 1.35;
+    this.bailT = 1.1;
     this.charge = 0;
-    this.popPending = -1;
     this.holding = false;
+    this.boostT = 0;
   }
 
   push(speed: number) {
     this.vel.set(Math.sin(this.yaw) * speed, 0, Math.cos(this.yaw) * speed);
   }
 
+  /** Ollie-Wunsch, bis der nächste Physik-Schritt ihn verarbeitet */
+  private popReq = false;
+
+  get boosting() {
+    return this.boostT > 0;
+  }
+
   update(dt: number, inp: InputState) {
+    if (inp.pop) this.popReq = true;
     this.acc += dt;
     let n = 0;
     while (this.acc >= SUBSTEP && n < 12) {
@@ -160,24 +177,21 @@ export class RiderPhysics {
       inp = NO_INPUT;
       if (this.bailT <= 0) {
         this.bailT = 0;
-        this.wasHolding = false;
         this.yaw = yawOf(this.vel);
       }
     }
     // Lenkung weich nachziehen
-    this.steer += (inp.steer - this.steer) * Math.min(1, dt * 10);
-    const pressed = inp.hold && !this.wasHolding;
-    const released = !inp.hold && this.wasHolding;
-    this.wasHolding = inp.hold;
-    this.holding = inp.hold;
-    if (inp.hold) this.holdTime += dt;
-    if (pressed) this.holdTime = 0;
+    this.steer += (inp.steer - this.steer) * Math.min(1, dt * 12);
+    this.holding = false;
     this.railCooldown -= dt;
     this.lastRampT += dt;
-    if (this.popPending >= 0) this.popPending += dt;
+    if (this.boostT > 0) this.boostT -= dt;
+    // Pop gilt nur für einen Schritt
+    const pop = this.popReq && this.bailT <= 0;
+    this.popReq = false;
 
-    if (this.mode === 'grind') return this.stepGrind(dt, released);
-    if (this.mode === 'ground') this.stepGround(dt, inp, released);
+    if (this.mode === 'grind') return this.stepGrind(dt, pop);
+    if (this.mode === 'ground') this.stepGround(dt, inp, pop);
     else this.stepAir(dt, inp);
     this.checkRails();
     this.checkTrees();
@@ -185,7 +199,7 @@ export class RiderPhysics {
 
   // ---------------------------------------------------------------- Boden
 
-  private stepGround(dt: number, inp: InputState, released: boolean) {
+  private stepGround(dt: number, inp: InputState, pop: boolean) {
     const c = this.course;
     const nrm = c.normal(this.pos.x, this.pos.z, tmpN);
     this.normal.lerp(nrm, Math.min(1, dt * 30)).normalize();
@@ -280,21 +294,24 @@ export class RiderPhysics {
 
     // Widerstand, Bremse, Sturz
     const lin = 0.05 + (inp.brake ? 0.6 : 0) + (bailing ? 1.4 : 0);
-    let drag = (lin + this.quad * sp) * sp + this.slip * 1.2 * sp * (bailing ? 0 : 1);
-    // Hocke beschleunigt minimal (tuck)
-    if (this.holding) drag *= 0.85;
+    const drag = (lin + this.quad * sp) * sp + this.slip * 0.8 * sp * (bailing ? 0 : 1);
     if (sp > 0.01) this.vel.multiplyScalar(Math.max(0, sp - drag * dt) / sp);
     sp = this.vel.length();
 
-    // Anschieben, wenn man fast steht
-    if (sp < 8 && !pipeZone && !inp.brake && !bailing) {
-      this.vel.addScaledVector(h, 5 * dt);
+    // Tempomat: unter dem Grundtempo schiebt das Board kräftig an (nicht in der Pipe, nicht beim Sturz)
+    const onRamp = tag?.kind === 'ramp';
+    if (!pipeZone && !inp.brake && !bailing && !onRamp) {
+      const want = this.boostT > 0 ? Math.max(this.cruise, this.boostV) : this.cruise;
+      if (sp < want) {
+        const acc = this.boostT > 0 ? 16 : sp < want - 6 ? 11 : 7;
+        this.vel.addScaledVector(h, Math.min(acc * dt, want - sp));
+      }
     }
     // Anlauf-Hilfe: das Tempo an der Kante liegt nahe am Sollwert der Schanze (nur Betrag, keine Richtung)
-    if (tag?.kind === 'ramp' && tag.design && !bailing && sp > 3) {
+    if (onRamp && tag?.design && !bailing && sp > 3) {
       const want = tag.design;
-      if (sp < want - 0.5) this.vel.multiplyScalar((sp + (want - 0.5 - sp) * Math.min(1, dt * 4)) / sp);
-      else if (sp > want + 1.2) this.vel.multiplyScalar((sp - (sp - want - 1.2) * Math.min(1, dt * 5)) / sp);
+      if (sp < want - 0.5) this.vel.multiplyScalar((sp + (want - 0.5 - sp) * Math.min(1, dt * 5)) / sp);
+      else if (sp > want + 1.5) this.vel.multiplyScalar((sp - (sp - want - 1.5) * Math.min(1, dt * 5)) / sp);
     }
     // Halfpipe: man lenkt selbst. Die Pipe hilft nur beim Schwung (wie Pumpen):
     // wer ziemlich direkt die Wand hochfährt, kommt über die Kante; Halten lädt eine höhere Air
@@ -313,15 +330,12 @@ export class RiderPhysics {
         const direct = clamp((Math.abs(vt) / Math.max(sp, 0.1) - 0.22) / 0.28, 0, 1) * pf;
         if (upward && Math.abs(vt) > 2.5 && direct > 0) {
           const hh = R - Math.sqrt(R * R - dw * dw);
-          const exit = 7 + 2 * (this.holding ? this.charge : 0);
+          const exit = 8.6;
           const need = Math.sqrt(exit * exit + 2 * G * Math.max(0, R * (1 - Math.cos(th)) - hh));
           if (Math.abs(vt) < need) this.vel.addScaledVector(pT, Math.sign(vt) * (need - Math.abs(vt)) * Math.min(1, dt * 8) * direct);
         }
       } else if (sp < 7) this.vel.addScaledVector(h, 4 * dt);
     }
-
-    // Kraft laden
-    if (this.holding) this.charge = Math.min(1, this.charge + dt * 1.8);
 
     // Coping: senkrecht zum Hang raus, leicht nach innen; Tempo entlang der Pipe bleibt
     if (tag?.kind === 'coping' && tag.pc !== undefined && nrm.y < 0.6) {
@@ -331,26 +345,14 @@ export class RiderPhysics {
         const along = this.vel.dot(pA);
         const up = tmpV.copy(this.vel).addScaledVector(pA, -along).length();
         this.vel.copy(pA).multiplyScalar(along).addScaledVector(pN, up).addScaledVector(pL, -out * 0.7);
-        this.launch('pipe', false, false, this.holding ? Math.max(0.3, this.charge) : 0);
+        this.launch('pipe', false, false, 1);
         return;
       }
     }
 
-    // Loslassen: Ollie, auf der Rampe kurz warten, ob die Kante kommt
-    if (released) {
-      const power = this.holdTime < 0.18 ? 0.25 : this.charge;
-      if (tag?.kind === 'ramp') {
-        this.popPending = 0;
-        this.popPower = power;
-      } else {
-        this.doOllie(power, nrm);
-        return;
-      }
-    }
-    if (this.popPending > 0.16) {
-      // Kante kam nicht: normaler Ollie
-      this.popPending = -1;
-      this.doOllie(this.popPower, nrm);
+    // Wischen nach oben: Ollie (auf der Schanze nicht nötig, die springt von selbst ab)
+    if (pop && !onRamp && !bailing && !pipeZone) {
+      this.doOllie(1, nrm);
       return;
     }
 
@@ -404,7 +406,7 @@ export class RiderPhysics {
   }
 
   private doOllie(power: number, nrm: THREE.Vector3) {
-    const k = this.ollie * (0.7 + 0.5 * power);
+    const k = this.ollie * (0.75 + 0.25 * power);
     this.vel.addScaledVector(nrm, k);
     this.pos.addScaledVector(nrm, 0.05);
     this.onOllie?.();
@@ -414,21 +416,13 @@ export class RiderPhysics {
   private launch(kind: LaunchKind, big: boolean, perfect: boolean, charged: number) {
     this.airKind = kind;
     this.lift = 0;
-    // Absprung an einer Kicker-Kante: Hocke oder Perfect Pop geben Extra-Höhe
+    // Absprung an einer Kicker-Kante: automatischer Pop, dann genau in den Sweet Spot der Landung zielen
     if (kind === 'kicker') {
-      const n = this.normal;
-      if (this.popPending >= 0 && this.popPending < 0.16) {
-        this.vel.addScaledVector(n, this.ollie * (0.75 + 0.35 * this.popPower));
-        perfect = true;
-        charged = this.popPower;
-      } else if (this.holding && this.charge > 0.25) {
-        this.vel.addScaledVector(n, this.chargePop * this.charge);
-        charged = this.charge;
-      }
+      this.vel.addScaledVector(this.normal, this.kickPop);
+      charged = 1;
       const target = this.lastRampTag?.landS;
       if (target) this.aimLanding(target);
     }
-    this.popPending = -1;
     this.charge = 0;
     this.mode = 'air';
     this.airT = 0;
@@ -459,8 +453,7 @@ export class RiderPhysics {
       if (this.predict().z < targetS) lo = k;
       else hi = k;
     }
-    // nur teilweise korrigieren: wer zu viel oder zu wenig Pop gibt, landet etwas kurz oder weit
-    const k = clamp(1 + ((lo + hi) / 2 - 1) * 0.72, 0.82, 1.2);
+    const k = clamp((lo + hi) / 2, 0.7, 1.35);
     this.vel.x = hx * k;
     this.vel.z = hz * k;
   }
@@ -548,13 +541,13 @@ export class RiderPhysics {
       this.grindT = 0;
       this.vel.setLength(Math.max(10, sp * al));
       this.charge = 0;
-      this.popPending = -1;
       this.onGrindStart?.(r);
       return;
     }
   }
 
   private stepGrind(dt: number, released: boolean) {
+    // released = Wischen nach oben: abspringen
     const r = this.rail!;
     this.grindT += dt;
     railPoint(r, this.railD, this.pos, this.railDir);

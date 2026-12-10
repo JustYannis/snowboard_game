@@ -1,80 +1,174 @@
-// Anzeige beim Fahren: Punkte, Combo, Trick-Namen, Tempo, Hinweise, Lauf-Ziele, Pistenplan.
+// Anzeige beim Fahren (Arcade Pop): Punkte, Fortschritt bis zum Ziel, Combo, Trick-Popups, Tempo,
+// Tipps, Ziel-Meldungen, Daumen-Kreis und Wisch-Spuren.
 import { Goal, RunGoals } from '../goals';
 const $ = (id: string) => document.getElementById(id)!;
 const fmt = (n: number) => Math.round(n).toLocaleString('en-US');
 
+export interface PopOpts {
+  perfect?: boolean;
+  big?: boolean;
+  sketchy?: boolean;
+  mult?: number;
+  /** kleine Meldung ohne Strahlenkranz (Grinds, kleine Sprünge) */
+  small?: boolean;
+}
+
 export class Hud {
   root = $('hud');
-  private pts = $('pts');
-  private ptsBox = $('ptsBox');
+  private score = $('score');
+  private scoreBox = $('scoreBox');
   private combo = $('combo');
   private comboPts = $('comboPts');
   private comboMult = $('comboMult');
   private comboBar = $('comboBar');
-  private feed = $('feed');
+  private pops = $('pops');
+  private live = $('live');
   private speed = $('speed');
+  private speedBox = $('speedBox');
   private hint = $('hint');
-  private charge = $('charge');
-  private chargeBar = this.charge.querySelector('i') as HTMLElement;
-  private ring = document.getElementById('jumpRing') as unknown as SVGCircleElement;
   private goalsEl = $('goals');
-  private tmFill = $('tmFill');
-  private tmDot = $('tmDot');
+  private progFill = $('progFill');
+  private progDot = $('progDot');
   private toast = $('goalToast');
+  private thumbEl = $('thumb');
+  private thumbKnob = this.thumbEl.querySelector('i') as HTMLElement;
+  private swipes = $('swipes');
   private toastTimer = 0;
-  private goalsOpen = 0;
-  private lastProg = -1;
-  private lastCharge = -1;
-  private shownPts = -1;
+  private goalsTimer = 0;
   private hintTimer = 0;
-  private pendingHint: { html: string; secs: number } | null = null;
+  private lastProg = -1;
+  private shown = 0;
+  private target = 0;
+  private lastSpeed = -1;
+  private liveText = '';
+  private comboOn = false;
 
   show(on: boolean) {
     this.root.classList.toggle('hidden', !on);
+    if (!on) this.thumb(0, 0, 0, false);
   }
 
-  setPoints(n: number, bump = false) {
-    if (Math.round(n) === this.shownPts) return;
-    this.shownPts = Math.round(n);
-    this.pts.textContent = fmt(n);
-    if (bump) {
-      this.ptsBox.classList.remove('bump');
-      void this.ptsBox.offsetWidth;
-      this.ptsBox.classList.add('bump');
+  /** Punkte dieses Laufs; zählt sichtbar hoch */
+  setScore(n: number, bump = false, instant = false) {
+    this.target = n;
+    if (instant) {
+      this.shown = n;
+      this.score.textContent = fmt(n);
     }
+    if (bump) this.bump(this.scoreBox);
+  }
+
+  private bump(el: HTMLElement, cls = 'bump') {
+    el.classList.remove(cls);
+    void el.offsetWidth;
+    el.classList.add(cls);
   }
 
   setCombo(points: number, mult: number, timeLeft: number) {
     const on = points > 0;
-    this.combo.classList.toggle('on', on);
+    if (on !== this.comboOn) {
+      this.comboOn = on;
+      this.combo.classList.toggle('on', on);
+    }
     if (!on) return;
+    const m = String(mult);
+    if (this.comboMult.textContent !== m) {
+      this.comboMult.textContent = m;
+      this.bump(this.combo, 'kick');
+    }
     this.comboPts.textContent = fmt(points);
-    this.comboMult.textContent = Number.isInteger(mult) ? String(mult) : mult.toFixed(1);
     this.comboBar.style.transform = `scaleX(${Math.max(0, Math.min(1, timeLeft))})`;
   }
 
-  bankFlash() {
-    this.combo.classList.remove('bank');
-    void this.combo.offsetWidth;
-    this.combo.classList.add('bank');
+  /** Combo gesichert: Betrag fliegt zu den Punkten */
+  bank(gain: number) {
+    const el = document.createElement('div');
+    el.className = 'fly';
+    el.textContent = `+${fmt(gain)}`;
+    this.root.appendChild(el);
+    setTimeout(() => el.remove(), 900);
+    setTimeout(() => this.bump(this.scoreBox), 520);
   }
 
-  trick(name: string, sub: string, cls = '') {
-    const el = document.createElement('div');
-    el.className = 'trick ' + cls;
-    el.textContent = name;
-    if (sub) {
-      const s = document.createElement('small');
-      s.textContent = sub;
-      el.appendChild(s);
+  /** Großes Trick-Popup in der Mitte. */
+  trick(name: string, pts: string, o: PopOpts = {}) {
+    this.live.classList.remove('on');
+    this.liveText = '';
+    this.clearPops();
+    // Ziele vom Start machen Platz für den ersten Trick
+    if (this.goalsTimer > 0) {
+      this.goalsTimer = 0;
+      this.goalsEl.classList.remove('on');
     }
-    for (const old of Array.from(this.feed.children)) {
-      if (old.classList.contains('old')) continue;
-      old.classList.add('old');
+    const el = document.createElement('div');
+    el.className = 'pop' + (o.small ? ' small' : '') + (o.big ? ' big' : '') + (o.perfect ? ' perfect' : '') + (o.sketchy ? ' sketchy' : '');
+    if (o.mult && o.mult >= 2) {
+      const m = document.createElement('div');
+      m.className = 'p-mult';
+      m.innerHTML = `<b>×${o.mult}</b><span>combo</span>`;
+      el.appendChild(m);
+    }
+    const n = document.createElement('div');
+    n.className = 'p-name';
+    n.textContent = name;
+    el.appendChild(n);
+    if (pts) {
+      const p = document.createElement('div');
+      p.className = 'p-pts';
+      p.textContent = pts;
+      el.appendChild(p);
+    }
+    if (o.perfect || o.sketchy) {
+      const f = document.createElement('div');
+      f.className = 'p-perf';
+      f.textContent = o.perfect ? 'Perfect!' : 'Sketchy';
+      el.appendChild(f);
+    }
+    this.pops.appendChild(el);
+    setTimeout(() => el.remove(), o.small ? 1300 : 1900);
+  }
+
+  bail(reason: string, lost: number) {
+    this.trick('Bail!', lost > 0 ? `-${fmt(lost)}` : '', { sketchy: false, small: false });
+    const el = this.pops.lastElementChild as HTMLElement | null;
+    if (el) {
+      el.classList.add('bail');
+      const r = document.createElement('div');
+      r.className = 'p-perf';
+      r.textContent = reason;
+      el.appendChild(r);
+    }
+  }
+
+  private clearPops() {
+    for (const old of Array.from(this.pops.children)) {
+      if (old.classList.contains('out')) continue;
+      old.classList.add('out');
       setTimeout(() => old.remove(), 260);
     }
-    this.feed.prepend(el);
-    setTimeout(() => el.remove(), 2200);
+  }
+
+  /** Trick, der gerade in der Luft entsteht (wächst mit jedem Wischer). */
+  setLive(text: string) {
+    if (text === this.liveText) return;
+    this.liveText = text;
+    this.live.textContent = text;
+    this.live.classList.toggle('on', !!text);
+    if (text) {
+      this.clearPops();
+      this.bump(this.live, 'grow');
+    }
+  }
+
+  /** Ziele zu Beginn kurz zeigen */
+  showGoals(list: Goal[], secs = 4.5) {
+    Hud.fillGoals(this.goalsEl, list);
+    this.goalsEl.classList.add('on');
+    this.goalsTimer = secs;
+  }
+
+  refreshGoals(list: Goal[]) {
+    if (this.goalsTimer > 0) Hud.fillGoals(this.goalsEl, list);
   }
 
   /** Ziel-Liste in ein <ol> schreiben (HUD, Pause, Auswertung). */
@@ -94,100 +188,81 @@ export class Hud {
     }
   }
 
-  setGoals(list: Goal[], open = 6) {
-    Hud.fillGoals(this.goalsEl, list);
-    this.pendingHint = null;
-    this.hintTimer = 0;
-    this.hint.classList.remove('on');
-    this.goalsOpen = open;
-    this.goalsEl.classList.remove('compact');
-  }
-
-  /** Ziel geschafft: Zeile grün, kurze Meldung in der Mitte. */
-  goalDone(list: Goal[], g: Goal) {
-    Hud.fillGoals(this.goalsEl, list);
-    const i = list.indexOf(g);
-    const li = this.goalsEl.children[i] as HTMLElement | undefined;
-    li?.classList.add('flash');
-    if (!this.hintCovers()) {
-      this.goalsOpen = Math.max(this.goalsOpen, 3);
-      this.goalsEl.classList.remove('compact');
-    }
+  goalDone(g: Goal) {
     this.toast.innerHTML = '';
-    const top = document.createElement('span');
-    top.textContent = 'Goal done';
-    const b = document.createElement('b');
-    b.textContent = `+${fmt(g.reward)}`;
-    const sm = document.createElement('small');
-    sm.textContent = g.text;
-    this.toast.append(top, b, sm);
+    const top = document.createElement('b');
+    top.textContent = 'Goal!';
+    const t = document.createElement('span');
+    t.textContent = g.text;
+    const r = document.createElement('em');
+    r.textContent = `+${fmt(g.reward)}`;
+    this.toast.append(top, t, r);
+    this.toast.classList.remove('on');
+    void this.toast.offsetWidth;
     this.toast.classList.add('on');
-    this.toastTimer = 2.4;
-  }
-
-  /** Zähl-Ziele (2/3) aktualisieren, ohne aufzuklappen. */
-  refreshGoals(list: Goal[]) {
-    Hud.fillGoals(this.goalsEl, list);
+    this.toastTimer = 2.6;
   }
 
   setProgress(f: number) {
     const k = Math.max(0, Math.min(1, f));
     if (Math.abs(k - this.lastProg) < 0.002) return;
     this.lastProg = k;
-    this.tmFill.style.height = `${k * 100}%`;
-    this.tmDot.style.top = `${k * 100}%`;
+    this.progFill.style.transform = `scaleX(${k})`;
+    this.progDot.style.left = `${k * 100}%`;
   }
 
-  setSpeed(ms: number) {
-    this.speed.textContent = String(Math.round(ms * 3.6));
-  }
-
-  setCharge(v: number, on: boolean) {
-    const k = on ? v : 0;
-    if (Math.abs(k - this.lastCharge) < 0.01) return;
-    this.lastCharge = k;
-    this.charge.classList.toggle('on', on);
-    this.chargeBar.style.transform = `scaleX(${k})`;
-    if (this.ring) this.ring.style.strokeDashoffset = String(289 * (1 - k));
-  }
-
-  /** Auf dem Handy teilen sich Hinweis und Ziel-Liste den Platz oben: kein Überlappen. */
-  private small() {
-    return document.body.classList.contains('touch') && window.innerWidth < 1000;
-  }
-
-  private hintCovers() {
-    return this.small() && this.hintTimer > 0;
-  }
-
-  /** waitGoals: auf dem Handy erst zeigen, wenn die Ziel-Liste eingeklappt ist */
-  showHint(html: string, secs = 4, waitGoals = false) {
-    if (waitGoals && this.small() && this.goalsOpen > 0) {
-      this.pendingHint = { html, secs };
-      return;
+  setSpeed(ms: number, boost: boolean) {
+    const v = Math.round(ms * 3.6);
+    if (v !== this.lastSpeed) {
+      this.lastSpeed = v;
+      this.speed.textContent = String(v);
     }
-    this.pendingHint = null;
+    this.speedBox.classList.toggle('boost', boost);
+  }
+
+  showHint(html: string, secs = 4) {
     this.hint.innerHTML = html;
     this.hint.classList.add('on');
     this.hintTimer = secs;
-    if (this.small()) {
-      this.goalsOpen = 0;
-      this.goalsEl.classList.add('compact');
-    }
+  }
+
+  hideHint() {
+    this.hintTimer = 0;
+    this.hint.classList.remove('on');
+  }
+
+  /** Daumen-Kreis: wo der Finger liegt und wie weit gelenkt wird */
+  thumb(x: number, y: number, steer: number, on: boolean) {
+    this.thumbEl.classList.toggle('on', on);
+    if (!on) return;
+    this.thumbEl.style.transform = `translate(${x}px, ${y}px)`;
+    this.thumbKnob.style.transform = `translateX(${steer * 22}px)`;
+  }
+
+  swipe(dir: string, x: number, y: number) {
+    const el = document.createElement('i');
+    el.className = `sw sw-${dir}`;
+    el.style.left = `${x}px`;
+    el.style.top = `${y}px`;
+    this.swipes.appendChild(el);
+    setTimeout(() => el.remove(), 420);
   }
 
   update(dt: number) {
+    // Zähler läuft hoch
+    if (this.shown !== this.target) {
+      const d = this.target - this.shown;
+      const step = Math.max(1, Math.abs(d) * Math.min(1, dt * 9));
+      this.shown = Math.abs(d) <= step ? this.target : this.shown + Math.sign(d) * step;
+      this.score.textContent = fmt(this.shown);
+    }
     if (this.toastTimer > 0) {
       this.toastTimer -= dt;
       if (this.toastTimer <= 0) this.toast.classList.remove('on');
     }
-    // auf großen Bildschirmen bleiben die Ziele stehen, sonst klappen sie nach ein paar Sekunden weg
-    if (this.goalsOpen > 0) {
-      this.goalsOpen -= dt;
-      if (this.goalsOpen <= 0 && window.innerWidth < 1000) this.goalsEl.classList.add('compact');
-    } else if (this.pendingHint) {
-      const h = this.pendingHint;
-      this.showHint(h.html, h.secs);
+    if (this.goalsTimer > 0) {
+      this.goalsTimer -= dt;
+      if (this.goalsTimer <= 0) this.goalsEl.classList.remove('on');
     }
     if (this.hintTimer > 0) {
       this.hintTimer -= dt;

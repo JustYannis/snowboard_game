@@ -1,4 +1,4 @@
-// Menü oben am Berg: Pro Shop (Boards), Kisten (einzeln oder 5/10 auf einmal) und Locker.
+// Menü oben am Berg: Boards, Kisten (einzeln oder 5/10 auf einmal) und Locker.
 import { BOARDS, CRATES, CRATE_MULTI, Crate, RARITIES, Rarity, SKINS, Skin, DUPLICATE_REFUND, rarityIndex, STARTER } from '../config';
 import { SaveData } from '../save';
 import { skinThumb } from '../rider/boardart';
@@ -71,7 +71,7 @@ function tierImg(i: number): string {
   ctx.save();
   ctx.beginPath();
   ctx.roundRect(x0, 6, bw, H - 12, bw / 2);
-  ctx.fillStyle = '#13254b';
+  ctx.fillStyle = '#1B1446';
   ctx.fill();
   ctx.clip();
   // Stufen-Farbe als Schräge, je höher desto mehr Fläche
@@ -91,14 +91,15 @@ function tierImg(i: number): string {
   ctx.fillRect(x0 + 10, H * 0.62, bw - 20, 18);
   ctx.translate(W / 2, H / 2);
   ctx.rotate(-Math.PI / 2);
-  ctx.font = `800 17px 'Unbounded', sans-serif`;
+  ctx.font = `400 20px 'Lilita One', sans-serif`;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.fillStyle = '#fff';
   ctx.fillText(BOARDS[i].name.toUpperCase(), 0, 0);
   ctx.restore();
   ctx.lineWidth = 3;
-  ctx.strokeStyle = 'rgba(19,37,75,.9)';
+  ctx.strokeStyle = '#1B1446';
+  ctx.lineWidth = 4;
   ctx.beginPath();
   ctx.roundRect(x0, 6, bw, H - 12, bw / 2);
   ctx.stroke();
@@ -117,8 +118,12 @@ export interface MenuHooks {
   onRide(): void;
   onBuyBoard(i: number): boolean;
   onEquipSkin(s: Skin): void;
-  /** n Kisten bezahlen und ziehen. null = zu wenig Punkte */
-  onOpenCrates(c: Crate, n: number): CrateResult[] | null;
+  /** n Kisten bezahlen und ziehen. null = zu wenig Punkte. free: per Video geschenkt */
+  onOpenCrates(c: Crate, n: number, free?: boolean): CrateResult[] | null;
+  /** Gratis-Kiste per Belohnungs-Video */
+  onFreeCrate(): void;
+  /** Fenster auf/zu: Werbe-Banner neu setzen */
+  onLayout(): void;
   click(): void;
   deny(): void;
   tick(p: number): void;
@@ -160,6 +165,7 @@ export class Menu {
         this.open(b.dataset.panel as PanelKind);
       })
     );
+    $('freeCrateBtn').addEventListener('click', () => h.onFreeCrate());
     $('panelClose').addEventListener('click', () => {
       h.click();
       this.close();
@@ -191,7 +197,7 @@ export class Menu {
 
   setReady(ready: boolean) {
     this.ride.disabled = !ready;
-    $('rideLabel').textContent = ready ? 'Drop in' : 'Loading…';
+    $('rideLabel').textContent = ready ? 'Ride' : 'Loading…';
   }
 
   show(on: boolean) {
@@ -207,17 +213,14 @@ export class Menu {
     const s = this.h.save;
     $('menuPts').textContent = fmt(s.points);
     $('panelPts').textContent = fmt(s.points);
-    const next = BOARDS[s.board + 1];
-    $('tShop').textContent = next ? `Next board ${fmt(next.price)}` : 'Top board owned';
     const cheapest = Math.min(...CRATES.map((c) => c.price));
     const can = Math.floor(s.points / cheapest);
-    $('tCrates').textContent = `From ${fmt(cheapest)}`;
     const dot = $('crateDot');
     dot.classList.toggle('on', can > 0);
     dot.textContent = can > 9 ? '9+' : String(can);
-    const total = SKINS.length;
-    const owned = SKINS.filter((x) => s.owned.includes(x.id)).length;
-    $('tLocker').textContent = `${owned} of ${total} collected`;
+    const next = BOARDS[s.board + 1];
+    const bdot = $('boardDot');
+    bdot.classList.toggle('on', !!next && s.points >= next.price);
     if (this.current) this.render();
   }
 
@@ -227,6 +230,7 @@ export class Menu {
     this.render();
     this.body.scrollTop = 0;
     ($('panelClose') as HTMLButtonElement).focus({ preventScroll: true });
+    this.h.onLayout();
   }
 
   close() {
@@ -234,6 +238,12 @@ export class Menu {
     this.current = null;
     this.panel.classList.add('hidden');
     this.returnFocus?.focus({ preventScroll: true });
+    this.h.onLayout();
+  }
+
+  /** Gratis-Kiste (nach dem Belohnungs-Video) öffnen */
+  openFree(c: Crate) {
+    this.openCrates(c, 1, true);
   }
 
   private render() {
@@ -247,7 +257,7 @@ export class Menu {
   }
 
   private renderBoards(s: SaveData) {
-    this.title.textContent = 'Pro Shop';
+    this.title.textContent = 'Boards';
     const wall = document.createElement('div');
     wall.className = 'boards';
     const segs = (v: number) => {
@@ -371,6 +381,7 @@ export class Menu {
     this.crateEl.classList.add('hidden');
     this.stage.innerHTML = '';
     this.refresh();
+    this.h.onLayout();
   }
 
   private roll(c: Crate): Skin {
@@ -388,9 +399,9 @@ export class Menu {
     return pool[Math.floor(Math.random() * pool.length)];
   }
 
-  private openCrates(c: Crate, n: number) {
+  private openCrates(c: Crate, n: number, free = false) {
     if (this.spinning) return;
-    const res = this.h.onOpenCrates(c, n);
+    const res = this.h.onOpenCrates(c, n, free);
     if (!res) {
       this.h.deny();
       return;
@@ -399,9 +410,10 @@ export class Menu {
     this.last = { c, n };
     this.spinning = true;
     this.crateEl.classList.remove('hidden');
+    this.h.onLayout();
     this.foot.classList.remove('on');
     this.skipBtn.classList.remove('hidden');
-    $('crateTitle').textContent = n > 1 ? `${n} × ${c.name}` : c.name;
+    $('crateTitle').textContent = free ? `Free ${c.name}` : n > 1 ? `${n} × ${c.name}` : c.name;
     if (n === 1) this.spinSingle(c, res[0]);
     else this.spinMulti(c, res);
   }

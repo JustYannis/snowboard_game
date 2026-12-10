@@ -18,6 +18,10 @@ export interface SaveData {
   bestRun: number;
   /** Airs aus der Halfpipe insgesamt (Hinweis nur für Neulinge) */
   pipeAirs: number;
+  /** Zeitpunkt der letzten Gratis-Kiste per Werbe-Video (ms) */
+  freeCrateAt: number;
+  /** schon einmal per Wischen in der Luft getrickst (Tutorial) */
+  swiped: number;
 }
 
 export const SAVE_KEY = 'shred-park-v1';
@@ -42,6 +46,8 @@ export const DEFAULT_SAVE: SaveData = {
   runs: 0,
   bestRun: 0,
   pipeAirs: 0,
+  freeCrateAt: 0,
+  swiped: 0,
 };
 
 export function load(): SaveData {

@@ -61,12 +61,12 @@ export const DYE_BLUE = 0x2f6bff, DYE_ORANGE = 0xff7a2f, DYE_LIGHT = 0x8cc8ff;
 
 export type KickerSize = 'MINI' | 'S' | 'M' | 'L' | 'XL' | 'XXL';
 const KSPEC: Record<KickerSize, { H: number; a: number; v: number; w: number }> = {
-  MINI: { H: 0.8, a: 21, v: 11.5, w: 2.8 },
-  S: { H: 1.3, a: 24, v: 13.5, w: 5 },
-  M: { H: 2.1, a: 28, v: 15.5, w: 6 },
-  L: { H: 3.2, a: 32, v: 18, w: 7 },
-  XL: { H: 5.0, a: 34, v: 21, w: 9 },
-  XXL: { H: 7.0, a: 35, v: 24, w: 10.5 },
+  MINI: { H: 0.8, a: 21, v: 15, w: 3.2 },
+  S: { H: 1.3, a: 25, v: 17, w: 5.5 },
+  M: { H: 2.1, a: 29, v: 19, w: 6.5 },
+  L: { H: 3.2, a: 32, v: 21, w: 7.5 },
+  XL: { H: 5.0, a: 34, v: 23.5, w: 9 },
+  XXL: { H: 7.0, a: 35, v: 26, w: 10.5 },
 };
 /** Breite der seitlichen Böschung bei Höhe p (weich, ohne Knick am Fuß) */
 const sideOf = (p: number) => 0.8 + 0.9 * p;
