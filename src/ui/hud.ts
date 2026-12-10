@@ -5,6 +5,8 @@ const $ = (id: string) => document.getElementById(id)!;
 const fmt = (n: number) => Math.round(n).toLocaleString('en-US');
 
 export interface PopOpts {
+  repeat?: boolean;
+  fire?: boolean;
   perfect?: boolean;
   big?: boolean;
   sketchy?: boolean;
@@ -118,10 +120,10 @@ export class Hud {
       p.textContent = pts;
       el.appendChild(p);
     }
-    if (o.perfect || o.sketchy) {
+    if (o.perfect || o.sketchy || o.repeat || o.fire) {
       const f = document.createElement('div');
       f.className = 'p-perf';
-      f.textContent = o.perfect ? 'Perfect!' : 'Sketchy';
+      f.textContent = [o.fire ? 'On fire ×2' : '', o.repeat ? 'Repeat' : '', o.perfect ? 'Perfect!' : o.sketchy ? 'Sketchy' : ''].filter(Boolean).join(' · ');
       el.appendChild(f);
     }
     this.pops.appendChild(el);
@@ -129,15 +131,40 @@ export class Hud {
   }
 
   bail(reason: string, lost: number) {
-    this.trick('Bail!', lost > 0 ? `-${fmt(lost)}` : '', { sketchy: false, small: false });
+    this.trick('Bail!', '', { sketchy: false, small: false });
     const el = this.pops.lastElementChild as HTMLElement | null;
     if (el) {
       el.classList.add('bail');
       const r = document.createElement('div');
       r.className = 'p-perf';
-      r.textContent = reason;
+      r.textContent = lost > 0 ? `${reason} · Combo lost` : reason;
       el.appendChild(r);
     }
+  }
+
+  /** Volle Combo (8 verschiedene Tricks): wird sofort gesichert */
+  maxCombo(gain: number) {
+    this.trick('Max combo!', `+${fmt(gain)}`, { big: true });
+    (this.pops.lastElementChild as HTMLElement | null)?.classList.add('fire');
+  }
+
+  private hypeEl = $('hype');
+  private hypeFill = $('hypeFill');
+  private hypeV = -1;
+  /** Hype-Leiste unter den Punkten; brennt sie, läuft sie als Restzeit ab */
+  setHype(v: number, fire: boolean) {
+    const q = Math.round(v * 200) / 200;
+    if (q === this.hypeV) return;
+    this.hypeV = q;
+    this.hypeFill.style.transform = `scaleX(${q})`;
+    this.hypeEl.classList.toggle('full', !fire && q >= 0.8);
+  }
+
+  fire(on: boolean) {
+    this.hypeEl.classList.toggle('fire', on);
+    if (!on) return;
+    this.trick('On fire!', 'Points ×2', { big: true });
+    (this.pops.lastElementChild as HTMLElement | null)?.classList.add('fire');
   }
 
   private clearPops() {

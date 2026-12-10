@@ -19,13 +19,29 @@ import { load, save, SaveData } from './save';
 import { clearThumbs, setOutfitRenderer } from './rider/boardart';
 import { RiderRig } from './rider/rig';
 import { Ads, BannerSize } from './ads';
+import { Leaderboard } from './leaderboard';
+import { LbPanel } from './ui/lbpanel';
 
 const $ = (id: string) => document.getElementById(id)!;
 const fmt = (n: number) => Math.round(n).toLocaleString('en-US');
 /** Combo läuft am Boden so lange, bis der nächste Trick kommen muss */
-const COMBO_T = 2.6;
+const COMBO_T = 2.4;
+/** Multiplikator: +0,5 pro neuem Trick in der Combo, höchstens ×4 */
+const MULT_STEP = 0.5;
+const MULT_MAX = 4;
+/** Nach so vielen Tricks wird die Combo automatisch gesichert (MAX COMBO) */
+const COMBO_MAX = 8;
+/** Derselbe Trick nochmal in einer Combo: weniger Punkte, zählt nicht für den Multiplikator */
+const REPEAT = [1, 0.5, 0.25, 0.1];
+/** Hype: gesicherte Combo-Punkte füllen die Leiste, voll = ON FIRE */
+const HYPE_FILL = 6000;
+const FIRE_T = 8;
+const FIRE_MULT = 2;
+const FIRE_TRAIL = [0xffd21f, 0xff8a1f, 0xff3d2e];
 /** Gratis-Kiste per Werbe-Video höchstens alle 4 Minuten */
 const FREE_CRATE_GAP = 4 * 60_000;
+/** Punkte für einen Grind: Grundwert plus Dauer, gedeckelt */
+const grindPts = (t: number) => Math.round((80 + Math.min(t, 3) * 200) / 10) * 10;
 
 export class Game {
   renderer: THREE.WebGLRenderer;
@@ -43,6 +59,8 @@ export class Game {
   audio = new Audio();
   hud = new Hud();
   ads = new Ads();
+  lb = new Leaderboard();
+  lbPanel = new LbPanel(this.lb);
   menu: Menu;
   save: SaveData;
   state: 'menu' | 'ride' = 'menu';
@@ -52,9 +70,13 @@ export class Game {
   private sun: THREE.DirectionalLight;
   private hemi: THREE.HemisphereLight;
   private palette = 0;
-  private combo = { pts: 0, n: 0, timer: 0 };
+  private combo = { pts: 0, n: 0, timer: 0, names: new Map<string, number>() };
   private slow = 0;
   private flash = 0;
+  /** Hype-Leiste 0..1 und Restzeit ON FIRE */
+  private hype = 0;
+  private fireT = 0;
+  private trailCols: number[] = [0xb9cbe0];
   private quality = 2;
   private fpsAcc = { t: 0, n: 0 };
   private isTouch: boolean;
@@ -135,6 +157,7 @@ export class Game {
       changed: () => this.persist(),
     });
     startMenuSnow($('menuSnow') as HTMLCanvasElement, $('menu'));
+    this.menu.onShow = () => this.lbPanel.refresh();
 
     this.ads.onAdAudio = (on) => this.audio.setAdMute(on);
     this.ads.onPlatformMute = (on) => this.audio.setPlatformMute(on);
@@ -300,6 +323,12 @@ export class Game {
 
   async boot() {
     await this.ads.init();
+    // CrazyGames-Name für die Bestenliste (Gäste: "Rider" + Ziffern)
+    this.lb.setUser(await this.ads.userName(), () => this.ads.userToken());
+    this.ads.onAuth((name) => {
+      this.lb.setUser(name);
+      this.lbPanel.refresh();
+    });
     this.ads.loadingStart();
     try {
       await Promise.race([
@@ -435,7 +464,8 @@ export class Game {
     const t = skinById(s.eqTrail) as TrailSkin | undefined;
     if (b) this.rider.rig.setBoard(b);
     if (o) this.rider.rig.setOutfit(o);
-    if (t) this.trail.setColors(t.colors);
+    if (t) this.trailCols = t.colors;
+    this.trail.setColors(this.fireT > 0 ? FIRE_TRAIL : this.trailCols);
   }
 
   private buyBoard(i: number) {
@@ -524,7 +554,9 @@ export class Game {
     this.ads.gameplay(true);
     // neuer Lauf: Statistik und drei Ziele
     this.run = { pts: 0, goalPts: 0, bestTrick: '', bestTrickPts: 0, bestCombo: 0, topSpeed: 0, bails: 0, t: 0, flakes: 0, tricks: 0 };
-    this.combo = { pts: 0, n: 0, timer: 0 };
+    this.combo = { pts: 0, n: 0, timer: 0, names: new Map<string, number>() };
+    this.hype = 0;
+    this.endFire();
     this.finished = false;
     this.finishT = 0;
     this.endShown = false;
@@ -575,6 +607,7 @@ export class Game {
       let guard = 0;
       while (!this.view.ready(this.rider.pos.z) && guard++ < 80) this.view.update(this.rider.pos.z, 6);
       this.state = 'menu';
+      this.endFire();
       this.finished = false;
       $('runEnd').classList.add('hidden');
       this.hud.show(false);
@@ -610,7 +643,7 @@ export class Game {
     ph.onGrindEnd = () => {
       const r = this.rider.phys;
       const name = this.rider.phys.rail?.name ?? this.lastRailName;
-      const pts = Math.round((60 + r.grindT * 160) / 10) * 10;
+      const pts = grindPts(r.grindT);
       this.goals.grind(r.grindT);
       this.hud.refreshGoals(this.goals.list);
       this.addTrick(name, pts, { small: true });
@@ -770,6 +803,7 @@ export class Game {
     this.addTrick(res.name, res.points, { perfect: res.perfect, big: res.degrees >= 720 || res.flips >= 2 || tr.launch?.big === true, small: !trick });
     // saubere Landung: Schub nach vorn, Blitz, Konfetti-Schnee
     if (res.perfect) {
+      if (this.fireT <= 0) this.addHype(trick ? 0.06 : 0.02);
       ph.boost(trick ? 6 : 3, trick ? 1.6 : 0.9);
       this.audio.perfect();
       if (trick) this.audio.boost();
@@ -781,9 +815,16 @@ export class Game {
   }
 
   private addTrick(name: string, pts: number, o: { perfect?: boolean; big?: boolean; sketchy?: boolean; small?: boolean } = {}) {
+    // Wiederholung in derselben Combo: halbe, dann viertel Punkte
+    const key = name.replace(/^Sketchy /, '');
+    const rep = this.combo.names.get(key) ?? 0;
+    this.combo.names.set(key, rep + 1);
+    const repeat = rep > 0;
+    const fire = this.fireT > 0;
+    pts = Math.round((pts * REPEAT[Math.min(rep, REPEAT.length - 1)] * (fire ? FIRE_MULT : 1)) / 10) * 10;
     this.combo.pts += pts;
-    // Multiplikator = Anzahl Tricks in der Combo; wackelige Landungen erhöhen ihn nicht
-    if (!o.sketchy) this.combo.n = Math.min(10, this.combo.n + 1);
+    // Multiplikator nur für neue, saubere Tricks
+    if (!o.sketchy && !repeat) this.combo.n = Math.min(COMBO_MAX, this.combo.n + 1);
     else this.combo.n = Math.max(1, this.combo.n);
     this.combo.timer = COMBO_T;
     this.save.totalTricks++;
@@ -796,17 +837,46 @@ export class Game {
     this.goals.mult(mult);
     this.audio.trick(this.combo.n);
     if (mult >= 2) this.audio.kick(mult);
-    this.hud.trick(o.sketchy ? 'Sketchy ' + name : name, `+${fmt(pts)}`, { perfect: o.perfect, big: o.big, sketchy: o.sketchy, small: o.small, mult });
+    this.hud.trick(o.sketchy ? 'Sketchy ' + name : name, `+${fmt(pts)}`, { perfect: o.perfect, big: o.big, sketchy: o.sketchy, small: o.small, mult, repeat, fire });
     // Tipp nach dem ersten Trick: auch auf flachem Schnee springen
     if (!this.tut.ollie && this.save.runs < 3 && this.run.tricks === 2) {
       this.tut.ollie = true;
-      this.hud.showHint(this.isTouch ? 'Swipe up to jump anywhere. Land tricks back to back for a big combo!' : '<kbd>↑</kbd> jumps anywhere. Land tricks back to back for a big combo!', 4.5);
+      this.hud.showHint(this.isTouch ? 'Swipe up to jump anywhere. Land different tricks back to back for a big combo!' : '<kbd>↑</kbd> jumps anywhere. Land different tricks back to back for a big combo!', 4.5);
     }
+    // volle Combo: sofort sichern und feiern
+    if (this.combo.n >= COMBO_MAX) this.bankCombo(true);
   }
 
-  /** Combo-Multiplikator = Anzahl Tricks (bis ×10). */
+  private addHype(v: number) {
+    if (this.state !== 'ride' || this.finished) return;
+    this.hype = Math.min(1, this.hype + v);
+    if (this.hype >= 1) this.startFire();
+  }
+
+  /** ON FIRE: ein paar Sekunden doppelte Punkte, Flammen-Spur, alles glüht */
+  private startFire() {
+    this.hype = 0;
+    this.fireT = FIRE_T;
+    document.body.classList.add('on-fire');
+    this.trail.setColors(FIRE_TRAIL);
+    this.hud.fire(true);
+    this.audio.fire();
+    this.camRig.punch = 1;
+    this.flash = 1;
+    this.log({ ev: 'fire' });
+  }
+
+  private endFire() {
+    if (this.fireT <= 0 && !document.body.classList.contains('on-fire')) return;
+    this.fireT = 0;
+    document.body.classList.remove('on-fire');
+    this.trail.setColors(this.trailCols);
+    this.hud.fire(false);
+  }
+
+  /** Combo-Multiplikator: ×1, ×1.5, ×2 … bis ×4 */
   comboMult(n = this.combo.n) {
-    return Math.max(1, Math.min(10, n));
+    return Math.max(1, Math.min(MULT_MAX, 1 + (n - 1) * MULT_STEP));
   }
 
   private doBail(reason: string) {
@@ -822,6 +892,9 @@ export class Game {
     this.hud.bail(reason, lost);
     this.combo.pts = 0;
     this.combo.n = 0;
+    this.combo.names.clear();
+    if (this.fireT > 0) this.endFire();
+    this.hype *= 0.5;
     this.audio.bail();
     this.camRig.shake = 1;
     const ph = this.rider.phys;
@@ -829,9 +902,10 @@ export class Game {
     this.log({ ev: 'bail', reason });
   }
 
-  private bankCombo() {
+  private bankCombo(max = false) {
     if (this.combo.pts <= 0) return;
     const gain = Math.round(this.combo.pts * this.comboMult());
+    if (max) this.hud.maxCombo(gain);
     this.log({ ev: 'bank', gain, n: this.combo.n });
     this.save.points += gain;
     this.save.best = Math.max(this.save.best, gain);
@@ -840,7 +914,9 @@ export class Game {
     this.goals.bank(gain, this.run.pts);
     this.combo.pts = 0;
     this.combo.n = 0;
+    this.combo.names.clear();
     this.hud.bank(gain);
+    if (this.fireT <= 0 && !this.finished) this.addHype(gain / HYPE_FILL);
     this.hud.setScore(this.run.pts + this.run.goalPts);
     this.audio.bank(gain);
     this.persist();
@@ -982,7 +1058,17 @@ export class Game {
       if (grounded) this.combo.timer -= dtReal;
       if (this.combo.timer <= 0) this.bankCombo();
     }
-    const grindLive = ph.mode === 'grind' ? Math.round((60 + ph.grindT * 160) / 10) * 10 : 0;
+    // ON FIRE läuft ab; Funken am Board
+    if (this.fireT > 0) {
+      this.fireT -= dtReal;
+      if (this.fireT <= 0) this.endFire();
+      else if (Math.random() < 0.7) {
+        const fp = this.rider.pos;
+        this.spray.emit(fp, new THREE.Vector3(ph.vel.x * 0.1, 1.6, ph.vel.z * 0.1), 0.6, 2, 0.55, Math.random() < 0.5 ? 0xff8a1f : 0xffd21f, 0.45);
+      }
+    }
+    this.hud.setHype(this.fireT > 0 ? this.fireT / FIRE_T : this.hype, this.fireT > 0);
+    const grindLive = ph.mode === 'grind' ? grindPts(ph.grindT) : 0;
     this.hud.setCombo(this.combo.pts + grindLive, this.comboMult(this.combo.n + (grindLive ? 1 : 0)), this.combo.timer / COMBO_T);
     this.hud.setSpeed(ph.speed, ph.boosting);
     if (ph.mode === 'air') this.hud.setLive(this.rider.tricks.liveName());
@@ -1009,7 +1095,7 @@ export class Game {
         this.flakeChain = this.flakeT < 1.3 ? this.flakeChain + 1 : 0;
         this.flakeT = 0;
         this.run.flakes++;
-        const v = 10 + Math.min(10, this.flakeChain) * 2;
+        const v = (10 + Math.min(10, this.flakeChain) * 2) * (this.fireT > 0 ? FIRE_MULT : 1);
         this.run.pts += v;
         this.save.points += v;
         this.hud.setScore(this.run.pts + this.run.goalPts);
@@ -1037,6 +1123,7 @@ export class Game {
     this.finished = true;
     this.finishT = 0;
     this.bankCombo();
+    this.endFire();
     this.goals.finish();
     this.save.runs++;
     this.input.enabled = false;
@@ -1062,6 +1149,7 @@ export class Game {
     const best = total > this.save.bestRun && this.save.runs > 1;
     this.save.bestRun = Math.max(this.save.bestRun, total);
     this.persist();
+    this.lb.submit(total, r.t).then(() => this.lbPanel.refresh());
     $('runTitle').textContent = best ? 'New best!' : 'Finish!';
     $('runTitle').classList.toggle('best', best);
     this.hud.show(false);

@@ -191,6 +191,12 @@ export class Audio {
     this.tone(900 + p * 900, 0.03, 'square', 0.03);
   }
 
+  /** ON FIRE: Fauchen und schneller Akkord nach oben */
+  fire() {
+    this.hiss(0.9, 0.28, 300, 0, 'bandpass', 2400);
+    [392, 523, 659, 784, 1047].forEach((f, i) => this.tone(f, 0.18, 'sawtooth', 0.05, f * 1.02, i * 0.045));
+  }
+
   perfect() {
     [784, 988, 1175, 1568].forEach((f, i) => this.tone(f, 0.22, 'triangle', 0.1, undefined, i * 0.05));
   }

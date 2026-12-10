@@ -22,9 +22,12 @@ export interface SaveData {
   freeCrateAt: number;
   /** schon einmal per Wischen in der Luft getrickst (Tutorial) */
   swiped: number;
+  /** Fassung der Punktewertung; neue Wertung = Bestwert neu */
+  scoreVer: number;
 }
 
 export const SAVE_KEY = 'shred-park-v1';
+export const SCORE_VER = 2;
 
 let remote: ((json: string) => void) | null = null;
 export function setRemoteSave(fn: (json: string) => void) {
@@ -48,6 +51,7 @@ export const DEFAULT_SAVE: SaveData = {
   pipeAirs: 0,
   freeCrateAt: 0,
   swiped: 0,
+  scoreVer: 0,
 };
 
 export function load(): SaveData {
@@ -68,6 +72,11 @@ export function parseSave(raw: string | null): SaveData {
       if (Array.isArray(out[k]) ? Array.isArray(v) : typeof v === typeof out[k]) (out as unknown as Record<string, unknown>)[k] = v;
     }
     for (const s of STARTER) if (!out.owned.includes(s)) out.owned.push(s);
+    // neue Punktewertung (v2): alte Bestwerte sind nicht vergleichbar
+    if (out.scoreVer < SCORE_VER) {
+      out.bestRun = 0;
+      out.scoreVer = SCORE_VER;
+    }
     return out;
   } catch {
     return out;

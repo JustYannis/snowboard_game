@@ -23,6 +23,7 @@
         <symbol id="i-jacket" viewBox="0 0 24 24"><path d="M8.5 2h7l1 1.5L21 6l1.5 8-3 1-1-4V22h-13V11l-1 4-3-1L3 6l4.5-2.5ZM11 3.5 12 7l1-3.5Z" /></symbol>
         <symbol id="i-trophy" viewBox="0 0 24 24"><path d="M6 2h12v2h4v3a5 5 0 0 1-4.6 5A6 6 0 0 1 13 15.9V19h4v3H7v-3h4v-3.1A6 6 0 0 1 6.6 12 5 5 0 0 1 2 7V4h4Zm-2 4v1a3 3 0 0 0 2 2.8V6Zm16 0h-2v3.8A3 3 0 0 0 20 7Z" /></symbol>
         <symbol id="i-tv" viewBox="0 0 24 24"><path fill-rule="evenodd" d="M3 4h18a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1Zm7 3.8v6.4l5.4-3.2Z" /><path d="M8 20h8v2H8Z" /></symbol>
+        <symbol id="i-fire" viewBox="0 0 24 24"><path d="M12.6 1.8c.6 3.2-.8 5.1-2.4 6.9-1.5 1.7-3.2 3.5-3.2 6.5A5 5 0 0 0 12 20.3a5 5 0 0 0 5-5.1c0-1.6-.6-2.9-1.4-4 .1 1.4-.4 2.7-1.6 3.3.4-3.4-.6-5.9-1.4-7.4C14.5 5.1 14 3.4 12.6 1.8ZM8.3 9.5c-1.9 1.6-3.8 3.8-3.8 6.6A7.5 7.5 0 0 0 12 23.5a7.5 7.5 0 0 0 7.5-7.4c0-2.6-1.2-4.5-2.6-6 .5 3.6-.6 5.6-2.3 6.5.3-1.9-.5-3.7-1.7-4.8-.3 2.4-2 3.7-2 5.6 0 .4 0 .8.2 1.2-2.4-1.7-3.3-4.9-1-11.1Z" /></symbol>
         <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7.5" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round" /></symbol>
       </defs>
     </svg>
@@ -32,7 +33,7 @@
 
     <!-- Fahren -->
     <div id="hud" class="hidden">
-      <div class="h-score" id="scoreBox"><b id="score">0</b></div>
+      <div class="h-score" id="scoreBox"><b id="score">0</b><div class="h-hype" id="hype" aria-hidden="true"><svg><use href="#i-fire" /></svg><i><i id="hypeFill"></i></i><span>On fire ×2</span></div></div>
       <div class="h-combo" id="combo"><b>×<span id="comboMult">1</span></b><em id="comboPts">0</em><i class="h-combo-bar"><i id="comboBar"></i></i></div>
       <div class="h-prog" aria-hidden="true"><div class="bar"><i id="progFill"></i><em id="progDot"></em></div><svg class="fin"><use href="#i-flag" /></svg></div>
       <button class="h-pause" id="pauseBtn" aria-label="Pause"><svg><use href="#i-pause" /></svg></button>
@@ -71,6 +72,17 @@
       </div>
       <div class="m-main">
         <h1 class="logo" aria-label="Shred Park"><span class="l1">Shred</span><span class="l2">Park</span></h1>
+        <section class="m-lb" id="lb" aria-label="Leaderboard">
+          <div class="lb-tabs" role="tablist" aria-label="Leaderboard period">
+            <svg class="lb-cup" aria-hidden="true"><use href="#i-trophy" /></svg>
+            <button role="tab" data-p="all" aria-selected="true">All time</button>
+            <button role="tab" data-p="week" aria-selected="false">Week</button>
+            <button role="tab" data-p="day" aria-selected="false">Today</button>
+          </div>
+          <ol class="lb-list" id="lbList" role="tabpanel" aria-live="polite"></ol>
+          <button class="lb-more" id="lbMore" aria-expanded="false">Show top 10</button>
+          <p class="lb-note">Your best runs on this device</p>
+        </section>
         <div class="m-bottom">
           <button class="b-play" id="rideBtn"><svg><use href="#i-play" /></svg><span id="rideLabel">Loading…</span></button>
           <div class="m-row">

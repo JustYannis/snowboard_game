@@ -1,6 +1,6 @@
 # Shred Park
 
-Schnelles Low-Poly-Snowboardspiel für den Browser (Three.js, Vite, TypeScript). Ein Lauf dauert etwa eine Minute: Jede Abfahrt erzeugt einen neuen Park mit Kickern, Big Air, Halfpipe, Rails und Rollers. Tricks hintereinander ergeben eine Combo mit Multiplikator (×Anzahl Tricks, bis ×10). Mit den Punkten kauft man bessere Boards oder öffnet Kisten mit Board-Designs, Outfits und Schnee-Spuren.
+Schnelles Low-Poly-Snowboardspiel für den Browser (Three.js, Vite, TypeScript). Ein Lauf dauert etwa eine Minute: Jede Abfahrt erzeugt einen neuen Park mit Kickern, Big Air, Halfpipe, Rails und Rollers. Verschiedene Tricks hintereinander ergeben eine Combo mit Multiplikator (+0,5 je neuem Trick, bis ×4; Wiederholungen zählen weniger, nach 8 Tricks wird die Combo automatisch gesichert). Gesicherte Combos füllen die Hype-Leiste; ist sie voll, ist man 8 Sekunden ON FIRE (alle Punkte ×2). Mit den Punkten kauft man bessere Boards oder öffnet Kisten mit Board-Designs, Outfits und Schnee-Spuren.
 
 ## Steuerung
 
@@ -28,6 +28,15 @@ Kicker springen automatisch ab und haben eine Landehilfe. Wer nicht lenkt, folgt
 Werbe-Knöpfe und Banner erscheinen nur, wenn das SDK für diese Werbeart wirklich Werbung erlaubt. Im Basic Launch, mit Adblocker oder für Bots bleiben sie unsichtbar, und nach einem Fehlschlag macht der Knopf 90 Sekunden Pause.
 
 Ohne SDK (normale Web-Version) gibt es keine Werbung. Mit `?ads=demo` in der Adresse zeigt das Spiel Platzhalter, damit man Ablauf und Layout prüfen kann.
+
+## Bestenliste
+
+Im Startmenü steht eine Top 10 mit den Reitern All time, Week und Today (UTC, Woche ab Montag). Jeder fertige Lauf wird eingetragen.
+
+- Mit Server: `VITE_LB_URL=https://… npm run build:crazygames` baut die Adresse des Servers ein. Der Server liegt in `server/` (Cloudflare Worker + D1, Anleitung in `server/README.md`).
+- Ohne Server: Die Tafel zeigt die eigenen besten Läufe auf diesem Gerät.
+- Namen: Angemeldete CrazyGames-Spieler erscheinen mit ihrem CrazyGames-Namen (der Server prüft den Anmelde-Nachweis), Gäste als „Rider“ + 4 Ziffern. Freie Namen gibt es nicht.
+- Die eingebaute CrazyGames-Bestenliste lässt sich im Spiel nicht auslesen und gibt es nur auf Einladung und nur wöchentlich; deshalb der eigene Server.
 
 ## Entwickeln
 

@@ -200,9 +200,15 @@ export class Menu {
     $('rideLabel').textContent = ready ? 'Play' : 'Loading…';
   }
 
+  /** Menü wird sichtbar (z. B. Bestenliste neu laden) */
+  onShow: () => void = () => {};
+
   show(on: boolean) {
     this.root.classList.toggle('hidden', !on);
-    if (on) this.refresh();
+    if (on) {
+      this.refresh();
+      this.onShow();
+    }
     else {
       this.close();
       this.crateEl.classList.add('hidden');

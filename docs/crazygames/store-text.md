@@ -6,14 +6,15 @@ Shred Park
 ## Description
 Drop into a brand-new snow park every run! Shred Park is a fast, one-thumb snowboarding game: every 60-second run builds a fresh random course with kickers, giant XXL jumps, a halfpipe, rails, boxes and rollers.
 
-Pop off kickers, spin 360s and 1080s, throw flips and grabs, lock into rails and chain it all into combos. Every trick in a row raises your multiplier up to ×10, so one clean line can be worth more than a whole run. Land clean for a speed boost, finish your run goals for bonus points.
+Pop off kickers, spin 360s and 1080s, throw flips and grabs, lock into rails and chain it all into combos. Every new trick in a row raises your multiplier up to ×4, but repeats are worth less, so mix it up. Bank big combos to fill the hype meter and go ON FIRE: all points ×2 for 8 seconds. Land clean for a speed boost, finish your run goals for bonus points, and climb the leaderboard: all time, this week and today.
 
 Spend your points on faster boards with more pop and spin, from the Rental Plank all the way to Cloud Nine, or open crates for new board designs, outfits and snow trails, from Bunny Hill to Gold Peak.
 
 Features:
 - A new random snow park every run, never the same line twice
 - One-thumb controls: swipe for spins, flips and grabs
-- Combo multiplier up to ×10
+- Combo multiplier up to ×4 and an ON FIRE mode with double points
+- Leaderboard with all-time, weekly and daily top 10, shown with your CrazyGames name
 - Kickers up to XXL, halfpipe, rails, boxes, gaps and rollers
 - 6 boards to buy and 52 cosmetics in 3 crates
 - Short runs, perfect for quick sessions on desktop and mobile

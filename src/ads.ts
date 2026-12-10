@@ -31,6 +31,12 @@ interface CgSdk {
     addSettingsChangeListener?(fn: (s: { muteAudio?: boolean }) => void): void;
   };
   data?: { getItem(k: string): string | null; setItem(k: string, v: string): void };
+  user?: {
+    isUserAccountAvailable?: boolean;
+    getUser(): Promise<{ username: string } | null>;
+    getUserToken(o?: { signingKeyType?: string }): Promise<string>;
+    addAuthListener?(fn: (u: { username: string } | null) => void): void;
+  };
 }
 
 export type AdMode = 'sdk' | 'demo' | 'off';
@@ -135,6 +141,37 @@ export class Ads {
   /** Banner in diesem Container möglich */
   canBanner(id: string) {
     return this.mode !== 'off' && this.allow.banner && performance.now() >= (this.bannerFailUntil.get(id) ?? 0);
+  }
+
+  /** CrazyGames-Konto: Name des angemeldeten Spielers oder null (Gast, kein SDK) */
+  async userName(): Promise<string | null> {
+    const u = this.sdk?.user;
+    if (this.mode !== 'sdk' || !u || u.isUserAccountAvailable === false) return null;
+    try {
+      return (await u.getUser())?.username ?? null;
+    } catch {
+      return null;
+    }
+  }
+
+  /** Anmelde-Nachweis für den eigenen Server (nur angemeldete Spieler) */
+  async userToken(): Promise<string | null> {
+    const u = this.sdk?.user;
+    if (this.mode !== 'sdk' || !u || u.isUserAccountAvailable === false) return null;
+    try {
+      return await u.getUserToken({ signingKeyType: 'IN_GAME_AUTH' });
+    } catch {
+      return null;
+    }
+  }
+
+  /** Spieler meldet sich bei CrazyGames an oder ab */
+  onAuth(fn: (name: string | null) => void) {
+    try {
+      this.sdk?.user?.addAuthListener?.((u) => fn(u?.username ?? null));
+    } catch {
+      /* alte SDK-Fassung */
+    }
   }
 
   /** Spielstand-Speicher der Plattform (falls vorhanden) */

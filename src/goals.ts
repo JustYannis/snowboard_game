@@ -38,7 +38,7 @@ function make(kind: GoalKind, t: number): Goal {
     case 'pipeAirs': target = pick([2, 3, 4, 5, 6]); text = `Boost ${target} airs out of a halfpipe`; break;
     case 'xxl': target = 1; text = 'Stomp the XXL kicker'; w = 1.3; break;
     case 'clean': target = pick([1, 2, 3, 4, 5]); text = target === 1 ? 'Land a clean trick' : `Land ${target} clean tricks`; break;
-    case 'mult': target = pick([2, 2.5, 3, 4, 5]); text = `Build a ×${target} combo`; w = 1.1; break;
+    case 'mult': target = pick([2, 2.5, 3, 3.5, 4]); text = `Build a ×${target} combo`; w = 1.1; break;
     case 'combo': target = pick([800, 1500, 2500, 4000, 6000]); text = `Bank a combo worth ${fmt(target)}`; w = 1.2; break;
     case 'runScore': target = pick([3000, 5000, 8000, 12000, 16000]); text = `Score ${fmt(target)} this run`; break;
     case 'speed': target = pick([70, 76, 82, 88, 94]); text = `Hit ${target} km/h`; w = 0.8; break;

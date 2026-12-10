@@ -1,0 +1,17 @@
+{
+  "name": "shred-park-lb",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev",
+    "db:local": "wrangler d1 execute shred-park-lb --local --file=schema.sql",
+    "db:remote": "wrangler d1 execute shred-park-lb --remote --file=schema.sql",
+    "deploy": "wrangler deploy",
+    "check": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^5.20261209.1",
+    "typescript": "^5.6.0",
+    "wrangler": "^4.50.0"
+  }
+}

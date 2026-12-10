@@ -222,6 +222,9 @@ export class TrickRunner {
     const parts = (deg >= 360 ? 1 : 0) + (flips > 0 ? 1 : 0) + (grabbed ? 1 : 0);
     if (parts >= 2) pts *= parts === 3 ? 1.6 : 1.3;
     if (plan.big) pts *= 1.35;
+    // Sprung aus dem Stand (flacher Schnee) zählt weniger als Schanze, Pipe oder Rail
+    if (plan.kind === 'ollie') pts *= 0.5;
+    pts *= 1.1;
     const perfect = !bail && !sketchy && onLandingZone && T > 0.5 && impact < 9 + 2 * T;
     if (perfect) pts *= 1.25;
     if (sketchy) pts *= 0.5;
