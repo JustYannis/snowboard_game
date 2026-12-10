@@ -1,6 +1,12 @@
 name = "shred-park-lb"
 main = "src/worker.ts"
 compatibility_date = "2026-11-01"
+workers_dev = true
+preview_urls = false
+
+# keine kostenpflichtigen Zusatzdienste (Workers Logs usw.)
+[observability]
+enabled = false
 
 [vars]
 # Spiel-ID aus dem CrazyGames Developer Portal (steht unter dem Spielnamen).
@@ -12,4 +18,4 @@ MAX_SCORE = "150000"
 [[d1_databases]]
 binding = "DB"
 database_name = "shred-park-lb"
-database_id = "REPLACE_WITH_D1_ID"
+database_id = "b1845313-260b-4e8e-a9b9-c23c50c10430"

@@ -147,10 +147,9 @@ export class Leaderboard {
   private local(p: Period): LbView {
     const now = Date.now();
     const ok = (ts: number) => (p === 'all' ? true : p === 'week' ? weekKey(ts) === weekKey(now) : dayKey(ts) === dayKey(now));
-    const rows = this.st.runs
-      .filter((r) => ok(r.ts))
-      .slice(0, 10)
-      .map((r) => ({ name: this.name, score: r.s, me: false }));
+    // ein Spieler = ein Eintrag (sein bester Lauf im Zeitraum), wie auf dem Server
+    const best = this.st.runs.filter((r) => ok(r.ts)).reduce((m, r) => Math.max(m, r.s), 0);
+    const rows = best > 0 ? [{ name: this.name, score: best, me: true }] : [];
     return { rows, me: null, online: false };
   }
 

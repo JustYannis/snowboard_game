@@ -1,6 +1,8 @@
 # Bestenliste für Shred Park (Cloudflare Worker + D1)
 
-Kleiner Server für die Top 10 (All time, Week, Today). Kostenlos im Free-Plan von Cloudflare (100.000 Anfragen am Tag).
+Kleiner Server für die Top 10 (All time, Week, Today). Läuft unter https://shred-park-lb.shredpark.workers.dev (Adresse steht in `../.env`).
+
+Kostenlos im Free-Plan von Cloudflare: 100.000 Anfragen am Tag, D1 mit 5 Mio. gelesenen und 100.000 geschriebenen Zeilen am Tag. Wird ein Limit erreicht, antwortet der Server bis Mitternacht (UTC) mit Fehlern, es entstehen keine Kosten; das Spiel zeigt dann die eigenen Läufe. Kosten gäbe es nur nach einem freiwilligen Wechsel auf den Paid-Plan. Workers Logs sind ausgeschaltet.
 
 ## Einmal einrichten
 

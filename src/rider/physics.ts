@@ -253,9 +253,11 @@ export class RiderPhysics {
       }
     }
     // Bremsen: Board quer stellen
-    if (inp.brake && sp > 2) {
+    // einmal quer, bleibt quer bis zum Stillstand (sonst kippt es um 2 m/s zwischen Bremsen und Anfahren hin und her)
+    if (inp.brake && (sp > 2 || this.brakeSide) && !pipeZone) {
       if (!this.brakeSide) this.brakeSide = Math.sign(-this.steer) || (wrapPi(this.yaw - velY) >= 0 ? 1 : -1);
-      w = clamp(wrapPi(velY + this.brakeSide * 1.3 - this.yaw) * 8, -5, 5);
+      const ref = sp > 4 ? velY : Math.atan2(c.cx(this.pos.z + 6) - c.cx(this.pos.z), 6);
+      w = clamp(wrapPi(ref + this.brakeSide * 1.3 - this.yaw) * 8, -5, 5);
     } else this.brakeSide = 0;
     this.yaw = wrapPi(this.yaw + w * dt);
     // nie bergauf: Board bleibt innerhalb ±83° der Falllinie (außer in der Halfpipe)
@@ -296,6 +298,8 @@ export class RiderPhysics {
     const lin = 0.05 + (inp.brake ? 0.6 : 0) + (bailing ? 1.4 : 0);
     const drag = (lin + this.quad * sp) * sp + this.slip * 0.8 * sp * (bailing ? 0 : 1);
     if (sp > 0.01) this.vel.multiplyScalar(Math.max(0, sp - drag * dt) / sp);
+    // Bremsen kurz vor dem Stand: Kante greift, man rutscht nur noch ganz langsam aus
+    if (inp.brake && sp < 5 && !bailing) this.vel.multiplyScalar(Math.exp(-5 * dt));
     sp = this.vel.length();
 
     // Tempomat: unter dem Grundtempo schiebt das Board kräftig an (nicht in der Pipe, nicht beim Sturz)
