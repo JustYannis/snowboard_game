@@ -24,6 +24,8 @@
         <symbol id="i-trophy" viewBox="0 0 24 24"><path d="M6 2h12v2h4v3a5 5 0 0 1-4.6 5A6 6 0 0 1 13 15.9V19h4v3H7v-3h4v-3.1A6 6 0 0 1 6.6 12 5 5 0 0 1 2 7V4h4Zm-2 4v1a3 3 0 0 0 2 2.8V6Zm16 0h-2v3.8A3 3 0 0 0 20 7Z" /></symbol>
         <symbol id="i-tv" viewBox="0 0 24 24"><path fill-rule="evenodd" d="M3 4h18a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1Zm7 3.8v6.4l5.4-3.2Z" /><path d="M8 20h8v2H8Z" /></symbol>
         <symbol id="i-fire" viewBox="0 0 24 24"><path d="M12.6 1.8c.6 3.2-.8 5.1-2.4 6.9-1.5 1.7-3.2 3.5-3.2 6.5A5 5 0 0 0 12 20.3a5 5 0 0 0 5-5.1c0-1.6-.6-2.9-1.4-4 .1 1.4-.4 2.7-1.6 3.3.4-3.4-.6-5.9-1.4-7.4C14.5 5.1 14 3.4 12.6 1.8ZM8.3 9.5c-1.9 1.6-3.8 3.8-3.8 6.6A7.5 7.5 0 0 0 12 23.5a7.5 7.5 0 0 0 7.5-7.4c0-2.6-1.2-4.5-2.6-6 .5 3.6-.6 5.6-2.3 6.5.3-1.9-.5-3.7-1.7-4.8-.3 2.4-2 3.7-2 5.6 0 .4 0 .8.2 1.2-2.4-1.7-3.3-4.9-1-11.1Z" /></symbol>
+        <symbol id="i-target" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5" fill="none" stroke="currentColor" stroke-width="2.6" /><circle cx="12" cy="12" r="5.2" fill="none" stroke="currentColor" stroke-width="2.6" /><circle cx="12" cy="12" r="1.9" /></symbol>
+        <symbol id="i-gift" viewBox="0 0 24 24"><path d="M3 8h18v4H3Zm1.5 5h15v8.5h-15Zm6 -5h3v13.5h-3Z" /><path d="M12 8c-2.4-4-7-3.6-6-.6.5 1.2 3.6.6 6 .6Zm0 0c2.4-4 7-3.6 6-.6-.5 1.2-3.6.6-6 .6Z" /></symbol>
         <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7.5" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round" /></symbol>
       </defs>
     </svg>
@@ -67,6 +69,7 @@
       <div class="m-band" aria-hidden="true"></div>
       <div class="m-top">
         <div class="m-best chip-st hidden" id="menuBestWrap" title="Best run"><svg><use href="#i-trophy" /></svg><b id="menuBest">0</b></div>
+        <div class="m-lvl chip-st" id="menuLvlWrap" title="Level"><span class="lv-badge"><small>Lv</small><b id="menuLvl">1</b></span><i class="lv-mini"><em id="menuXp"></em></i></div>
         <div class="m-pts chip-st" title="Flakes"><svg><use href="#i-flake" /></svg><b id="menuPts">0</b></div>
         <button class="m-sound round-btn" id="menuSound" aria-label="Sound off"><svg class="on"><use href="#i-sound" /></svg><svg class="off"><use href="#i-mute" /></svg></button>
       </div>
@@ -89,6 +92,7 @@
             <button class="b-tile t-crate" data-panel="crates" aria-label="Crates" title="Crates"><svg><use href="#i-crate" /></svg><em class="badge" id="crateDot"></em></button>
             <button class="b-tile t-board" data-panel="boards" aria-label="Boards" title="Boards"><svg><use href="#i-board" /></svg><em class="badge" id="boardDot">!</em></button>
             <button class="b-tile t-locker" data-panel="locker" aria-label="Locker" title="Locker"><svg><use href="#i-jacket" /></svg></button>
+            <button class="b-tile t-miss" data-panel="missions" aria-label="Missions" title="Missions"><svg><use href="#i-target" /></svg></button>
             <button class="b-tile t-ad" id="freeCrateBtn" aria-label="Watch an ad for a free crate" title="Watch an ad for a free crate"><svg><use href="#i-tv" /></svg><span>Free</span></button>
           </div>
         </div>
@@ -132,7 +136,11 @@
       <div class="card e-card">
         <h2 class="e-title" id="runTitle">Finish!</h2>
         <div class="e-score"><svg><use href="#i-flake" /></svg><b id="runTotal">0</b></div>
+        <p class="e-near" id="runNear"></p>
         <p class="e-trick" id="runTrick"></p>
+        <div class="e-xp" id="runXp"><span class="x-badge"><small>Lv</small><b class="x-lvl">1</b></span><div class="x-bar"><em></em></div><span class="x-gain">+0 XP</span></div>
+        <ul class="e-ups" id="runUps"></ul>
+        <ul class="e-miss" id="runMissions"></ul>
         <ol class="goal-list" id="runGoals"></ol>
         <div class="e-next" id="runNext"></div>
         <button class="b-ad big" id="doubleBtn"><svg><use href="#i-play" /></svg><span>Double it</span><b id="doubleAmt">0</b></button>
@@ -140,6 +148,17 @@
         <button class="b-link" id="runTopBtn">Menu</button>
       </div>
       <div class="ad-slot" id="endAd"></div>
+    </div>
+
+    <div id="daily" class="hidden" role="dialog" aria-modal="true" aria-labelledby="dailyTitle">
+      <div class="card daily-card">
+        <svg class="d-gift" aria-hidden="true"><use href="#i-gift" /></svg>
+        <h2 id="dailyTitle" class="card-title">Daily bonus</h2>
+        <p class="d-streak" id="dailyStreak"></p>
+        <ol class="d-row" id="dailyRow"></ol>
+        <button class="b-play" id="dailyClaim"><span>Claim</span></button>
+        <button class="b-ad" id="dailyDouble"><svg><use href="#i-play" /></svg><span>Claim ×2</span></button>
+      </div>
     </div>
 
     <div id="notice" role="status"></div>

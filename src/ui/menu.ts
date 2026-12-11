@@ -2,6 +2,7 @@
 import { BOARDS, CRATES, CRATE_MULTI, Crate, RARITIES, Rarity, SKINS, Skin, DUPLICATE_REFUND, rarityIndex, STARTER } from '../config';
 import { SaveData } from '../save';
 import { skinThumb } from '../rider/boardart';
+import { levelOf, levelReward, rewardText, missionText, missionReward, missionProgress, RUN_PRICES, RUN_STEP, RUN_SECS, MISSION_XP } from '../progress';
 
 const $ = (id: string) => document.getElementById(id)!;
 const fmt = (n: number) => Math.round(n).toLocaleString('en-US');
@@ -122,6 +123,8 @@ export interface MenuHooks {
   onOpenCrates(c: Crate, n: number, free?: boolean): CrateResult[] | null;
   /** Gratis-Kiste per Belohnungs-Video */
   onFreeCrate(): void;
+  /** Upgrade "Longer runs" kaufen */
+  onBuyRunLen(): boolean;
   /** Fenster auf/zu: Werbe-Banner neu setzen */
   onLayout(): void;
   click(): void;
@@ -131,7 +134,7 @@ export interface MenuHooks {
   changed(): void;
 }
 
-type PanelKind = 'boards' | 'crates' | 'locker';
+type PanelKind = 'boards' | 'crates' | 'locker' | 'missions';
 
 export class Menu {
   root = $('menu');
@@ -202,12 +205,20 @@ export class Menu {
 
   /** Menü wird sichtbar (z. B. Bestenliste neu laden) */
   onShow: () => void = () => {};
+  /** Menü ist frei (kein Fenster offen): Tagesbonus und Geschenke dürfen kommen */
+  onIdle: () => void = () => {};
+  private idleSoon() {
+    setTimeout(() => {
+      if (!this.root.classList.contains('hidden') && !this.busy) this.onIdle();
+    }, 350);
+  }
 
   show(on: boolean) {
     this.root.classList.toggle('hidden', !on);
     if (on) {
       this.refresh();
       this.onShow();
+      this.idleSoon();
     }
     else {
       this.close();
@@ -221,6 +232,10 @@ export class Menu {
     $('menuBest').textContent = fmt(s.bestRun);
     $('menuBestWrap').classList.toggle('hidden', s.bestRun <= 0);
     $('panelPts').textContent = fmt(s.points);
+    const lv = levelOf(s.xp);
+    $('menuLvl').textContent = String(lv.level);
+    ($('menuXp') as HTMLElement).style.transform = `scaleX(${lv.into / lv.need})`;
+    $('menuLvlWrap').title = `Level ${lv.level}: ${fmt(lv.into)} / ${fmt(lv.need)} XP`;
     const cheapest = Math.min(...CRATES.map((c) => c.price));
     const can = Math.floor(s.points / cheapest);
     const dot = $('crateDot');
@@ -249,12 +264,15 @@ export class Menu {
     document.body.classList.remove('panel-open');
     this.returnFocus?.focus({ preventScroll: true });
     this.h.onLayout();
+    this.idleSoon();
   }
 
   /** Gratis-Kiste (nach dem Belohnungs-Video) öffnen */
-  openFree(c: Crate) {
+  openFree(c: Crate, label = 'Free ') {
+    this.freeLabel = label;
     this.openCrates(c, 1, true);
   }
+  private freeLabel = 'Free ';
 
   private render() {
     const s = this.h.save;
@@ -264,6 +282,7 @@ export class Menu {
     if (this.current === 'boards') this.renderBoards(s);
     else if (this.current === 'crates') this.renderCrates(s);
     else if (this.current === 'locker') this.renderLocker(s);
+    else if (this.current === 'missions') this.renderMissions(s);
   }
 
   private renderBoards(s: SaveData) {
@@ -306,6 +325,64 @@ export class Menu {
     const note = document.createElement('p');
     note.className = 'panel-note';
     note.textContent = 'Each board rides faster, pops higher and spins quicker than the one before. Buy them in order.';
+    this.body.appendChild(note);
+    this.renderRunLen(s);
+  }
+
+  /** Upgrade-Karte "Longer runs" unter den Boards */
+  private renderRunLen(s: SaveData) {
+    const lvl = s.runLen, max = RUN_PRICES.length;
+    const el = document.createElement('div');
+    el.className = 'upcard';
+    const pips = Array.from({ length: max }, (_, k) => `<i class="${k < lvl ? 'on' : ''}"></i>`).join('');
+    el.innerHTML = `<div class="up-ic"><svg aria-hidden="true"><use href="#i-flag"/></svg></div>
+      <div class="up-txt"><h3>Longer runs</h3><p>${lvl >= max ? 'Maxed out. Every run is as long as it gets.' : `+${RUN_STEP} m to the finish, about ${RUN_SECS} s more to score`}</p><div class="pips" aria-label="Level ${lvl} of ${max}">${pips}</div></div>`;
+    const btn = document.createElement('button');
+    if (lvl >= max) {
+      btn.className = 'btn sm';
+      btn.textContent = 'Max';
+      btn.disabled = true;
+    } else {
+      const price = RUN_PRICES[lvl];
+      btn.className = 'btn sm primary';
+      btn.innerHTML = `<span class="price">${FLAKE} ${fmt(price)}</span>`;
+      btn.disabled = s.points < price;
+      btn.setAttribute('aria-label', `Make runs longer for ${fmt(price)} points`);
+      btn.onclick = () => {
+        if (this.h.onBuyRunLen()) this.render();
+        else this.h.deny();
+      };
+    }
+    el.appendChild(btn);
+    this.body.appendChild(el);
+  }
+
+  /** Level und drei Missionen */
+  private renderMissions(s: SaveData) {
+    this.title.textContent = 'Missions';
+    const lv = levelOf(s.xp);
+    const next = levelReward(lv.level + 1);
+    const card = document.createElement('div');
+    card.className = 'lvcard';
+    card.innerHTML = `<div class="lv-num"><small>Level</small><b>${lv.level}</b></div>
+      <div class="lv-txt"><div class="lv-bar"><em style="transform:scaleX(${lv.into / lv.need})"></em></div>
+      <p><span>${fmt(lv.into)} / ${fmt(lv.need)} XP</span><span>Level ${lv.level + 1}: <b></b></span></p></div>`;
+    card.querySelector('p b')!.textContent = rewardText(next);
+    this.body.appendChild(card);
+    const list = document.createElement('ol');
+    list.className = 'mlist';
+    for (const m of s.missions) {
+      const li = document.createElement('li');
+      const k = Math.min(1, m.n / m.target);
+      li.innerHTML = `<div class="m-txt"><h3></h3><div class="m-bar"><em style="transform:scaleX(${k})"></em></div><span>${missionProgress(m)}</span></div>
+        <div class="m-rw">${FLAKE}<b>${fmt(missionReward(m))}</b><small>+${MISSION_XP} XP</small></div>`;
+      li.querySelector('h3')!.textContent = missionText(m);
+      list.appendChild(li);
+    }
+    this.body.appendChild(list);
+    const note = document.createElement('p');
+    note.className = 'panel-note';
+    note.textContent = 'Missions count across all your runs. Finish one and a harder one takes its place. Every run earns XP, and each new level gives a reward.';
     this.body.appendChild(note);
   }
 
@@ -392,6 +469,7 @@ export class Menu {
     this.stage.innerHTML = '';
     this.refresh();
     this.h.onLayout();
+    this.idleSoon();
   }
 
   private roll(c: Crate): Skin {
@@ -423,7 +501,7 @@ export class Menu {
     this.h.onLayout();
     this.foot.classList.remove('on');
     this.skipBtn.classList.remove('hidden');
-    $('crateTitle').textContent = free ? `Free ${c.name}` : n > 1 ? `${n} × ${c.name}` : c.name;
+    $('crateTitle').textContent = free ? `${this.freeLabel}${c.name}` : n > 1 ? `${n} × ${c.name}` : c.name;
     if (n === 1) this.spinSingle(c, res[0]);
     else this.spinMulti(c, res);
   }

@@ -1,7 +1,9 @@
 // Spielablauf: oben im Menü starten, 60-Sekunden-Lauf mit Tricks bis zur Ziellinie, Auswertung, nochmal.
 import * as THREE from 'three';
 import { BOARDS, CRATES, CRATE_MULTI, Crate, Skin, SKINS, Rarity, RARITIES, DUPLICATE_REFUND, STARTER, skinById, BoardSkin, OutfitSkin, TrailSkin } from './config';
-import { Course, HALF_W, FINISH_S } from './world/course';
+import { Course, HALF_W } from './world/course';
+import { levelOf, runXp, levelReward, Reward, rewardText, bumpMission, refillMissions, missionText, missionReward, Mission, MissionKind, dailyState, dailyIndex, DAILY, RUN_PRICES, runLength } from './progress';
+import { DailyBox } from './ui/daily';
 import { RunGoals, Goal, goalTier } from './goals';
 import { WorldView } from './world/view';
 import { buildSky, SUN_DIR, Sky, PALETTES } from './world/sky';
@@ -98,6 +100,10 @@ export class Game {
   private doubled = false;
   private lastSize: string | undefined;
   private menuTick = 0;
+  /** XP beim Start des Laufs (Missionen geben unterwegs schon XP) */
+  private xpAtStart = 0;
+  private runMissions: Mission[] = [];
+  private daily = new DailyBox();
 
   constructor() {
     this.save = load();
@@ -123,7 +129,8 @@ export class Game {
     this.sun.shadow.normalBias = 0.04;
     this.scene.add(this.sun, this.sun.target);
 
-    this.course = new Course(this.newSeed());
+    refillMissions(this.save);
+    this.course = new Course(this.newSeed(), runLength(this.save.runLen));
     this.view = new WorldView(this.course, this.scene);
     this.sky = buildSky(this.scene);
     this.applyPalette(0);
@@ -149,6 +156,7 @@ export class Game {
       onEquipSkin: (s) => this.equipSkin(s),
       onOpenCrates: (c, n, free) => this.openCrates(c, n, free),
       onFreeCrate: () => this.freeCrate(),
+      onBuyRunLen: () => this.buyRunLen(),
       onLayout: () => this.syncBanners(),
       click: () => this.audio.click(),
       deny: () => this.audio.deny(),
@@ -158,6 +166,8 @@ export class Game {
     });
     startMenuSnow($('menuSnow') as HTMLCanvasElement, $('menu'));
     this.menu.onShow = () => this.lbPanel.refresh();
+    this.menu.onIdle = () => this.menuIdle();
+    this.daily.onClaim = (double) => this.claimDaily(double);
 
     this.ads.onAdAudio = (on) => this.audio.setAdMute(on);
     this.ads.onPlatformMute = (on) => this.audio.setPlatformMute(on);
@@ -204,7 +214,7 @@ export class Game {
     window.addEventListener('keydown', unlock);
     window.addEventListener('keydown', (e) => {
       if ((e.key === 'Escape' || e.key === 'p') && this.state === 'ride' && !this.fading && !this.finished) this.setPaused(!this.paused);
-      if ((e.key === 'Enter' || e.key === ' ') && this.state === 'menu' && this.ready && !this.menu.busy && !(e.target instanceof HTMLButtonElement)) {
+      if ((e.key === 'Enter' || e.key === ' ') && this.state === 'menu' && this.ready && !this.menu.busy && !this.daily.open && !(e.target instanceof HTMLButtonElement)) {
         e.preventDefault();
         this.startRide();
       }
@@ -524,6 +534,90 @@ export class Game {
     save(this.save);
   }
 
+  /** Neue Strecke (neuer Zufall, aktuelle Länge) und Fahrer an den Start */
+  private rebuildCourse() {
+    this.course = new Course(this.newSeed(), runLength(this.save.runLen));
+    this.view.reset(this.course);
+    this.placeAtStart();
+    let guard = 0;
+    while (!this.view.ready(this.rider.pos.z) && guard++ < 80) this.view.update(this.rider.pos.z, 6);
+  }
+
+  /** Upgrade "Longer runs": nächste Stufe kaufen, Strecke gleich neu bauen */
+  private buyRunLen() {
+    const lvl = this.save.runLen;
+    const price = RUN_PRICES[lvl];
+    if (price === undefined || this.save.points < price || this.state !== 'menu') return false;
+    this.save.points -= price;
+    this.save.runLen = lvl + 1;
+    this.audio.buy();
+    this.rebuildCourse();
+    this.persist();
+    this.menu.refresh();
+    return true;
+  }
+
+  // ---------------------------------------------------------------- Level, Missionen, Tagesbonus
+
+  /** Belohnung gutschreiben: Punkte sofort, Kisten kommen in die Geschenk-Warteschlange */
+  private grant(r: Reward, times = 1) {
+    if (r.kind === 'points') this.save.points += r.n * times;
+    else for (let i = 0; i < times; i++) this.save.gifts.push(r.id);
+  }
+
+  /** Missions-Fortschritt; fertige Missionen zeigen einen Hinweis */
+  private mission(k: MissionKind, v = 1) {
+    const done = bumpMission(this.save, k, v);
+    for (const m of done) {
+      this.runMissions.push(m);
+      if (!this.endShown) this.hud.missionDone(missionText(m), missionReward(m));
+      this.audio.goal();
+      this.log({ ev: 'mission', k: m.k, target: m.target });
+    }
+    if (done.length) this.persist();
+  }
+
+  /** Menü ist frei: erst Tagesbonus, dann wartende Geschenk-Kisten */
+  private menuIdle() {
+    if (this.state !== 'menu' || this.fading || !this.ready || this.menu.busy || this.daily.open) return;
+    const d = dailyState(this.save);
+    if (d.ready) {
+      this.daily.show(d.streak, this.ads.canReward);
+      this.syncBanners();
+      return;
+    }
+    const id = this.save.gifts.shift();
+    if (!id) return;
+    const c = CRATES.find((x) => x.id === id);
+    this.persist();
+    if (c) this.menu.openFree(c, 'Your gift: ');
+  }
+
+  private async claimDaily(double: boolean) {
+    const d = dailyState(this.save);
+    if (!d.ready) return this.daily.hide();
+    if (double) {
+      this.ads.clearBanner('menuAd');
+      const ok = await this.ads.rewarded();
+      if (!ok) {
+        this.daily.adFailed(this.ads.canReward);
+        this.syncBanners();
+        return;
+      }
+    }
+    this.save.dailyDay = d.today;
+    this.save.dailyStreak = d.streak;
+    const r = DAILY[dailyIndex(d.streak)];
+    this.grant(r, double ? 2 : 1);
+    this.persist();
+    this.audio.buy();
+    this.log({ ev: 'daily', streak: d.streak, double });
+    this.daily.hide();
+    this.menu.refresh();
+    this.syncBanners();
+    setTimeout(() => this.menuIdle(), 250);
+  }
+
   // ---------------------------------------------------------------- Ablauf
 
   private placeAtStart() {
@@ -564,6 +658,8 @@ export class Game {
     this.swipeBuf = null;
     this.popReq = false;
     this.goals = new RunGoals(goalTier(this.save.goalsDone), Math.random);
+    this.xpAtStart = this.save.xp;
+    this.runMissions = [];
     this.goals.onDone = (g) => this.onGoal(g);
     this.hud.setScore(0, false, true);
     this.hud.setProgress(0);
@@ -599,13 +695,11 @@ export class Game {
     this.endShown = false;
     this.syncBanners();
     setTimeout(() => {
-      this.course = new Course(this.newSeed());
       // jeder Lauf mit neuer Licht-Stimmung
       this.applyPalette((this.palette + 1 + Math.floor(Math.random() * (PALETTES.length - 1))) % PALETTES.length);
-      this.view.reset(this.course);
-      this.placeAtStart();
-      let guard = 0;
-      while (!this.view.ready(this.rider.pos.z) && guard++ < 80) this.view.update(this.rider.pos.z, 6);
+      this.rebuildCourse();
+      refillMissions(this.save);
+      this.persist();
       this.state = 'menu';
       this.endFire();
       this.finished = false;
@@ -646,6 +740,7 @@ export class Game {
       const pts = grindPts(r.grindT);
       this.goals.grind(r.grindT);
       this.hud.refreshGoals(this.goals.list);
+      if (this.state === 'ride' && !this.finished) this.mission('grinds');
       this.addTrick(name, pts, { small: true });
     };
     ph.onSlam = () => {
@@ -742,6 +837,7 @@ export class Game {
       if (l.kind === 'pipe') {
         this.hud.refreshGoals(this.goals.list);
         this.save.pipeAirs++;
+        this.mission('pipeAirs');
       }
     }
     this.audio.launch(l.big || l.T > 1.4);
@@ -790,6 +886,9 @@ export class Game {
     if (this.state === 'ride' && !this.finished) {
       this.goals.land({ degrees: res.degrees, air: tr.t, kind: res.name, xxl: this.lastSize === 'XXL', perfect: res.perfect && !res.sketchy });
       if (res.perfect && !res.sketchy) this.hud.refreshGoals(this.goals.list);
+      if (res.degrees >= 720) this.mission('spins');
+      if (res.flips > 0) this.mission('flips');
+      if (res.perfect && !res.sketchy) this.mission('perfect');
     }
     if (res.sketchy) {
       this.rider.rig.wobble = l.impact > IMPACT_HARD ? 1.2 : 0.9;
@@ -864,6 +963,7 @@ export class Game {
     this.camRig.punch = 1;
     this.flash = 1;
     this.log({ ev: 'fire' });
+    this.mission('fire');
   }
 
   private endFire() {
@@ -912,6 +1012,7 @@ export class Game {
     this.run.pts += gain;
     this.run.bestCombo = Math.max(this.run.bestCombo, gain);
     this.goals.bank(gain, this.run.pts);
+    if (this.state === 'ride') this.mission('combo', gain);
     this.combo.pts = 0;
     this.combo.n = 0;
     this.combo.names.clear();
@@ -1038,11 +1139,11 @@ export class Game {
         this.run.topSpeed = kmh;
         this.goals.speed(kmh);
       }
-      this.hud.setProgress(pos.z / FINISH_S);
-      if (pos.z >= FINISH_S) this.crossFinish();
+      this.hud.setProgress(pos.z / this.course.finish);
+      if (pos.z >= this.course.finish) this.crossFinish();
     } else {
       this.finishT += dtReal;
-      if (this.finishT > 1.3 && !this.endShown) this.showRunEnd();
+      if (this.finishT > 1.3 && !this.endShown && !this.fading) this.showRunEnd();
     }
 
     // Sicherheitsnetz: wer irgendwo festhängt, wird ein Stück weiter unten wieder abgesetzt
@@ -1102,6 +1203,7 @@ export class Game {
         this.audio.flake(this.flakeChain);
         this.spray.emit(new THREE.Vector3(f.x, f.y, f.z), new THREE.Vector3(ph.vel.x * 0.4, 1.5, ph.vel.z * 0.4), 2.2, 7, 0.55, 0x7cc4ff, 0.5);
         this.goals.flake();
+        this.mission('flakes');
         this.hud.refreshGoals(this.goals.list);
       }
     }
@@ -1111,6 +1213,7 @@ export class Game {
     this.save.points += g.reward;
     this.save.goalsDone++;
     this.run.goalPts += g.reward;
+    this.mission('goals');
     this.hud.goalDone(g);
     this.hud.setScore(this.run.pts + this.run.goalPts, true);
     this.audio.goal();
@@ -1126,6 +1229,8 @@ export class Game {
     this.endFire();
     this.goals.finish();
     this.save.runs++;
+    this.mission('runs');
+    this.mission('runScore', this.run.pts + this.run.goalPts);
     this.input.enabled = false;
     this.input.reset();
     this.hud.hideHint();
@@ -1146,10 +1251,37 @@ export class Game {
     this.endShown = true;
     const r = this.run;
     const total = r.pts + r.goalPts;
-    const best = total > this.save.bestRun && this.save.runs > 1;
-    this.save.bestRun = Math.max(this.save.bestRun, total);
+    const prevBest = this.save.bestRun;
+    const best = total > prevBest && this.save.runs > 1;
+    this.save.bestRun = Math.max(prevBest, total);
+    // XP und Level-Belohnungen
+    const goalsDone = this.goals.list.filter((g) => g.done).length;
+    const gain = runXp(total, goalsDone);
+    const before = levelOf(this.xpAtStart);
+    this.save.xp += gain;
+    const after = levelOf(this.save.xp);
+    const ups: { level: number; reward: Reward }[] = [];
+    for (let L = before.level + 1; L <= after.level; L++) {
+      const rw = levelReward(L);
+      this.grant(rw);
+      ups.push({ level: L, reward: rw });
+    }
     this.persist();
-    this.lb.submit(total, r.t).then(() => this.lbPanel.refresh());
+    this.showXp(before, after, this.save.xp - this.xpAtStart, ups);
+    this.showMissions();
+    // knapp verpasst: eigener Rekord und der nächste Platz heute
+    const near = $('runNear');
+    near.innerHTML = '';
+    if (!best && prevBest > 0 && total < prevBest && total > 0) this.nearLine(`<b>${fmt(prevBest - total)}</b> short of your best`);
+    this.lb.submit(total, r.t).then(async () => {
+      this.lbPanel.refresh();
+      const v = await this.lb.view('day');
+      if (!this.endShown || !v.online) return;
+      const above = v.rows.filter((x) => !x.me && x.score > total);
+      if (above.length === 0 && v.rows.length > 0) this.nearLine('<b>#1</b> today!');
+      else if (above.length < 10) this.nearLine(`<b>${fmt(above[above.length - 1].score - total)}</b> short of <b>#${above.length}</b> today`);
+      else this.nearLine(`<b>${fmt(above[9].score - total)}</b> short of the top 10 today`);
+    });
     $('runTitle').textContent = best ? 'New best!' : 'Finish!';
     $('runTitle').classList.toggle('best', best);
     this.hud.show(false);
@@ -1176,6 +1308,63 @@ export class Game {
     if (best) this.ads.happytime();
     this.syncBanners();
     ($('runAgainBtn') as HTMLButtonElement).focus({ preventScroll: true });
+  }
+
+  private nearLine(html: string) {
+    const el = document.createElement('span');
+    el.innerHTML = html;
+    $('runNear').appendChild(el);
+  }
+
+  /** XP-Leiste auf dem Ergebnis-Bildschirm, mit Level-Aufstieg und Belohnung */
+  private showXp(before: { level: number; into: number; need: number }, after: { level: number; into: number; need: number }, gain: number, ups: { level: number; reward: Reward }[]) {
+    const el = $('runXp');
+    const lvl = el.querySelector('.x-lvl') as HTMLElement;
+    const fill = el.querySelector('.x-bar em') as HTMLElement;
+    el.querySelector('.x-gain')!.textContent = `+${fmt(gain)} XP`;
+    el.classList.remove('up');
+    lvl.textContent = String(before.level);
+    fill.style.transition = 'none';
+    fill.style.transform = `scaleX(${before.into / before.need})`;
+    const ups$ = $('runUps');
+    ups$.innerHTML = '';
+    const toEnd = () => {
+      fill.style.transition = '';
+      fill.style.transform = `scaleX(${after.into / after.need})`;
+    };
+    setTimeout(() => {
+      if (ups.length) {
+        fill.style.transition = '';
+        fill.style.transform = 'scaleX(1)';
+        setTimeout(() => {
+          lvl.textContent = String(after.level);
+          el.classList.add('up');
+          this.audio.goal();
+          fill.style.transition = 'none';
+          fill.style.transform = 'scaleX(0)';
+          void fill.offsetWidth;
+          toEnd();
+          for (const u of ups) {
+            const li = document.createElement('li');
+            li.innerHTML = `<b>Level ${u.level}</b><span></span>`;
+            li.querySelector('span')!.textContent = rewardText(u.reward) + (u.reward.kind === 'crate' ? ' waiting in the menu' : '');
+            ups$.appendChild(li);
+          }
+        }, 650);
+      } else toEnd();
+    }, 450);
+  }
+
+  /** Missionen, die in diesem Lauf fertig wurden */
+  private showMissions() {
+    const el = $('runMissions');
+    el.innerHTML = '';
+    for (const m of this.runMissions) {
+      const li = document.createElement('li');
+      li.innerHTML = `<b>Mission</b><span></span><em>+${fmt(missionReward(m))}</em>`;
+      li.querySelector('span')!.textContent = missionText(m);
+      el.appendChild(li);
+    }
   }
 
   /** Fortschritt zur nächsten Kiste bzw. zum nächsten Board */

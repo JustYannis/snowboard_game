@@ -215,10 +215,15 @@ export class Hud {
     }
   }
 
-  goalDone(g: Goal) {
+  missionDone(text: string, reward: number) {
+    this.goalDone({ text, reward } as Goal, 'Mission!');
+  }
+
+  goalDone(g: Goal, label = 'Goal!') {
+    this.toast.classList.toggle('mission', label !== 'Goal!');
     this.toast.innerHTML = '';
     const top = document.createElement('b');
-    top.textContent = 'Goal!';
+    top.textContent = label;
     const t = document.createElement('span');
     t.textContent = g.text;
     const r = document.createElement('em');
