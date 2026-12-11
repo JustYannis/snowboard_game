@@ -3,3 +3,6 @@ dist/
 dist-crazygames/
 *.log
 .DS_Store
+.wrangler/
+.dev.vars
+stats-dashboard/config.php

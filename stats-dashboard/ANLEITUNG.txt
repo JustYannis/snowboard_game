@@ -1,0 +1,38 @@
+Spiel-Statistik für Shred Park und Shave the Yeti
+==================================================
+
+Eine PHP-Seite für dein Webhosting. Sie zeigt nach der Anmeldung:
+- wie viele Spieler in der letzten Stunde, in 24 Stunden und in 7 Tagen aktiv waren
+- neue Spieler, Läufe (Shred Park) bzw. verdiente Münzen (Yeti)
+- aktive Spieler pro Stunde (48 Stunden) und Werte pro Tag (14 Tage)
+- wer zuletzt gespielt hat und die Bestenliste
+
+Voraussetzungen
+---------------
+- PHP 7.4 oder neuer (fast jedes Webhosting hat das)
+- curl oder "allow_url_fopen" (ist fast immer an)
+- keine Datenbank nötig
+
+Hochladen
+---------
+1. Den ganzen Ordner (index.php, config.php, assets/, .htaccess) per FTP
+   oder Dateimanager auf dein Webhosting laden, z. B. in einen Ordner "stats".
+2. Im Browser öffnen, z. B. https://deine-domain.de/stats/
+3. Mit dem Passwort aus config.php anmelden.
+
+Passwort ändern
+---------------
+In config.php bei 'password' ein eigenes Passwort eintragen und die Datei
+wieder hochladen.
+
+Wichtig
+-------
+- config.php enthält das Passwort und die Schlüssel für die Server.
+  Nicht weitergeben. Wer die Schlüssel hat, kann die Statistik abrufen
+  (nur lesen, ändern kann man damit nichts).
+- Die Seite ist für Suchmaschinen gesperrt (noindex).
+- Die Zahlen werden 60 Sekunden zwischengespeichert. "Aktualisieren"
+  holt sie sofort neu. Die Seite lädt sich jede Minute selbst neu.
+- Stunden, Tage und neue Spieler werden erst seit Einrichtung der Statistik
+  gezählt (11.12.2026, Mittag). Davor gibt es nur die Spielerliste.
+- Uhrzeiten in deutscher Zeit (Europe/Berlin), änderbar in config.php.

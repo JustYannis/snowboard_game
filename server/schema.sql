@@ -9,7 +9,8 @@ CREATE TABLE IF NOT EXISTS players (
   best_day INTEGER NOT NULL DEFAULT 0,
   day TEXT NOT NULL DEFAULT '',   -- Tag (UTC), z. B. 2026-12-10
   runs INTEGER NOT NULL DEFAULT 0,
-  last_ts INTEGER NOT NULL DEFAULT 0
+  last_ts INTEGER NOT NULL DEFAULT 0,
+  first_ts INTEGER NOT NULL DEFAULT 0  -- erste Meldung (0 = vor Beginn der Statistik)
 );
 CREATE INDEX IF NOT EXISTS players_all ON players (best_all DESC);
 CREATE INDEX IF NOT EXISTS players_week ON players (week, best_week DESC);
@@ -19,4 +20,14 @@ CREATE INDEX IF NOT EXISTS players_day ON players (day, best_day DESC);
 CREATE TABLE IF NOT EXISTS hits (
   k TEXT PRIMARY KEY,
   n INTEGER NOT NULL
+);
+
+-- Statistik je Stunde (für die Statistik-Seite)
+CREATE TABLE IF NOT EXISTS hourly (
+  h INTEGER PRIMARY KEY,               -- Stunde seit 1970 (UTC)
+  players INTEGER NOT NULL DEFAULT 0,  -- verschiedene Spieler mit Lauf in dieser Stunde
+  newp INTEGER NOT NULL DEFAULT 0,     -- davon zum ersten Mal dabei
+  subs INTEGER NOT NULL DEFAULT 0,     -- gemeldete Läufe
+  amount INTEGER NOT NULL DEFAULT 0,   -- Summe der Punkte
+  best INTEGER NOT NULL DEFAULT 0      -- bester Lauf
 );

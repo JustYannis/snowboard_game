@@ -1,6 +1,7 @@
 // Bestenliste für Shred Park (Cloudflare Worker + D1).
 //   GET  /top?period=all|week|day&me=<pub>  -> { top: [{ name, score, pub }], me: { rank, score } | null }
 //   POST /submit { pid, token?, score, secs } -> { ok, pub, name }
+//   GET  /stats (Header x-stats-key)           -> Zahlen für die Statistik-Seite (nur mit Schlüssel)
 // Namen: CrazyGames-Name aus dem geprüften Anmelde-Nachweis (RS256, JWKS von CrazyGames),
 // sonst "Rider" + 4 Ziffern aus der Gast-Kennung. Freie Namen werden nie übernommen.
 
@@ -10,6 +11,8 @@ export interface Env {
   MAX_SCORE?: string;
   /** geheimer Zusatz für die öffentlichen Kennungen (wrangler secret put SALT) */
   SALT?: string;
+  /** Schlüssel für GET /stats (wrangler secret put STATS_KEY) */
+  STATS_KEY?: string;
   /** nur für Tests: andere Schlüssel-Adresse */
   CG_JWKS_URL?: string;
 }
@@ -21,6 +24,7 @@ const MAX_PER_SEC = 2500;
 const PLAYER_GAP_MS = 20_000;
 const IP_WINDOW_MS = 10 * 60_000;
 const IP_MAX = 30;
+const HOUR_MS = 3600_000;
 
 const CORS = {
   'access-control-allow-origin': '*',
@@ -164,9 +168,12 @@ async function submit(req: Request, env: Env) {
   if (prev && now - prev.last_ts < PLAYER_GAP_MS) return json({ error: 'slow down' }, 429);
 
   const wk = weekKey(now), dy = dayKey(now);
-  await env.DB.prepare(
-    `INSERT INTO players (pid, pub, name, best_all, best_week, week, best_day, day, runs, last_ts)
-     VALUES (?1, ?2, ?3, ?4, ?4, ?5, ?4, ?6, 1, ?7)
+  const hour = Math.floor(now / HOUR_MS);
+  const newInHour = !prev || Math.floor(prev.last_ts / HOUR_MS) !== hour ? 1 : 0;
+  await env.DB.batch([
+    env.DB.prepare(
+    `INSERT INTO players (pid, pub, name, best_all, best_week, week, best_day, day, runs, last_ts, first_ts)
+     VALUES (?1, ?2, ?3, ?4, ?4, ?5, ?4, ?6, 1, ?7, ?7)
      ON CONFLICT(pid) DO UPDATE SET
        name = ?3,
        best_all = MAX(best_all, ?4),
@@ -176,10 +183,53 @@ async function submit(req: Request, env: Env) {
        day = ?6,
        runs = runs + 1,
        last_ts = ?7`,
-  )
-    .bind(pid, pub, name, score, wk, dy, now)
-    .run();
+    ).bind(pid, pub, name, score, wk, dy, now),
+    // Stunden-Statistik: aktive Spieler, neue Spieler, Läufe, Punkte
+    env.DB.prepare(
+      `INSERT INTO hourly (h, players, newp, subs, amount, best) VALUES (?1, ?2, ?3, 1, ?4, ?4)
+       ON CONFLICT(h) DO UPDATE SET players = players + ?2, newp = newp + ?3, subs = subs + 1, amount = amount + ?4, best = MAX(best, ?4)`,
+    ).bind(hour, newInHour, prev ? 0 : 1, score),
+  ]);
   return json({ ok: true, pub, name });
+}
+
+/** Schlüssel vergleichen, ohne dass die Laufzeit etwas verrät */
+async function keyOk(given: string, want: string | undefined) {
+  if (!want) return false;
+  const enc = new TextEncoder();
+  const [a, b] = await Promise.all([crypto.subtle.digest('SHA-256', enc.encode(given)), crypto.subtle.digest('SHA-256', enc.encode(want))]);
+  return crypto.subtle.timingSafeEqual(a, b);
+}
+
+/** Zahlen für die Statistik-Seite: nur mit Schlüssel, Kennungen bleiben auf dem Server */
+async function stats(req: Request, env: Env) {
+  if (!(await keyOk(req.headers.get('x-stats-key') || '', env.STATS_KEY))) return json({ error: 'forbidden' }, 403);
+  const now = Date.now(), hour = Math.floor(now / HOUR_MS);
+  const [tot, act, hours, top, recent] = await env.DB.batch([
+    env.DB.prepare(`SELECT COUNT(*) AS players, COALESCE(SUM(pid LIKE 'cg:%'), 0) AS cg, COALESCE(SUM(runs), 0) AS runs, COALESCE(MAX(best_all), 0) AS best FROM players`),
+    env.DB.prepare(
+      `SELECT COALESCE(SUM(last_ts > ?1), 0) AS h1, COALESCE(SUM(last_ts > ?2), 0) AS h24, COALESCE(SUM(last_ts > ?3), 0) AS d7,
+              COALESCE(SUM(first_ts > ?2), 0) AS new24, COALESCE(SUM(first_ts > ?3), 0) AS new7 FROM players`,
+    ).bind(now - HOUR_MS, now - 24 * HOUR_MS, now - 168 * HOUR_MS),
+    env.DB.prepare('SELECT h, players, newp, subs, amount, best FROM hourly WHERE h > ?1 ORDER BY h').bind(hour - 24 * 31),
+    env.DB.prepare(`SELECT name, best_all AS score, runs, last_ts, first_ts, pid LIKE 'cg:%' AS cg FROM players ORDER BY best_all DESC, last_ts ASC LIMIT 10`),
+    env.DB.prepare(`SELECT name, best_all AS score, runs, last_ts, first_ts, pid LIKE 'cg:%' AS cg FROM players ORDER BY last_ts DESC LIMIT 25`),
+  ]);
+  const since = await env.DB.prepare('SELECT MIN(h) AS h FROM hourly').first<{ h: number | null }>();
+  return json(
+    {
+      game: 'shred-park',
+      now,
+      tracking_since: since?.h != null ? since.h * HOUR_MS : null,
+      totals: tot.results[0],
+      active: act.results[0],
+      hours: hours.results,
+      top: top.results,
+      recent: recent.results,
+    },
+    200,
+    { 'cache-control': 'no-store' },
+  );
 }
 
 export default {
@@ -189,6 +239,7 @@ export default {
     try {
       if (req.method === 'GET' && url.pathname === '/top') return await top(env, url);
       if (req.method === 'POST' && url.pathname === '/submit') return await submit(req, env);
+      if (req.method === 'GET' && url.pathname === '/stats') return await stats(req, env);
       return json({ error: 'not found' }, 404);
     } catch (e) {
       console.error(e);

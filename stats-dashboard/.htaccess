@@ -1,0 +1,10 @@
+# config.php nie direkt ausliefern (PHP gibt dort ohnehin nichts aus, das ist nur die zweite Sicherung)
+<IfModule mod_authz_core.c>
+  <Files "config.php">
+    Require all denied
+  </Files>
+  <Files "config.example.php">
+    Require all denied
+  </Files>
+</IfModule>
+DirectoryIndex index.php
