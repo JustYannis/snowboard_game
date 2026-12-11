@@ -22,7 +22,7 @@ export function levelOf(xp: number) {
 
 /** XP für einen fertigen Lauf: fürs Ankommen, für Ziele und für die Punkte (gedeckelt) */
 export function runXp(total: number, goals: number) {
-  return 50 + goals * 25 + Math.min(220, Math.round(total / 150));
+  return 50 + goals * 25 + Math.min(220, Math.round(total / 75));
 }
 
 export type Reward = { kind: 'points'; n: number } | { kind: 'crate'; id: string; name: string };
@@ -35,7 +35,7 @@ export function levelReward(L: number): Reward {
   if (L % 10 === 0) return crate('c_summit');
   if (L % 5 === 0) return crate('c_pro');
   if (L % 2 === 0) return crate('c_basic');
-  return { kind: 'points', n: 1000 + L * 250 };
+  return { kind: 'points', n: 600 + L * 150 };
 }
 
 export const rewardText = (r: Reward) => (r.kind === 'points' ? `${fmt(r.n)} flakes` : r.name);
@@ -59,15 +59,15 @@ const TARGETS: Record<MissionKind, number[]> = {
   spins: [3, 6, 10, 15, 20, 30],
   flips: [5, 10, 15, 25, 35, 50],
   flakes: [60, 120, 200, 280, 380, 500],
-  fire: [2, 4, 6, 9, 12, 16],
+  fire: [1, 2, 4, 6, 8, 10],
   goals: [6, 10, 15, 20, 30, 40],
   pipeAirs: [8, 15, 25, 40, 60, 80],
   perfect: [15, 30, 50, 80, 120, 160],
-  combo: [3000, 5000, 8000, 12000, 16000, 20000],
-  runScore: [15000, 25000, 35000, 45000, 60000, 80000],
+  combo: [2000, 3000, 4500, 6000, 8000, 10000],
+  runScore: [8000, 12000, 16000, 20000, 26000, 32000],
 };
 const MAX_KINDS: MissionKind[] = ['combo', 'runScore'];
-const REWARD = [2500, 4000, 6000, 9000, 13000, 18000];
+const REWARD = [1500, 2500, 3500, 5000, 7500, 10000];
 export const MISSION_XP = 100;
 
 export function missionText(m: Mission) {
@@ -134,12 +134,12 @@ export function bumpMission(s: SaveData, k: MissionKind, v = 1): Mission[] {
 
 /** Belohnung für Tag 1..7 der Serie (danach wieder von vorn, die Serie zählt weiter) */
 export const DAILY: Reward[] = [
-  { kind: 'points', n: 1000 },
-  { kind: 'points', n: 2000 },
+  { kind: 'points', n: 600 },
+  { kind: 'points', n: 1200 },
   crate('c_basic'),
-  { kind: 'points', n: 4000 },
+  { kind: 'points', n: 2500 },
   crate('c_pro'),
-  { kind: 'points', n: 6000 },
+  { kind: 'points', n: 4000 },
   crate('c_summit'),
 ];
 
@@ -164,7 +164,7 @@ export const dailyIndex = (streak: number) => (Math.max(1, streak) - 1) % 7;
 
 /** Jede Stufe verlängert die Strecke bis zum Ziel */
 export const RUN_STEP = 150;
-export const RUN_PRICES = [6000, 15000, 35000, 70000, 140000];
+export const RUN_PRICES = [4000, 10000, 22000, 45000, 90000];
 export const runLength = (lvl: number) => FINISH_S + Math.max(0, Math.min(RUN_PRICES.length, lvl)) * RUN_STEP;
 /** grob in Sekunden (für die Anzeige) */
 export const RUN_SECS = 9;
