@@ -218,15 +218,14 @@ export class TrickRunner {
     // Punkte: Drehungen und Saltos zählen am meisten, Grabs nach Haltezeit, dazu Flugzeit.
     // Kombinationen geben einen Bonus (Spin + Flip + Grab in einem Sprung)
     const turns = deg / 360;
-    let pts = T * 40 + turns * 180 + turns * turns * 40 + flips * 320 + flips * flips * 60 + (grabbed ? 60 + this.grabTime * 160 : 0);
+    let pts = T * 30 + turns * 150 + turns * turns * 30 + flips * 260 + flips * flips * 40 + (grabbed ? 50 + this.grabTime * 120 : 0);
     const parts = (deg >= 360 ? 1 : 0) + (flips > 0 ? 1 : 0) + (grabbed ? 1 : 0);
-    if (parts >= 2) pts *= parts === 3 ? 1.6 : 1.3;
-    if (plan.big) pts *= 1.35;
+    if (parts >= 2) pts *= parts === 3 ? 1.4 : 1.2;
+    if (plan.big) pts *= 1.25;
     // Sprung aus dem Stand (flacher Schnee) zählt weniger als Schanze, Pipe oder Rail
     if (plan.kind === 'ollie') pts *= 0.5;
-    pts *= 1.1;
     const perfect = !bail && !sketchy && onLandingZone && T > 0.5 && impact < 9 + 2 * T;
-    if (perfect) pts *= 1.25;
+    if (perfect) pts *= 1.2;
     if (sketchy) pts *= 0.5;
     if (bail) pts = 0;
     this.plan = null;

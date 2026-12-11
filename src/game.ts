@@ -25,23 +25,23 @@ import { LbPanel } from './ui/lbpanel';
 const $ = (id: string) => document.getElementById(id)!;
 const fmt = (n: number) => Math.round(n).toLocaleString('en-US');
 /** Combo läuft am Boden so lange, bis der nächste Trick kommen muss */
-const COMBO_T = 2.4;
-/** Multiplikator: +0,5 pro neuem Trick in der Combo, höchstens ×4 */
-const MULT_STEP = 0.5;
-const MULT_MAX = 4;
+const COMBO_T = 2.0;
+/** Multiplikator: +0,3 pro neuem Trick in der Combo, höchstens ×3 */
+const MULT_STEP = 0.3;
+const MULT_MAX = 3;
 /** Nach so vielen Tricks wird die Combo automatisch gesichert (MAX COMBO) */
 const COMBO_MAX = 8;
 /** Derselbe Trick nochmal in einer Combo: weniger Punkte, zählt nicht für den Multiplikator */
 const REPEAT = [1, 0.5, 0.25, 0.1];
 /** Hype: gesicherte Combo-Punkte füllen die Leiste, voll = ON FIRE */
-const HYPE_FILL = 6000;
+const HYPE_FILL = 7000;
 const FIRE_T = 8;
-const FIRE_MULT = 2;
+const FIRE_MULT = 1.5;
 const FIRE_TRAIL = [0xffd21f, 0xff8a1f, 0xff3d2e];
 /** Gratis-Kiste per Werbe-Video höchstens alle 4 Minuten */
 const FREE_CRATE_GAP = 4 * 60_000;
 /** Punkte für einen Grind: Grundwert plus Dauer, gedeckelt */
-const grindPts = (t: number) => Math.round((80 + Math.min(t, 3) * 200) / 10) * 10;
+const grindPts = (t: number) => Math.round((50 + Math.min(t, 3) * 130) / 10) * 10;
 
 export class Game {
   renderer: THREE.WebGLRenderer;
@@ -874,9 +874,9 @@ export class Game {
     this.hud.fire(false);
   }
 
-  /** Combo-Multiplikator: ×1, ×1.5, ×2 … bis ×4 */
+  /** Combo-Multiplikator: ×1, ×1.3, ×1.6 … bis ×3 */
   comboMult(n = this.combo.n) {
-    return Math.max(1, Math.min(MULT_MAX, 1 + (n - 1) * MULT_STEP));
+    return Math.round(Math.max(1, Math.min(MULT_MAX, 1 + (n - 1) * MULT_STEP)) * 10) / 10;
   }
 
   private doBail(reason: string) {
@@ -1095,7 +1095,7 @@ export class Game {
         this.flakeChain = this.flakeT < 1.3 ? this.flakeChain + 1 : 0;
         this.flakeT = 0;
         this.run.flakes++;
-        const v = (10 + Math.min(10, this.flakeChain) * 2) * (this.fireT > 0 ? FIRE_MULT : 1);
+        const v = Math.round((5 + Math.min(10, this.flakeChain)) * (this.fireT > 0 ? FIRE_MULT : 1));
         this.run.pts += v;
         this.save.points += v;
         this.hud.setScore(this.run.pts + this.run.goalPts);

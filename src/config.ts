@@ -14,11 +14,11 @@ export interface BoardTier {
 
 export const BOARDS: BoardTier[] = [
   { name: 'Rental Plank', price: 0, speed: 0, pop: 0, spin: 0 },
-  { name: 'Park Twin', price: 10000, speed: 0.15, pop: 0.2, spin: 0.2 },
-  { name: 'Butter Stick', price: 35000, speed: 0.3, pop: 0.35, spin: 0.45 },
-  { name: 'Pipe Slayer', price: 100000, speed: 0.5, pop: 0.55, spin: 0.6 },
-  { name: 'Big Air Beast', price: 250000, speed: 0.7, pop: 0.8, spin: 0.75 },
-  { name: 'Cloud Nine', price: 600000, speed: 1, pop: 1, spin: 1 },
+  { name: 'Park Twin', price: 6000, speed: 0.15, pop: 0.2, spin: 0.2 },
+  { name: 'Butter Stick', price: 20000, speed: 0.3, pop: 0.35, spin: 0.45 },
+  { name: 'Pipe Slayer', price: 60000, speed: 0.5, pop: 0.55, spin: 0.6 },
+  { name: 'Big Air Beast', price: 150000, speed: 0.7, pop: 0.8, spin: 0.75 },
+  { name: 'Cloud Nine', price: 360000, speed: 1, pop: 1, spin: 1 },
 ];
 
 /** Seltenheit = Pisten-Schwierigkeit. color = Akzent (Leuchten, Balken), mark = Farbe des Symbols */
@@ -112,9 +112,9 @@ export const STARTER = ['b_basic', 'o_basic', 't_basic'];
 
 export interface Crate { id: string; name: string; price: number; color: string; blurb: string; weights: Record<Rarity, number> }
 export const CRATES: Crate[] = [
-  { id: 'c_basic', name: 'Powder Crate', price: 5000, color: '#7CC4FF', blurb: 'Mostly easy runs, now and then a black.', weights: { common: 58, uncommon: 27, rare: 11, epic: 3.2, legendary: 0.7, mythic: 0.1 } },
-  { id: 'c_pro', name: 'Pro Crate', price: 15000, color: '#FF5B14', blurb: 'Better odds on blacks and double blacks.', weights: { common: 22, uncommon: 36, rare: 27, epic: 11, legendary: 3.4, mythic: 0.6 } },
-  { id: 'c_summit', name: 'Summit Crate', price: 40000, color: '#F5B700', blurb: 'No bunny hills. Best shot at gold.', weights: { common: 0, uncommon: 20, rare: 40, epic: 26, legendary: 11, mythic: 3 } },
+  { id: 'c_basic', name: 'Powder Crate', price: 3000, color: '#7CC4FF', blurb: 'Mostly easy runs, now and then a black.', weights: { common: 58, uncommon: 27, rare: 11, epic: 3.2, legendary: 0.7, mythic: 0.1 } },
+  { id: 'c_pro', name: 'Pro Crate', price: 9000, color: '#FF5B14', blurb: 'Better odds on blacks and double blacks.', weights: { common: 22, uncommon: 36, rare: 27, epic: 11, legendary: 3.4, mythic: 0.6 } },
+  { id: 'c_summit', name: 'Summit Crate', price: 24000, color: '#F5B700', blurb: 'No bunny hills. Best shot at gold.', weights: { common: 0, uncommon: 20, rare: 40, epic: 26, legendary: 11, mythic: 3 } },
 ];
 
 /** Mehrere auf einmal: Anzahl und Preis-Faktor (10er zahlt 9) */

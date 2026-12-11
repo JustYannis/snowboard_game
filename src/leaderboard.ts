@@ -97,7 +97,7 @@ export class Leaderboard {
       const res = await fetch(URL_BASE + '/submit', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ pid: this.st.pid, token, score, secs: Math.round(secs * 10) / 10, v: 2 }),
+        body: JSON.stringify({ pid: this.st.pid, token, score, secs: Math.round(secs * 10) / 10, v: 3 }),
       });
       if (!res.ok) return;
       const d = await res.json();

@@ -27,7 +27,7 @@ export interface SaveData {
 }
 
 export const SAVE_KEY = 'shred-park-v1';
-export const SCORE_VER = 2;
+export const SCORE_VER = 3;
 
 let remote: ((json: string) => void) | null = null;
 export function setRemoteSave(fn: (json: string) => void) {
@@ -72,7 +72,7 @@ export function parseSave(raw: string | null): SaveData {
       if (Array.isArray(out[k]) ? Array.isArray(v) : typeof v === typeof out[k]) (out as unknown as Record<string, unknown>)[k] = v;
     }
     for (const s of STARTER) if (!out.owned.includes(s)) out.owned.push(s);
-    // neue Punktewertung (v2): alte Bestwerte sind nicht vergleichbar
+    // neue Punktewertung (v3): alte Bestwerte sind nicht vergleichbar
     if (out.scoreVer < SCORE_VER) {
       out.bestRun = 0;
       out.scoreVer = SCORE_VER;
