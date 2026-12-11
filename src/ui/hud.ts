@@ -123,7 +123,7 @@ export class Hud {
     if (o.perfect || o.sketchy || o.repeat || o.fire) {
       const f = document.createElement('div');
       f.className = 'p-perf';
-      f.textContent = [o.fire ? 'On fire ×2' : '', o.repeat ? 'Repeat' : '', o.perfect ? 'Perfect!' : o.sketchy ? 'Sketchy' : ''].filter(Boolean).join(' · ');
+      f.textContent = [o.fire ? 'On fire ×1.5' : '', o.repeat ? 'Repeat' : '', o.perfect ? 'Perfect!' : o.sketchy ? 'Sketchy' : ''].filter(Boolean).join(' · ');
       el.appendChild(f);
     }
     this.pops.appendChild(el);
@@ -163,7 +163,7 @@ export class Hud {
   fire(on: boolean) {
     this.hypeEl.classList.toggle('fire', on);
     if (!on) return;
-    this.trick('On fire!', 'Points ×2', { big: true });
+    this.trick('On fire!', 'Points ×1.5', { big: true });
     (this.pops.lastElementChild as HTMLElement | null)?.classList.add('fire');
   }
 
