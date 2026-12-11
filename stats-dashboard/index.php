@@ -247,7 +247,22 @@ if ($d) {
         $dayBars[] = ['v' => $v, 'label' => weekday($day['ts']) . ' ' . date('j.', $day['ts']), 'tip' => $tip, 'partial' => $day['ts'] === $today, 'none' => $none, 'minor' => (count($dayBars) % 2) === 0];
     }
 
-    $view = compact('nowMs', 'since', 'hourBars', 'dayBars', 'sum24');
+    // Trichter: wie viele Geräte erreichen welchen Schritt (heute und letzte 7 Tage, UTC-Tage)
+    $steps = $isYeti
+        ? ['open' => 'Spiel geöffnet', 'play' => 'Angefangen zu rasieren', 'sale1' => 'Erster Verkauf', 'buy1' => 'Erstes Upgrade gekauft', 't5' => '5 Minuten gespielt', 'sale10' => '10 Verkäufe', 't15' => '15 Minuten gespielt', 't30' => '30 Minuten gespielt']
+        : ['open' => 'Spiel geöffnet', 'play' => 'Losgefahren', 'run1' => 'Erster Lauf im Ziel', 'run3' => '3 Läufe', 't5' => '5 Minuten gespielt', 'run10' => '10 Läufe', 't15' => '15 Minuten gespielt', 't30' => '30 Minuten gespielt'];
+    $todayKey = gmdate('Y-m-d', intdiv($nowMs, 1000));
+    $weekFrom = gmdate('Y-m-d', intdiv($nowMs, 1000) - 6 * 86400);
+    $fToday = []; $fWeek = []; $backDays = [];
+    foreach ($d['funnel'] ?? [] as $r) {
+        $k = (string)$r['ev']; $n = (int)$r['n']; $day = (string)$r['day'];
+        if ($k === 'back') { $backDays[$day] = $n; }
+        if ($day === $todayKey) $fToday[$k] = ($fToday[$k] ?? 0) + $n;
+        if ($day >= $weekFrom) $fWeek[$k] = ($fWeek[$k] ?? 0) + $n;
+    }
+    $funnel = compact('steps', 'fToday', 'fWeek', 'backDays', 'todayKey', 'weekFrom');
+
+    $view = compact('nowMs', 'since', 'hourBars', 'dayBars', 'sum24', 'funnel');
 }
 
 $updated = $res['at'] ? date('H:i', $res['at']) : '–';
@@ -303,6 +318,31 @@ $updated = $res['at'] ? date('H:i', $res['at']) : '–';
         <div><dt>Bester Lauf</dt><dd><?= n($t['best']) ?></dd></div>
       <?php endif; ?>
     </dl>
+  </section>
+
+  <?php $f = $view['funnel']; $base = max(1, (int)($f['fWeek']['open'] ?? 0)); $baseT = max(1, (int)($f['fToday']['open'] ?? 0)); ?>
+  <section class="block funnel">
+    <h2>Wo hören die Spieler auf? <span>neue Geräte, letzte 7 Tage</span></h2>
+    <?php if (empty($f['fWeek'])): ?>
+      <p class="empty">Noch keine Daten. Gezählt wird ab dem Spiel-Update mit dem Zähler.</p>
+    <?php else: ?>
+    <table class="steps">
+      <thead><tr><th>Schritt</th><th class="bar-col"><span class="sr">Anteil</span></th><th class="num">7 Tage</th><th class="num">Anteil</th><th class="num">Heute</th></tr></thead>
+      <tbody>
+      <?php foreach ($f['steps'] as $k => $label): $n = (int)($f['fWeek'][$k] ?? 0); $pct = min(100, $n / $base * 100); $nt = (int)($f['fToday'][$k] ?? 0); ?>
+        <tr>
+          <td><?= e($label) ?></td>
+          <td class="bar-col"><div class="hbar" title="<?= e(number_format($pct, 0, ',', '.')) ?> % von „Spiel geöffnet“"><i style="width:<?= round($pct, 1) ?>%"></i></div></td>
+          <td class="num"><?= n($n) ?></td>
+          <td class="num"><?= $k === 'open' ? '100&nbsp;%' : e(number_format($pct, 0, ',', '.')) . '&nbsp;%' ?></td>
+          <td class="num muted"><?= n($nt) ?></td>
+        </tr>
+      <?php endforeach; ?>
+      </tbody>
+    </table>
+    <p class="foot">Jedes Gerät zählt pro Schritt nur einmal. Spieler, die das Spiel schon vor dem Zähler hatten, sind nicht dabei.
+      Wiedergekommen an einem anderen Tag: <b><?= n($f['backDays'][$f['todayKey']] ?? 0) ?></b> heute, <b><?= n(array_sum(array_filter($f['backDays'], fn($v, $day) => $day >= $f['weekFrom'], ARRAY_FILTER_USE_BOTH))) ?></b> in 7 Tagen.</p>
+    <?php endif; ?>
   </section>
 
   <section class="block">

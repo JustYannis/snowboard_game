@@ -21,6 +21,7 @@ import { load, save, SaveData } from './save';
 import { clearThumbs, setOutfitRenderer } from './rider/boardart';
 import { RiderRig } from './rider/rig';
 import { Ads, BannerSize } from './ads';
+import { Funnel } from './funnel';
 import { Leaderboard } from './leaderboard';
 import { LbPanel } from './ui/lbpanel';
 
@@ -62,6 +63,8 @@ export class Game {
   hud = new Hud();
   ads = new Ads();
   lb = new Leaderboard();
+  /** Trichter-Statistik (wo hören Spieler auf?) */
+  private funnel: Funnel | null = null;
   lbPanel = new LbPanel(this.lb);
   menu: Menu;
   save: SaveData;
@@ -341,6 +344,7 @@ export class Game {
 
   async boot() {
     await this.ads.init();
+    this.funnel = new Funnel(this.save.runs > 0);
     // CrazyGames-Name für die Bestenliste (Gäste: "Rider" + Ziffern)
     this.lb.setUser(await this.ads.userName(), () => this.ads.userToken());
     this.ads.onAuth((name) => {
@@ -699,6 +703,7 @@ export class Game {
     const ph = this.rider.phys;
     ph.push(ph.cruise * 0.8);
     this.audio.whoosh();
+    this.funnel?.hit('play');
     this.ads.gameplay(true);
     if (!this.tut.steer && this.save.runs < 2) {
       this.tut.steer = true;
@@ -1193,6 +1198,7 @@ export class Game {
   }
 
   private rideFrame(dt: number, dtReal: number) {
+    if (!this.finished) this.funnel?.tick(dtReal);
     const ph = this.rider.phys;
     const pos = ph.pos;
     // Spur und Spray
@@ -1315,6 +1321,7 @@ export class Game {
     this.endFire();
     this.goals.finish();
     this.save.runs++;
+    for (const n of [1, 3, 10]) if (this.save.runs >= n) this.funnel?.hit('run' + n);
     this.rodeOn = localDay();
     this.mission('runs');
     this.mission('runScore', this.run.pts + this.run.goalPts);
@@ -1366,7 +1373,9 @@ export class Game {
       const above = v.rows.filter((x) => !x.me && x.score > total);
       if (above.length === 0 && v.rows.length > 0) this.nearLine('<b>#1</b> today!');
       else if (above.length < 10) this.nearLine(`<b>${fmt(above[above.length - 1].score - total)}</b> short of <b>#${above.length}</b> today`);
-      else this.nearLine(`<b>${fmt(above[9].score - total)}</b> short of the top 10 today`);
+      else if (above[9].score - total <= Math.max(1500, total * 0.25)) this.nearLine(`<b>${fmt(above[9].score - total)}</b> short of the top 10 today`);
+      // weit weg von den Top 10: lieber den eigenen Platz zeigen als einen entmutigenden Abstand
+      else if (v.me) this.nearLine(`You're <b>#${v.me.rank}</b> today. Ride again to climb!`);
     });
     $('runTitle').textContent = best ? 'New best!' : 'Finish!';
     $('runTitle').classList.toggle('best', best);

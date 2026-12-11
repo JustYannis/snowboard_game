@@ -8,7 +8,8 @@ const fmt = (n: number) => Math.round(n).toLocaleString('en-US');
 // ---------------------------------------------------------------- Level
 
 /** XP für den Schritt von Level L auf L+1 */
-export const xpNeed = (L: number) => 300 + (L - 1) * 120;
+// Level 1 -> 2 schon nach dem ersten Lauf: gleich eine Belohnung (Kiste) zum Weiterspielen
+export const xpNeed = (L: number) => (L === 1 ? 50 : 300 + (L - 1) * 120);
 
 /** Level und XP im aktuellen Level aus der XP-Summe */
 export function levelOf(xp: number) {

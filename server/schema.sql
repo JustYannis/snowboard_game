@@ -31,3 +31,11 @@ CREATE TABLE IF NOT EXISTS hourly (
   amount INTEGER NOT NULL DEFAULT 0,   -- Summe der Punkte
   best INTEGER NOT NULL DEFAULT 0      -- bester Lauf
 );
+
+-- Trichter: wie viele Geräte erreichen welchen Schritt (je Tag, UTC)
+CREATE TABLE IF NOT EXISTS funnel (
+  day TEXT NOT NULL,
+  ev TEXT NOT NULL,
+  n INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY (day, ev)
+);

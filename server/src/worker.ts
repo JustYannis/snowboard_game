@@ -1,6 +1,7 @@
 // Bestenliste für Shred Park (Cloudflare Worker + D1).
 //   GET  /top?period=all|week|day&me=<pub>  -> { top: [{ name, score, pub }], me: { rank, score } | null }
 //   POST /submit { pid, token?, score, secs } -> { ok, pub, name }
+//   POST /event { ev }                         -> zählt Schritte im Spiel (einmal je Gerät, z. B. erster Lauf)
 //   GET  /stats (Header x-stats-key)           -> Zahlen für die Statistik-Seite (nur mit Schlüssel)
 // Namen: CrazyGames-Name aus dem geprüften Anmelde-Nachweis (RS256, JWKS von CrazyGames),
 // sonst "Rider" + 4 Ziffern aus der Gast-Kennung. Freie Namen werden nie übernommen.
@@ -25,6 +26,9 @@ const PLAYER_GAP_MS = 20_000;
 const IP_WINDOW_MS = 10 * 60_000;
 const IP_MAX = 30;
 const HOUR_MS = 3600_000;
+/** Schritte, die das Spiel melden darf (je Gerät einmal, "back" einmal je Tag) */
+const EVENTS = new Set(['open', 'play', 'run1', 'run3', 'run10', 't5', 't15', 't30', 'back']);
+const EV_IP_MAX = 60;
 
 const CORS = {
   'access-control-allow-origin': '*',
@@ -193,6 +197,25 @@ async function submit(req: Request, env: Env) {
   return json({ ok: true, pub, name });
 }
 
+/** Ein Schritt im Spiel (Trichter): je Tag und Schritt nur ein Zähler, keine Kennung wird gespeichert */
+async function event(req: Request, env: Env) {
+  let body: { ev?: unknown };
+  try {
+    body = await req.json();
+  } catch {
+    return json({ error: 'bad json' }, 400);
+  }
+  const ev = typeof body.ev === 'string' ? body.ev : '';
+  if (!EVENTS.has(ev)) return json({ error: 'ev' }, 422);
+  const now = Date.now();
+  const ip = req.headers.get('cf-connecting-ip') || 'x';
+  const ipKey = 'ev:' + (await sha(ip + (env.SALT || ''))).slice(0, 16) + ':' + Math.floor(now / IP_WINDOW_MS);
+  const hit = await env.DB.prepare('INSERT INTO hits (k, n) VALUES (?1, 1) ON CONFLICT(k) DO UPDATE SET n = n + 1 RETURNING n').bind(ipKey).first<{ n: number }>();
+  if ((hit?.n ?? 0) > EV_IP_MAX) return json({ error: 'slow down' }, 429);
+  await env.DB.prepare('INSERT INTO funnel (day, ev, n) VALUES (?1, ?2, 1) ON CONFLICT(day, ev) DO UPDATE SET n = n + 1').bind(dayKey(now), ev).run();
+  return json({ ok: true });
+}
+
 /** Schlüssel vergleichen, ohne dass die Laufzeit etwas verrät */
 async function keyOk(given: string, want: string | undefined) {
   if (!want) return false;
@@ -216,6 +239,7 @@ async function stats(req: Request, env: Env) {
     env.DB.prepare(`SELECT name, best_all AS score, runs, last_ts, first_ts, pid LIKE 'cg:%' AS cg FROM players ORDER BY last_ts DESC LIMIT 25`),
   ]);
   const since = await env.DB.prepare('SELECT MIN(h) AS h FROM hourly').first<{ h: number | null }>();
+  const funnel = await env.DB.prepare('SELECT day, ev, n FROM funnel WHERE day >= ?1 ORDER BY day').bind(dayKey(now - 31 * 24 * HOUR_MS)).all<{ day: string; ev: string; n: number }>();
   return json(
     {
       game: 'shred-park',
@@ -226,6 +250,7 @@ async function stats(req: Request, env: Env) {
       hours: hours.results,
       top: top.results,
       recent: recent.results,
+      funnel: funnel.results,
     },
     200,
     { 'cache-control': 'no-store' },
@@ -240,6 +265,7 @@ export default {
       if (req.method === 'GET' && url.pathname === '/top') return await top(env, url);
       if (req.method === 'POST' && url.pathname === '/submit') return await submit(req, env);
       if (req.method === 'GET' && url.pathname === '/stats') return await stats(req, env);
+      if (req.method === 'POST' && url.pathname === '/event') return await event(req, env);
       return json({ error: 'not found' }, 404);
     } catch (e) {
       console.error(e);

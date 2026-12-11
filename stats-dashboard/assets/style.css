@@ -121,6 +121,18 @@ h2 span { font-weight: 400; color: var(--muted); margin-left: 6px; }
 }
 #tip b { font-weight: 600; display: block; }
 
+/* Trichter */
+.steps td { padding-top: 7px; padding-bottom: 7px; }
+.steps td:first-child { white-space: nowrap; padding-right: 18px; }
+.bar-col { width: 55%; }
+.hbar { height: 14px; background: var(--grid); border-radius: 0 4px 4px 0; overflow: hidden; }
+.hbar i { display: block; height: 100%; background: var(--accent); border-radius: 0 4px 4px 0; }
+.muted { color: var(--muted); }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+.funnel .empty { color: var(--faint); margin: 0; }
+@media (max-width: 640px) { .steps .bar-col { display: none; } .steps td:first-child { white-space: normal; } }
+.steps th, .steps td.num { white-space: nowrap; }
+
 /* Tabellen */
 .tables { display: grid; grid-template-columns: 1.25fr 1fr; gap: 48px; margin-top: 8px; }
 table { width: 100%; border-collapse: collapse; }
