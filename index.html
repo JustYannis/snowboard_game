@@ -46,13 +46,17 @@
       <div class="h-tip" id="hint"></div>
       <div class="h-goal" id="goalToast"></div>
       <div id="swipes"></div>
-      <div id="tutSwipe" aria-live="polite">
-        <div class="ts-hand"><i class="ts-arrow"></i></div>
-        <b>Swipe for a trick!</b>
-        <span class="touch-only">Sideways spin · up flip · down grab</span>
-        <span class="desktop-only"><kbd>←</kbd><kbd>→</kbd> spin <kbd>↑</kbd> flip <kbd>↓</kbd> grab</span>
+      <div id="tutAir" aria-live="polite">
+        <ol class="ta-steps">
+          <li data-k="1"><span class="ta-ic desktop-only"><kbd>←</kbd><kbd>→</kbd></span><span class="ta-ic touch-only"><i class="ta-sw h"></i></span><b>Spin</b></li>
+          <li data-k="2"><span class="ta-ic desktop-only"><kbd>↑</kbd></span><span class="ta-ic touch-only"><i class="ta-sw up"></i></span><b>Flip</b></li>
+          <li data-k="4"><span class="ta-ic desktop-only"><kbd>↓</kbd></span><span class="ta-ic touch-only"><i class="ta-sw down"></i></span><b>Grab</b></li>
+        </ol>
+        <p class="ta-say" id="tutSay"></p>
       </div>
     </div>
+
+    <div id="introTap" class="hidden"><b>Drop in!</b><span class="touch-only">Tap to start</span><span class="desktop-only">Press any key or click to start</span></div>
 
     <!-- Start -->
     <div id="menu">

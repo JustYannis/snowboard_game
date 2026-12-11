@@ -1,4 +1,8 @@
 // Alle Geräusche live mit WebAudio: Fahrtwind, Kanten-Scharren, Landung, Grind, Kisten-Ticks.
+// Dazu Musik im Menü (eine Datei, in Schleife, blendet beim Losfahren aus).
+import musicUrl from './assets/menu-music.mp3?url';
+
+const MUSIC_VOL = 0.32;
 
 export class Audio {
   ctx: AudioContext | null = null;
@@ -12,9 +16,56 @@ export class Audio {
   private grindGain!: GainNode;
   private grindFilter!: BiquadFilterNode;
 
+  // ---------------------------------------------------------------- Musik
+  private music: HTMLAudioElement | null = null;
+  private musicWant = false;
+  private musicVol = 0;
+  private musicTimer = 0;
+  private hidden = false;
+
+  /** Menü-Musik an/aus (weich ein- und ausblenden) */
+  setMusic(on: boolean) {
+    this.musicWant = on;
+    this.syncMusic();
+  }
+
+  /** Tab im Hintergrund: Musik anhalten */
+  setHidden(h: boolean) {
+    this.hidden = h;
+    this.syncMusic();
+  }
+
+  private syncMusic() {
+    const play = this.musicWant && !this.hidden && !!this.ctx;
+    if (play && !this.music) {
+      const el = new window.Audio(musicUrl);
+      el.loop = true;
+      el.preload = 'auto';
+      el.volume = 0;
+      this.music = el;
+    }
+    const el = this.music;
+    if (!el) return;
+    el.muted = this.silent;
+    const target = play ? MUSIC_VOL : 0;
+    if (play && el.paused) el.play().catch(() => {});
+    clearInterval(this.musicTimer);
+    this.musicTimer = window.setInterval(() => {
+      const step = target > this.musicVol ? 0.02 : -0.04;
+      this.musicVol = Math.max(0, Math.min(MUSIC_VOL, this.musicVol + step));
+      if ((step > 0 && this.musicVol >= target) || (step < 0 && this.musicVol <= target)) {
+        this.musicVol = target;
+        clearInterval(this.musicTimer);
+        if (target === 0) el.pause();
+      }
+      el.volume = this.musicVol;
+    }, 50);
+  }
+
   unlock() {
     if (this.ctx) {
       if (this.ctx.state === 'suspended') this.ctx.resume();
+      if (this.musicWant && this.music?.paused) this.syncMusic();
       return;
     }
     const AC = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
@@ -46,6 +97,7 @@ export class Audio {
     ({ g: this.windGain, filt: this.windFilter } = loop('lowpass', 400, 0.7));
     ({ g: this.carveGain, filt: this.carveFilter } = loop('bandpass', 1400, 0.9));
     ({ g: this.grindGain, filt: this.grindFilter } = loop('bandpass', 3200, 6));
+    this.syncMusic();
   }
 
   private adMute = false;
@@ -58,6 +110,7 @@ export class Audio {
 
   private applyGain() {
     if (this.ctx) this.master.gain.setTargetAtTime(this.silent ? 0 : 0.75, this.ctx.currentTime, 0.05);
+    if (this.music) this.music.muted = this.silent;
   }
 
   setMuted(m: boolean) {

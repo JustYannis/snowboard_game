@@ -23,6 +23,8 @@ export interface SaveData {
   freeCrateAt: number;
   /** schon einmal per Wischen in der Luft getrickst (Tutorial) */
   swiped: number;
+  /** Luft-Tutorial: erledigte Schritte als Bits (1 Spin, 2 Flip, 4 Grab) */
+  tutAir: number;
   /** Fassung der Punktewertung; neue Wertung = Bestwert neu */
   scoreVer: number;
   /** Fahrer-XP insgesamt (Level wird daraus berechnet) */
@@ -64,6 +66,7 @@ export const DEFAULT_SAVE: SaveData = {
   pipeAirs: 0,
   freeCrateAt: 0,
   swiped: 0,
+  tutAir: 0,
   scoreVer: 0,
   xp: 0,
   missions: [],
@@ -92,6 +95,7 @@ export function parseSave(raw: string | null): SaveData {
       if (Array.isArray(out[k]) ? Array.isArray(v) : typeof v === typeof out[k]) (out as unknown as Record<string, unknown>)[k] = v;
     }
     for (const s of STARTER) if (!out.owned.includes(s)) out.owned.push(s);
+    if (d.tutAir === undefined && (out.swiped || out.runs > 2)) out.tutAir = 7;
     // neue Punktewertung (v3): alte Bestwerte sind nicht vergleichbar
     if (out.scoreVer < SCORE_VER) {
       out.bestRun = 0;

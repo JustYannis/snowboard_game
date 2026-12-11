@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { BOARDS, CRATES, CRATE_MULTI, Crate, Skin, SKINS, Rarity, RARITIES, DUPLICATE_REFUND, STARTER, skinById, BoardSkin, OutfitSkin, TrailSkin } from './config';
 import { Course, HALF_W } from './world/course';
-import { levelOf, runXp, levelReward, Reward, rewardText, bumpMission, refillMissions, missionText, missionReward, Mission, MissionKind, dailyState, dailyIndex, DAILY, RUN_PRICES, runLength } from './progress';
+import { levelOf, runXp, levelReward, Reward, rewardText, bumpMission, refillMissions, missionText, missionReward, Mission, MissionKind, dailyState, dailyIndex, DAILY, RUN_PRICES, runLength, localDay } from './progress';
 import { DailyBox } from './ui/daily';
 import { RunGoals, Goal, goalTier } from './goals';
 import { WorldView } from './world/view';
@@ -82,9 +82,12 @@ export class Game {
   private quality = 2;
   private fpsAcc = { t: 0, n: 0 };
   private isTouch: boolean;
-  private tut = { steer: false, pipe: false, swipe: false, ollie: false, crate: false };
-  /** Tutorial: Zeitlupe beim ersten großen Sprung, bis man wischt */
+  private tut = { steer: false, pipe: false, ollie: false, crate: false };
+  /** Luft-Tutorial: Zeitlupe, bis der gezeigte Schritt (Spin, Flip, Grab) gemacht ist; hold = kurz zuschauen */
   private tutSlow = false;
+  private tutHold = 0;
+  /** Tag (lokal), an dem in dieser Sitzung zuletzt gefahren wurde: erst dann kommt der Tagesbonus */
+  private rodeOn = '';
   private fading = false;
   private grindPts = 0;
   private popReq = false;
@@ -165,7 +168,10 @@ export class Game {
       changed: () => this.persist(),
     });
     startMenuSnow($('menuSnow') as HTMLCanvasElement, $('menu'));
-    this.menu.onShow = () => this.lbPanel.refresh();
+    this.menu.onShow = () => {
+      this.lbPanel.refresh();
+      this.audio.setMusic(true);
+    };
     this.menu.onIdle = () => this.menuIdle();
     this.daily.onClaim = (double) => this.claimDaily(double);
 
@@ -207,6 +213,7 @@ export class Game {
     this.audio.muted = this.save.muted;
     // Tab verlassen: beim Fahren automatisch pausieren
     document.addEventListener('visibilitychange', () => {
+      this.audio.setHidden(document.hidden);
       if (document.hidden && this.state === 'ride') this.setPaused(true);
     });
     const unlock = () => this.audio.unlock();
@@ -358,8 +365,26 @@ export class Game {
     this.ready = true;
     this.ads.loadingStop();
     this.menu.setReady(true);
-    this.menu.show(true);
+    // allererster Start: kein Menü, gleich an den Start; ein Tipp oder eine Taste fährt los
+    if (this.save.runs === 0 && (this.save.tutAir & 7) !== 7) this.introGate();
+    else this.menu.show(true);
     this.syncBanners();
+  }
+
+  private introGate() {
+    const el = $('introTap');
+    this.menu.root.classList.add('hidden');
+    el.classList.remove('hidden');
+    const go = (e: Event) => {
+      if (e instanceof KeyboardEvent && (e.key === 'Escape' || e.key === 'Tab')) return;
+      window.removeEventListener('pointerdown', go, true);
+      window.removeEventListener('keydown', go, true);
+      el.classList.add('hidden');
+      this.audio.unlock();
+      this.startRide();
+    };
+    window.addEventListener('pointerdown', go, true);
+    window.addEventListener('keydown', go, true);
   }
 
   // ---------------------------------------------------------------- Werbung
@@ -581,7 +606,7 @@ export class Game {
   private menuIdle() {
     if (this.state !== 'menu' || this.fading || !this.ready || this.menu.busy || this.daily.open) return;
     const d = dailyState(this.save);
-    if (d.ready) {
+    if (d.ready && this.rodeOn === d.today) {
       this.daily.show(d.streak, this.ads.canReward);
       this.syncBanners();
       return;
@@ -633,6 +658,7 @@ export class Game {
     if (!this.ready || this.state === 'ride') return;
     this.audio.unlock();
     this.state = 'ride';
+    this.audio.setMusic(false);
     this.menu.show(false);
     this.syncBanners();
     this.hud.show(true);
@@ -803,11 +829,7 @@ export class Game {
         this.save.swiped = 1;
         this.persist();
       }
-      if (this.tutSlow) {
-        this.tutSlow = false;
-        this.hud.hideHint();
-        $('tutSwipe').classList.remove('on');
-      }
+      if (this.tutSlow) this.tutStep(s);
       return;
     }
     if (ph.mode === 'grind') {
@@ -842,12 +864,62 @@ export class Game {
     }
     this.audio.launch(l.big || l.T > 1.4);
     if (l.T > 1.7) this.slow = 1;
-    // Tutorial: beim ersten großen Sprung Zeitlupe, bis gewischt wird
-    if (!this.save.swiped && !this.tut.swipe && l.T > 0.9 && (l.kind === 'kicker' || l.kind === 'pipe') && this.state === 'ride') {
-      this.tut.swipe = true;
-      this.tutSlow = true;
-      $('tutSwipe').classList.add('on');
+    // Luft-Tutorial: beim ersten großen Sprung (und den nächsten, bis alles gezeigt ist)
+    if ((this.save.tutAir & 7) !== 7 && l.T > 0.9 && l.kind !== 'ollie' && this.state === 'ride' && !this.finished) this.tutStart();
+  }
+
+  /** nächster offener Tutorial-Schritt (1 Spin, 2 Flip, 4 Grab) oder 0 */
+  private tutNext() {
+    for (const k of [1, 2, 4]) if (!(this.save.tutAir & k)) return k;
+    return 0;
+  }
+
+  private tutStart() {
+    this.tutSlow = true;
+    this.tutHold = 0;
+    this.hud.hideHint();
+    this.tutShow();
+    $('tutAir').classList.add('on');
+  }
+
+  private tutShow() {
+    const k = this.tutNext();
+    for (const li of Array.from($('tutAir').querySelectorAll<HTMLElement>('li'))) {
+      const b = Number(li.dataset.k);
+      li.classList.toggle('done', !!(this.save.tutAir & b));
+      li.classList.toggle('now', b === k);
     }
+    const t = this.isTouch;
+    const say: Record<number, string> = {
+      1: t ? 'Swipe <b>left or right</b> to spin' : 'Press <kbd>←</kbd> or <kbd>→</kbd> to spin',
+      2: t ? 'Swipe <b>up</b> to flip' : 'Press <kbd>↑</kbd> to flip',
+      4: t ? 'Swipe <b>down</b> to grab' : 'Press <kbd>↓</kbd> to grab',
+      0: 'Land it!',
+    };
+    $('tutSay').innerHTML = say[k];
+    $('tutAir').classList.toggle('fin', k === 0);
+  }
+
+  /** Wischer im Tutorial: passt er zum Schritt, ist der Schritt erledigt */
+  private tutStep(s: Swipe) {
+    const k = this.tutNext();
+    const ok = (k === 1 && (s === 'left' || s === 'right')) || (k === 2 && s === 'up') || (k === 4 && s === 'down');
+    if (!ok) return;
+    this.save.tutAir |= k;
+    this.persist();
+    this.audio.perfect();
+    this.tutHold = 0.55;
+    this.tutShow();
+    if (!this.tutNext()) this.tutEnd(1.1);
+  }
+
+  /** Tutorial-Zeitlupe beenden; Hinweis nach delay Sekunden ausblenden */
+  private tutEnd(delay = 0) {
+    this.tutSlow = false;
+    this.tutHold = 0;
+    const el = $('tutAir');
+    if (delay > 0) setTimeout(() => !this.tutSlow && el.classList.remove('on'), delay * 1000);
+    else el.classList.remove('on');
   }
 
   private onLand(l: Landing) {
@@ -856,10 +928,8 @@ export class Game {
     this.input.air = false;
     this.input.landed();
     this.hud.setLive('');
-    if (this.tutSlow) {
-      this.tutSlow = false;
-      $('tutSwipe').classList.remove('on');
-    }
+    if (this.tutSlow) this.tutEnd();
+    else if ($('tutAir').classList.contains('fin')) this.tutEnd(0.4);
     // Board quer oder Salto nicht fertig: Sturz (quer nur, wenn man selbst gedreht hat)
     const le = this.rider.landingError();
     const err = Math.max(le.tilt, tr.usedSpin ? le.yaw : 0);
@@ -1037,8 +1107,15 @@ export class Game {
     let target = 1;
     if (ph.mode === 'air') {
       const p = ph.airT / Math.max(0.1, ph.airTotal);
-      if (this.tutSlow && p > 0.12) target = 0.18;
-      else if (this.slow > 0 && p > 0.3 && p < 0.6) target = 0.6;
+      if (this.tutSlow && p > 0.12) {
+        // warten auf den Wischer fast im Stillstand, nach einem Schritt kurz zuschauen
+        if (this.tutHold > 0) {
+          this.tutHold -= dtReal;
+          target = 0.4;
+        } else target = 0.05;
+        // zu knapp vor dem Boden: weiter beim nächsten Sprung
+        if (this.rider.tricks.left < 0.5) this.tutEnd();
+      } else if (this.slow > 0 && p > 0.3 && p < 0.6) target = 0.6;
     }
     this.timeScale += (target - this.timeScale) * Math.min(1, dtReal * 10);
     const dt = dtReal * this.timeScale;
@@ -1229,6 +1306,7 @@ export class Game {
     this.endFire();
     this.goals.finish();
     this.save.runs++;
+    this.rodeOn = localDay();
     this.mission('runs');
     this.mission('runScore', this.run.pts + this.run.goalPts);
     this.input.enabled = false;
@@ -1237,8 +1315,7 @@ export class Game {
     this.hud.setLive('');
     this.audio.finish();
     this.hud.trick('Finish!', '', { big: true });
-    this.tutSlow = false;
-    $('tutSwipe').classList.remove('on');
+    this.tutEnd();
     this.camRig.punch = 0.8;
     this.ads.gameplay(false);
     const ph = this.rider.phys;

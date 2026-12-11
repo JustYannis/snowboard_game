@@ -479,6 +479,42 @@ body.on-fire #hud::before { opacity: 1; animation: fire-edge 0.6s ease-in-out in
 .h-tip { position: absolute; left: 50%; bottom: calc(26px + var(--safe-b)); transform: translate(-50%, 20px); width: max-content; max-width: min(720px, calc(100vw - 40px)); padding: 10px 20px; border-radius: 999px; background: var(--ink); color: #fff; font: 800 17px/1.35 var(--body); text-align: center; opacity: 0; transition: opacity 0.25s, transform 0.25s; }
 .h-tip.on { opacity: 1; transform: translate(-50%, 0); }
 
+/* Luft-Tutorial: drei Schritte, der aktuelle groß, fast Stillstand bis zum Wischer */
+#tutAir { position: absolute; left: 50%; top: calc(86px + var(--safe-t)); transform: translate(-50%, -10px) scale(0.9); width: max-content; max-width: calc(100vw - 24px); display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 14px 18px 14px; border-radius: 24px; background: #fff; border: 5px solid var(--ink); box-shadow: 0 8px 0 var(--ink); opacity: 0; pointer-events: none; transition: opacity 0.2s, transform 0.25s cubic-bezier(0.3, 1.6, 0.5, 1); z-index: 2; }
+#tutAir.on { opacity: 1; transform: translate(-50%, 0); }
+.ta-steps { margin: 0; padding: 0; list-style: none; display: flex; gap: 10px; }
+.ta-steps li { position: relative; width: 96px; display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 10px 6px 8px; border-radius: 16px; background: var(--soft); border: 3px solid transparent; opacity: 0.55; transition: transform 0.2s, opacity 0.2s; }
+.ta-steps li b { font: 400 20px/1 var(--display); text-transform: uppercase; }
+.ta-steps li.now { opacity: 1; background: #fff8d6; border-color: var(--ink); box-shadow: 0 4px 0 var(--ink); transform: translateY(-3px) scale(1.08); animation: ta-pulse 0.9s ease-in-out infinite; }
+.ta-steps li.done { opacity: 1; background: #e4fbdc; }
+.ta-steps li.done::after { content: ''; position: absolute; right: -6px; top: -8px; width: 24px; height: 24px; border-radius: 50%; background: var(--green) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='m6 12.5 4 4L18 8' fill='none' stroke='%231b1446' stroke-width='3.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center/18px no-repeat; border: 3px solid var(--ink); }
+@keyframes ta-pulse { 50% { transform: translateY(-3px) scale(1.14); } }
+.ta-ic { height: 40px; display: flex; align-items: center; justify-content: center; }
+.ta-ic kbd { font: 400 24px/36px var(--display); min-width: 38px; height: 40px; padding: 0 6px; border: 3px solid var(--ink); border-radius: 10px; box-shadow: 0 4px 0 var(--ink); }
+.ta-steps li.now kbd { animation: ta-key 0.9s ease-in-out infinite; }
+@keyframes ta-key { 0%, 60%, 100% { transform: none; box-shadow: 0 4px 0 var(--ink); } 30% { transform: translateY(3px); box-shadow: 0 1px 0 var(--ink); } }
+/* Wisch-Geste: Finger-Punkt gleitet den Pfeil entlang */
+.ta-sw { position: relative; display: block; width: 64px; height: 40px; }
+.ta-sw::before { content: ''; position: absolute; left: 6px; right: 6px; top: 50%; height: 6px; margin-top: -3px; border-radius: 3px; background: var(--ink); }
+.ta-sw::after { content: ''; position: absolute; left: 50%; top: 50%; width: 22px; height: 22px; margin: -11px 0 0 -11px; border-radius: 50%; background: var(--pink); border: 3px solid var(--ink); animation: ta-h 1s ease-in-out infinite; }
+.ta-sw.up, .ta-sw.down { width: 40px; }
+.ta-sw.up::before, .ta-sw.down::before { left: 50%; right: auto; top: 2px; bottom: 2px; width: 6px; height: auto; margin: 0 0 0 -3px; }
+.ta-sw.up::after { animation-name: ta-up; }
+.ta-sw.down::after { animation-name: ta-down; }
+@keyframes ta-h { 0%, 100% { transform: translateX(-20px); } 50% { transform: translateX(20px); } }
+@keyframes ta-up { 0% { transform: translateY(14px); opacity: 0; } 20% { opacity: 1; } 80% { transform: translateY(-14px); opacity: 1; } 100% { transform: translateY(-14px); opacity: 0; } }
+@keyframes ta-down { 0% { transform: translateY(-14px); opacity: 0; } 20% { opacity: 1; } 80% { transform: translateY(14px); opacity: 1; } 100% { transform: translateY(14px); opacity: 0; } }
+.ta-say { margin: 0; font: 800 17px/1.3 var(--body); text-align: center; }
+.ta-say b { color: var(--pink); }
+.ta-say kbd { font-size: 15px; }
+#tutAir.fin .ta-say { font: 400 30px/1 var(--display); color: var(--green); -webkit-text-stroke-width: 6px; text-shadow: 0 4px 0 var(--ink); text-transform: uppercase; }
+#hud:has(#tutAir.on) .h-tip, #hud:has(#tutAir.on) .h-goals { opacity: 0; }
+
+/* Erster Start: noch kein Menü, ein Tipp fährt los */
+#introTap { position: fixed; left: 50%; bottom: calc(18% + var(--safe-b)); transform: translateX(-50%) rotate(-3deg); z-index: 4; display: flex; flex-direction: column; align-items: center; gap: 6px; pointer-events: none; text-align: center; }
+#introTap b { font: 400 clamp(56px, 11vh, 96px)/1 var(--display); color: var(--yellow); -webkit-text-stroke: 10px var(--ink); paint-order: stroke fill; text-shadow: 0 7px 0 var(--ink); text-transform: uppercase; animation: pulse 1.4s ease-in-out infinite; }
+#introTap span { font: 900 18px/1.2 var(--body); color: #fff; background: var(--ink); padding: 8px 16px; border-radius: 99px; }
+
 .h-goal { position: absolute; left: 50%; top: calc(74px + var(--safe-t)); width: max-content; transform: translate(-50%, -20px) scale(0.8); display: flex; align-items: center; gap: 10px; padding: 8px 16px 8px 10px; border-radius: 999px; background: var(--green); border: 4px solid var(--ink); box-shadow: 0 5px 0 var(--ink); white-space: nowrap; opacity: 0; transition: opacity 0.2s, transform 0.25s cubic-bezier(0.3, 1.6, 0.5, 1); }
 .h-goal.on { opacity: 1; transform: translate(-50%, 0); }
 .h-goal b { font: 400 22px/1 var(--display); background: var(--ink); color: var(--green); padding: 4px 10px 5px; border-radius: 999px; text-transform: uppercase; }
@@ -499,14 +535,6 @@ body:not(.touch) #thumb { display: none; }
 @keyframes sw { from { opacity: 1; scale: 0.4 1; } to { opacity: 0; scale: 1.3 0.6; } }
 
 /* Tutorial: Wischen (kompakt unten, damit der Fahrer in der Luft frei bleibt) */
-#tutSwipe { position: absolute; left: 50%; bottom: calc(84px + var(--safe-b)); width: max-content; max-width: calc(100vw - 24px); transform: translate(-50%, 0) scale(0.8); display: grid; grid-template-columns: auto auto; align-items: center; justify-content: center; gap: 4px 12px; padding: 10px 20px 12px; border-radius: 22px; background: #fff; border: 5px solid var(--ink); box-shadow: 0 7px 0 var(--ink); opacity: 0; transition: opacity 0.2s, transform 0.25s cubic-bezier(0.3, 1.6, 0.5, 1); text-align: center; }
-#tutSwipe.on { opacity: 1; transform: translate(-50%, 0); }
-#hud:has(#tutSwipe.on) .h-tip, #hud:has(#tutSwipe.on) .h-speed { opacity: 0; }
-#tutSwipe b { font: 400 28px/1 var(--display); color: var(--pink); text-transform: uppercase; white-space: nowrap; }
-#tutSwipe span { grid-column: 1 / -1; font: 800 15px/1.3 var(--body); }
-.ts-hand { position: relative; width: 84px; height: 32px; }
-.ts-arrow { position: absolute; left: 50%; top: 50%; width: 30px; height: 30px; margin: -15px 0 0 -15px; border-radius: 50%; background: var(--yellow); border: 4px solid var(--ink); animation: ts 1.1s ease-in-out infinite; }
-@keyframes ts { 0% { transform: translateX(-28px); } 50% { transform: translateX(28px); } 100% { transform: translateX(-28px); } }
 
 /* ------------------------------------------------------------ Seiten-Panel (Boards, Kisten, Locker) */
 
@@ -585,7 +613,7 @@ body:not(.touch) #thumb { display: none; }
   padding: calc(16px + var(--safe-t)) calc(16px + var(--safe-r)) calc(16px + var(--safe-b)) calc(16px + var(--safe-l));
   overflow: hidden;
 }
-#crate::before { content: ''; position: absolute; left: 50%; top: 45%; width: 1400px; height: 1400px; margin: -700px 0 0 -700px; background: repeating-conic-gradient(rgba(255, 255, 255, 0.06) 0 8deg, transparent 8deg 16deg); animation: rays 30s linear infinite; pointer-events: none; }
+#crate::before { content: ''; position: absolute; left: 50%; top: 45%; width: 220vmax; height: 220vmax; margin: -110vmax 0 0 -110vmax; border-radius: 50%; background: repeating-conic-gradient(rgba(255, 255, 255, 0.07) 0 8deg, transparent 8deg 16deg); -webkit-mask: radial-gradient(circle, #000 0, #000 12%, transparent 46%); mask: radial-gradient(circle, #000 0, #000 12%, transparent 46%); animation: rays 30s linear infinite; pointer-events: none; }
 #crate > * { position: relative; }
 .crate-head { width: min(980px, 100%); display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 42px; }
 .crate-head h2 { margin: 0; font: 400 38px/1 var(--display); color: var(--yellow); -webkit-text-stroke: 7px var(--ink); paint-order: stroke fill; text-shadow: 0 5px 0 var(--ink); }
@@ -808,6 +836,9 @@ body:not(.touch) #thumb { display: none; }
   .chip-st svg { width: 26px; height: 26px; }
   .chip-st b { font-size: 26px; }
   .m-top .m-sound { order: 3; }
+  #tutAir { top: calc(178px + var(--safe-t)); padding: 10px 12px; }
+  .ta-steps { gap: 8px; }
+  .ta-steps li { width: 84px; }
   .m-lvl { padding: 0 12px 0 10px; gap: 6px; }
   .m-lvl .lv-badge b { font-size: 24px; }
   .lv-mini { width: 34px; }
@@ -851,11 +882,6 @@ body:not(.touch) #thumb { display: none; }
   .h-speed { left: auto; right: calc(18px + var(--safe-r)); bottom: calc(18px + var(--safe-b)); }
   .h-speed b { font-size: 36px; }
   .h-tip { bottom: calc(84px + var(--safe-b)); border-radius: 22px; font-size: 15px; }
-  #tutSwipe { bottom: calc(96px + var(--safe-b)); }
-  #tutSwipe b { font-size: 24px; }
-  .ts-hand { width: 66px; }
-  .ts-arrow { animation-name: ts-p; }
-  @keyframes ts-p { 0% { transform: translateX(-20px); } 50% { transform: translateX(20px); } 100% { transform: translateX(-20px); } }
   .crate-btns .b-play.sm { font-size: 20px; padding: 0 14px; white-space: nowrap; }
   .h-goal { top: calc(178px + var(--safe-t)); max-width: calc(100vw - 24px); }
   .h-goal span { white-space: normal; }
@@ -930,10 +956,6 @@ body:not(.touch) #thumb { display: none; }
   .h-speed b { font-size: 32px; }
   .h-tip { font-size: 14px; bottom: calc(14px + var(--safe-b)); }
   .h-goal { top: calc(52px + var(--safe-t)); }
-  #tutSwipe { bottom: calc(10px + var(--safe-b)); padding: 6px 16px 8px; }
-  #tutSwipe b { font-size: 24px; }
-  #tutSwipe { grid-template-columns: auto auto auto; }
-  #tutSwipe span { grid-column: auto; }
 
   #runEnd { justify-content: flex-start; }
   .e-card { width: min(640px, 100%); display: grid; grid-template-columns: 1fr 1fr; column-gap: 18px; row-gap: 8px; align-items: center; padding: 14px 18px; }
@@ -944,6 +966,11 @@ body:not(.touch) #thumb { display: none; }
   .e-card .goal-list { grid-column: 2; grid-row: 1 / span 4; }
   .e-next { grid-column: 1 / -1; }
   .e-near { grid-column: 1; }
+  #tutAir { top: calc(50px + var(--safe-t)); padding: 8px 12px; gap: 6px; }
+  .ta-steps li { width: 78px; padding: 6px 4px; gap: 4px; }
+  .ta-ic { height: 32px; }
+  .ta-steps li b { font-size: 16px; }
+  .ta-say { font-size: 14px; }
   .e-xp, .e-ups, .e-miss { grid-column: 1 / -1; }
   .daily-card { gap: 8px; padding: 26px 16px 14px; }
   .d-gift { width: 48px; height: 48px; top: -26px; }
@@ -980,5 +1007,5 @@ body:not(.touch) #thumb { display: none; }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  #crate::before, .d-gift, .badge.on, .e-title.best, .h-hype svg, body.on-fire #hud::before, .fx-rays, .fx-sp, .m-bottom .b-play { animation: none; }
+  #crate::before, .d-gift, .ta-steps li.now, .badge.on, .e-title.best, .h-hype svg, body.on-fire #hud::before, .fx-rays, .fx-sp, .m-bottom .b-play { animation: none; }
 }
