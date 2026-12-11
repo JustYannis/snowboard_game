@@ -72,8 +72,12 @@ export class Course {
   private lastPipe = -999;
   private lastXXL = -999;
 
-  constructor(seed: number) {
+  /** Ziellinie dieses Laufs (Upgrade "Longer runs" verschiebt sie nach hinten) */
+  finish: number;
+
+  constructor(seed: number, finish = FINISH_S) {
     this.seed = seed;
+    this.finish = finish;
     this.rand = rng(seed);
     this.ph = Array.from({ length: 8 }, () => this.rand() * TAU);
     // Übergang Start → Hang über das Gefälle (nicht über die Höhe) mischen, sonst entsteht ein steiler Buckel
@@ -246,7 +250,7 @@ export class Course {
 
   private free(rc: Rect) {
     if (rc.u0 < -HALF_W + 1 || rc.u1 > HALF_W - 1) return false;
-    if (rc.s1 > FINISH_S - 25) return false; // vor dem Ziel freie Bahn
+    if (rc.s1 > this.finish - 25) return false; // vor dem Ziel freie Bahn
     for (const o of this.occ) if (rc.u0 < o.u1 && rc.u1 > o.u0 && rc.s0 < o.s1 && rc.s1 > o.s0) return false;
     return true;
   }

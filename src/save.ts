@@ -1,5 +1,6 @@
 // Spielstand im localStorage (mit Absicherung, falls Speicher gesperrt ist).
 import { STARTER } from './config';
+import type { Mission } from './progress';
 
 export interface SaveData {
   points: number;
@@ -24,6 +25,18 @@ export interface SaveData {
   swiped: number;
   /** Fassung der Punktewertung; neue Wertung = Bestwert neu */
   scoreVer: number;
+  /** Fahrer-XP insgesamt (Level wird daraus berechnet) */
+  xp: number;
+  /** drei laufende Missionen und wie viele schon geschafft sind (bestimmt die Stufe) */
+  missions: Mission[];
+  missionsDone: number;
+  /** Tagesbonus: zuletzt abgeholt (lokales Datum) und Serie */
+  dailyDay: string;
+  dailyStreak: number;
+  /** Upgrade "Longer runs" (0..5) */
+  runLen: number;
+  /** noch zu öffnende Geschenk-Kisten (Level, Tagesbonus) */
+  gifts: string[];
 }
 
 export const SAVE_KEY = 'shred-park-v1';
@@ -52,6 +65,13 @@ export const DEFAULT_SAVE: SaveData = {
   freeCrateAt: 0,
   swiped: 0,
   scoreVer: 0,
+  xp: 0,
+  missions: [],
+  missionsDone: 0,
+  dailyDay: '',
+  dailyStreak: 0,
+  runLen: 0,
+  gifts: [],
 };
 
 export function load(): SaveData {

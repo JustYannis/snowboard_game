@@ -2,7 +2,7 @@
 // Rails, Schilder und Bäume. Was weit hinten liegt, wird wieder entfernt.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { Course, Section, Rail, HALF_W, ModuleKind, LIFT_U, FINISH_S } from './course';
+import { Course, Section, Rail, HALF_W, ModuleKind, LIFT_U } from './course';
 import { Feature, SNOW } from './features';
 import { paint, merge, place, vcMat } from '../util/build';
 
@@ -833,7 +833,7 @@ export class WorldView {
 
   /** Zieltor über die ganze Breite und eine karierte Linie im Schnee. */
   private buildFinish(g: THREE.Group, parts: THREE.BufferGeometry[], box: (w: number, h: number, d: number, x: number, y: number, z: number, hex: number) => void) {
-    const c = this.course, s = FINISH_S, x0 = c.cx(s);
+    const c = this.course, s = c.finish, x0 = c.cx(s);
     const U = HALF_W + 1.5, TOP = 12.4;
     const yL = c.groundBase(x0 - U, s), yR = c.groundBase(x0 + U, s);
     const yTop = Math.max(yL, yR) + TOP;
