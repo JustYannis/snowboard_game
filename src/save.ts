@@ -41,7 +41,8 @@ export interface SaveData {
   gifts: string[];
 }
 
-export const SAVE_KEY = 'shred-park-v1';
+// Web-Fassung (Artefakt) kann per .env.production einen eigenen Spielstand bekommen; CrazyGames bleibt bei v1
+export const SAVE_KEY = 'shred-park-v1' + ((import.meta.env.VITE_SAVE_SUFFIX as string | undefined) || '');
 export const SCORE_VER = 3;
 
 let remote: ((json: string) => void) | null = null;
