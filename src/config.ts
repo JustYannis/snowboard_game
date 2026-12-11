@@ -14,7 +14,7 @@ export interface BoardTier {
 
 export const BOARDS: BoardTier[] = [
   { name: 'Rental Plank', price: 0, speed: 0, pop: 0, spin: 0 },
-  { name: 'Park Twin', price: 6000, speed: 0.15, pop: 0.2, spin: 0.2 },
+  { name: 'Park Twin', price: 4000, speed: 0.15, pop: 0.2, spin: 0.2 },
   { name: 'Butter Stick', price: 20000, speed: 0.3, pop: 0.35, spin: 0.45 },
   { name: 'Pipe Slayer', price: 60000, speed: 0.5, pop: 0.55, spin: 0.6 },
   { name: 'Big Air Beast', price: 150000, speed: 0.7, pop: 0.8, spin: 0.75 },

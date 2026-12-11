@@ -708,6 +708,9 @@ export class Game {
     if (!this.tut.steer && this.save.runs < 2) {
       this.tut.steer = true;
       this.hud.showHint(this.isTouch ? 'Drag anywhere to steer' : '<kbd>←</kbd><kbd>→</kbd> steer &nbsp; in the air: <kbd>←</kbd><kbd>→</kbd> spin <kbd>↑</kbd> flip <kbd>↓</kbd> grab', 5);
+    } else if (this.save.runs === 1 || this.save.runs === 2) {
+      // Lauf 2 und 3: doppelte XP ankündigen
+      this.hud.showHint('2× XP this run!', 3);
     }
   }
 
@@ -1349,7 +1352,9 @@ export class Game {
     this.save.bestRun = Math.max(prevBest, total);
     // XP und Level-Belohnungen
     const goalsDone = this.goals.list.filter((g) => g.done).length;
-    const gain = runXp(total, goalsDone);
+    // Lauf 2 und 3 geben doppelte XP: schneller zum nächsten Level, Grund für noch eine Abfahrt
+    const xpBoost = this.save.runs === 2 || this.save.runs === 3;
+    const gain = runXp(total, goalsDone) * (xpBoost ? 2 : 1);
     const before = levelOf(this.xpAtStart);
     this.save.xp += gain;
     const after = levelOf(this.save.xp);
@@ -1360,12 +1365,16 @@ export class Game {
       ups.push({ level: L, reward: rw });
     }
     this.persist();
-    this.showXp(before, after, this.save.xp - this.xpAtStart, ups);
+    this.showXp(before, after, this.save.xp - this.xpAtStart, ups, xpBoost);
     this.showMissions();
     // knapp verpasst: eigener Rekord und der nächste Platz heute
     const near = $('runNear');
     near.innerHTML = '';
     if (!best && prevBest > 0 && total < prevBest && total > 0) this.nearLine(`<b>${fmt(prevBest - total)}</b> short of your best`);
+    // Ziel für den nächsten Lauf: immer eine konkrete Zahl, die knapp über dem Erreichten liegt
+    const goal = this.save.bestRun > total ? this.save.bestRun : Math.ceil((total * 1.15 + 1) / 500) * 500;
+    const boostNext = this.save.runs === 1 || this.save.runs === 2;
+    this.goalLine(`Next run: beat <b>${fmt(goal)}</b>${boostNext ? ' · <b>2× XP</b>' : ''}`);
     this.lb.submit(total, r.t).then(async () => {
       this.lbPanel.refresh();
       const v = await this.lb.view('day');
@@ -1405,6 +1414,13 @@ export class Game {
     ($('runAgainBtn') as HTMLButtonElement).focus({ preventScroll: true });
   }
 
+  private goalLine(html: string) {
+    const el = document.createElement('span');
+    el.className = 'goal';
+    el.innerHTML = html;
+    $('runNear').appendChild(el);
+  }
+
   private nearLine(html: string) {
     const el = document.createElement('span');
     el.innerHTML = html;
@@ -1412,11 +1428,12 @@ export class Game {
   }
 
   /** XP-Leiste auf dem Ergebnis-Bildschirm, mit Level-Aufstieg und Belohnung */
-  private showXp(before: { level: number; into: number; need: number }, after: { level: number; into: number; need: number }, gain: number, ups: { level: number; reward: Reward }[]) {
+  private showXp(before: { level: number; into: number; need: number }, after: { level: number; into: number; need: number }, gain: number, ups: { level: number; reward: Reward }[], boost = false) {
     const el = $('runXp');
     const lvl = el.querySelector('.x-lvl') as HTMLElement;
     const fill = el.querySelector('.x-bar em') as HTMLElement;
-    el.querySelector('.x-gain')!.textContent = `+${fmt(gain)} XP`;
+    el.querySelector('.x-gain')!.textContent = `+${fmt(gain)} XP${boost ? ' ×2' : ''}`;
+    el.classList.toggle('boost', boost);
     el.classList.remove('up');
     lvl.textContent = String(before.level);
     fill.style.transition = 'none';
@@ -1474,7 +1491,7 @@ export class Game {
       have = s.points;
       need = crate.price;
     } else {
-      label = s.points >= next.price ? `${next.name} ready to buy` : `Next board: ${next.name}`;
+      label = s.points >= next.price ? `${next.name} ready to buy` : `${next.name}: ${fmt(next.price - s.points)} to go`;
       have = s.points;
       need = next.price;
     }

@@ -720,6 +720,9 @@ body:not(.touch) #thumb { display: none; }
 .e-near { margin: -4px 0 0; display: flex; flex-direction: column; align-items: center; gap: 2px; font: 800 15px/1.25 var(--body); color: var(--pink); text-align: center; }
 .e-near:empty { display: none; }
 .e-near b { font: 400 18px/1 var(--display); }
+.e-near .goal { color: var(--ink); }
+.e-near .goal b { color: #1f66e0; }
+.e-xp.boost .x-gain { color: var(--pink); }
 .e-xp { width: 100%; display: flex; align-items: center; gap: 10px; }
 .x-badge, .lv-badge { flex: none; display: grid; place-items: center; width: 46px; height: 46px; border-radius: 14px; background: var(--yellow); border: 4px solid var(--ink); box-shadow: 0 3px 0 var(--ink); line-height: 1; color: var(--ink); }
 .x-badge small, .lv-badge small { font: 900 10px/1 var(--body); text-transform: uppercase; margin-bottom: -10px; }

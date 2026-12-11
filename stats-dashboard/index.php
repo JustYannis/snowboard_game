@@ -249,7 +249,7 @@ if ($d) {
 
     // Trichter: wie viele Geräte erreichen welchen Schritt (heute und letzte 7 Tage, UTC-Tage)
     $steps = $isYeti
-        ? ['open' => 'Spiel geöffnet', 'play' => 'Angefangen zu rasieren', 'sale1' => 'Erster Verkauf', 'buy1' => 'Erstes Upgrade gekauft', 't5' => '5 Minuten gespielt', 'sale10' => '10 Verkäufe', 't15' => '15 Minuten gespielt', 't30' => '30 Minuten gespielt']
+        ? ['open' => 'Spiel geöffnet', 'play' => 'Angefangen zu rasieren', 'sale1' => 'Erster Verkauf', 'buy1' => 'Erstes Upgrade gekauft', 't5' => '5 Minuten gespielt', 'sale10' => '10 Verkäufe', 't15' => '15 Minuten gespielt', 'wake1' => 'Yeti 1 geweckt', 'map2' => 'Autumn Woods betreten', 't30' => '30 Minuten gespielt', 'wake2' => 'Yeti 2 geweckt', 'map3' => 'Crystal Cave betreten', 'wake3' => 'Yeti 3 geweckt']
         : ['open' => 'Spiel geöffnet', 'play' => 'Losgefahren', 'run1' => 'Erster Lauf im Ziel', 'run3' => '3 Läufe', 't5' => '5 Minuten gespielt', 'run10' => '10 Läufe', 't15' => '15 Minuten gespielt', 't30' => '30 Minuten gespielt'];
     $todayKey = gmdate('Y-m-d', intdiv($nowMs, 1000));
     $weekFrom = gmdate('Y-m-d', intdiv($nowMs, 1000) - 6 * 86400);
