@@ -84,6 +84,7 @@ export class Game {
   private isTouch: boolean;
   private tut = { steer: false, pipe: false, ollie: false, crate: false };
   /** Luft-Tutorial: Zeitlupe, bis der gezeigte Schritt (Spin, Flip, Grab) gemacht ist; hold = kurz zuschauen */
+  private introHold = false;
   private tutSlow = false;
   private tutHold = 0;
   /** Tag (lokal), an dem in dieser Sitzung zuletzt gefahren wurde: erst dann kommt der Tagesbonus */
@@ -371,17 +372,20 @@ export class Game {
     this.syncBanners();
   }
 
+  /** Erststart: schon in der Fahr-Ansicht am Start, eingefroren, bis getippt oder eine Taste gedrückt wird. */
   private introGate() {
     const el = $('introTap');
-    this.menu.root.classList.add('hidden');
+    this.startRide(true);
     el.classList.remove('hidden');
     const go = (e: Event) => {
-      if (e instanceof KeyboardEvent && (e.key === 'Escape' || e.key === 'Tab')) return;
+      if (e instanceof KeyboardEvent && (e.key === 'Escape' || e.key === 'Tab' || e.key === 'p' || e.key === 'P')) return;
+      if (this.paused) return;
       window.removeEventListener('pointerdown', go, true);
       window.removeEventListener('keydown', go, true);
       el.classList.add('hidden');
       this.audio.unlock();
-      this.startRide();
+      this.introHold = false;
+      this.dropIn();
     };
     window.addEventListener('pointerdown', go, true);
     window.addEventListener('keydown', go, true);
@@ -654,9 +658,10 @@ export class Game {
     this.trail.clear();
   }
 
-  startRide() {
+  startRide(hold = false) {
     if (!this.ready || this.state === 'ride') return;
-    this.audio.unlock();
+    if (!hold) this.audio.unlock();
+    this.introHold = hold;
     this.state = 'ride';
     this.audio.setMusic(false);
     this.menu.show(false);
@@ -665,13 +670,9 @@ export class Game {
     document.body.classList.add('riding');
     this.input.enabled = true;
     this.input.reset();
-    const ph = this.rider.phys;
-    ph.frozen = false;
-    // Drop-in: gleich mit Schwung los
-    ph.push(ph.cruise * 0.8);
-    this.audio.whoosh();
+    this.rider.phys.frozen = false;
     this.camRig.snap();
-    this.ads.gameplay(true);
+    if (!hold) this.dropIn();
     // neuer Lauf: Statistik und drei Ziele
     this.run = { pts: 0, goalPts: 0, bestTrick: '', bestTrickPts: 0, bestCombo: 0, topSpeed: 0, bails: 0, t: 0, flakes: 0, tricks: 0 };
     this.combo = { pts: 0, n: 0, timer: 0, names: new Map<string, number>() };
@@ -691,6 +692,14 @@ export class Game {
     this.hud.setProgress(0);
     this.hud.setLive('');
     this.hud.showGoals(this.goals.list);
+  }
+
+  /** Drop-in: gleich mit Schwung los */
+  private dropIn() {
+    const ph = this.rider.phys;
+    ph.push(ph.cruise * 0.8);
+    this.audio.whoosh();
+    this.ads.gameplay(true);
     if (!this.tut.steer && this.save.runs < 2) {
       this.tut.steer = true;
       this.hud.showHint(this.isTouch ? 'Drag anywhere to steer' : '<kbd>←</kbd><kbd>→</kbd> steer &nbsp; in the air: <kbd>←</kbd><kbd>→</kbd> spin <kbd>↑</kbd> flip <kbd>↓</kbd> grab', 5);
@@ -1101,7 +1110,7 @@ export class Game {
   // ---------------------------------------------------------------- Bild
 
   frame(dtRaw: number) {
-    const dtReal = this.paused ? 0 : Math.min(dtRaw, 0.05);
+    const dtReal = this.paused || this.introHold ? 0 : Math.min(dtRaw, 0.05);
     const ph = this.rider.phys;
     // Zeitlupe am höchsten Punkt großer Sprünge; im Tutorial fast Stillstand, bis gewischt wird
     let target = 1;
