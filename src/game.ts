@@ -92,6 +92,8 @@ export class Game {
   private tutHold = 0;
   /** Tag (lokal), an dem in dieser Sitzung zuletzt gefahren wurde: erst dann kommt der Tagesbonus */
   private rodeOn = '';
+  /** Läufe in dieser Sitzung (für Werbepause und Tagesbonus-Hinweis) */
+  private sessionRuns = 0;
   private fading = false;
   private grindPts = 0;
   private popReq = false;
@@ -491,7 +493,8 @@ export class Game {
     this.audio.click();
     ($('runAgainBtn') as HTMLButtonElement).disabled = true;
     this.ads.clearBanner('endAd');
-    await this.ads.midgame();
+    // die ersten Läufe ohne Video-Pause: erst einmal ins Spiel finden lassen
+    if (this.sessionRuns >= 2 && this.save.runs > 3) await this.ads.midgame();
     ($('runAgainBtn') as HTMLButtonElement).disabled = false;
     this.backToTop(true);
   }
@@ -1375,6 +1378,13 @@ export class Game {
     const goal = this.save.bestRun > total ? this.save.bestRun : Math.ceil((total * 1.15 + 1) / 500) * 500;
     const boostNext = this.save.runs === 1 || this.save.runs === 2;
     this.goalLine(`Next run: beat <b>${fmt(goal)}</b>${boostNext ? ' · <b>2× XP</b>' : ''}`);
+    // einmal pro Sitzung: morgen wartet der nächste Tagesbonus
+    if (++this.sessionRuns === 3) {
+      if (this.save.dailyDay === localDay()) {
+        const next = DAILY[dailyIndex(this.save.dailyStreak + 1)];
+        this.goalLine(`Tomorrow: <b>Day ${this.save.dailyStreak + 1}</b> bonus · ${rewardText(next)}`);
+      } else this.goalLine('<b>Daily bonus</b> waiting in the menu');
+    }
     this.lb.submit(total, r.t).then(async () => {
       this.lbPanel.refresh();
       const v = await this.lb.view('day');
