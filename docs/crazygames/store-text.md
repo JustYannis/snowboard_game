@@ -17,6 +17,7 @@ Features:
 - Leaderboard with all-time, weekly and daily top 10, shown with your CrazyGames name
 - Kickers up to XXL, halfpipe, rails, boxes, gaps and rollers
 - 6 boards to buy and 52 cosmetics in 3 crates
+- Daily bonus streak, and 5 runs a day earn you a free crate
 - Short runs, perfect for quick sessions on desktop and mobile
 - Progress is saved automatically
 

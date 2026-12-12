@@ -39,6 +39,9 @@ export interface SaveData {
   runLen: number;
   /** noch zu öffnende Geschenk-Kisten (Level, Tagesbonus) */
   gifts: string[];
+  /** Tagesziel: Abfahrten heute (lokales Datum), bei 5 gibt es eine Gratis-Kiste */
+  todayDay: string;
+  todayRuns: number;
 }
 
 // Web-Fassung (Artefakt) kann per .env.production einen eigenen Spielstand bekommen; CrazyGames bleibt bei v1
@@ -76,6 +79,8 @@ export const DEFAULT_SAVE: SaveData = {
   dailyStreak: 0,
   runLen: 0,
   gifts: [],
+  todayDay: '',
+  todayRuns: 0,
 };
 
 export function load(): SaveData {

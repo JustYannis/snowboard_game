@@ -736,6 +736,10 @@ body:not(.touch) #thumb { display: none; }
 .e-ups li, .e-miss li { display: flex; align-items: center; gap: 8px; padding: 7px 10px; border-radius: 12px; font: 800 14px/1.2 var(--body); }
 .e-ups li { background: #ffe9f3; animation: reveal-in 0.4s cubic-bezier(0.2, 1.5, 0.4, 1); }
 .e-miss li { background: #fff5cc; }
+.e-ups li.today { background: #e3f3ff; }
+.e-ups li.today b { background: var(--ink); color: #7cc4ff; }
+.e-ups li.today.got { background: #fff1c2; }
+.e-ups li.today.got b { background: var(--pink); color: #fff; }
 .e-ups b, .e-miss b { flex: none; font: 400 13px/1 var(--display); text-transform: uppercase; color: #fff; background: var(--pink); padding: 4px 8px 5px; border-radius: 99px; }
 .e-miss b { background: var(--ink); color: var(--yellow); }
 .e-ups span, .e-miss span { flex: 1; min-width: 0; }
@@ -975,6 +979,11 @@ body:not(.touch) #thumb { display: none; }
   .ta-steps li b { font-size: 16px; }
   .ta-say { font-size: 14px; }
   .e-xp, .e-ups, .e-miss { grid-column: 1 / -1; }
+  /* Belohnungen und Missionen nebeneinander, damit "Ride again" auf kleinen Handys sichtbar bleibt */
+  .e-ups, .e-miss { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+  .e-ups li:only-child, .e-miss li:only-child { grid-column: 1 / -1; }
+  .e-ups li, .e-miss li { padding: 5px 8px; font-size: 12.5px; gap: 6px; }
+  .e-ups b, .e-miss b { font-size: 12px; padding: 3px 7px 4px; }
   .daily-card { gap: 8px; padding: 26px 16px 14px; }
   .d-gift { width: 48px; height: 48px; top: -26px; }
   .daily-card .card-title { font-size: 36px; }
@@ -1007,6 +1016,16 @@ body:not(.touch) #thumb { display: none; }
   .mreel { height: 104px; }
   .mtile { height: 98px; }
   .mtile img { width: 56px; height: 56px; }
+}
+
+/* sehr flache Handys quer: Ergebnis-Karte enger, damit "Ride again" ohne Scrollen sichtbar ist */
+@media (max-height: 420px) {
+  #runEnd { padding-top: calc(8px + var(--safe-t)); padding-bottom: calc(8px + var(--safe-b)); }
+  .e-card { padding: 10px 16px; row-gap: 6px; }
+  .e-title { font-size: 34px; }
+  .e-score b { font-size: 38px; }
+  .e-card .b-play { height: 50px; font-size: 24px; }
+  .e-card .b-ad.big { height: 48px; }
 }
 
 @media (prefers-reduced-motion: reduce) {

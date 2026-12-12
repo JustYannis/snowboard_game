@@ -46,6 +46,9 @@ const FREE_CRATE_GAP = 4 * 60_000;
 /** Punkte für einen Grind: Grundwert plus Dauer, gedeckelt */
 const grindPts = (t: number) => Math.round((50 + Math.min(t, 3) * 130) / 10) * 10;
 
+/** Abfahrten pro Tag für die Gratis-Kiste */
+const RUN_GOAL = 5;
+
 export class Game {
   renderer: THREE.WebGLRenderer;
   scene = new THREE.Scene();
@@ -714,6 +717,8 @@ export class Game {
     } else if (this.save.runs === 1 || this.save.runs === 2) {
       // Lauf 2 und 3: doppelte XP ankündigen
       this.hud.showHint('2× XP this run!', 3);
+    } else if (this.save.todayDay === localDay() && this.save.todayRuns === RUN_GOAL - 1) {
+      this.hud.showHint(`Finish this run for a free <b>${CRATES[0].name}</b>!`, 3.5);
     }
   }
 
@@ -1367,8 +1372,29 @@ export class Game {
       this.grant(rw);
       ups.push({ level: L, reward: rw });
     }
+    // Tagesziel: 5 Abfahrten am Tag = Gratis-Kiste (Grund für noch ein paar Läufe und fürs Wiederkommen)
+    const today = localDay();
+    if (this.save.todayDay !== today) {
+      this.save.todayDay = today;
+      this.save.todayRuns = 0;
+    }
+    const runsToday = ++this.save.todayRuns;
+    const todayGift = runsToday === RUN_GOAL;
+    if (todayGift) this.grant({ kind: 'crate', id: CRATES[0].id, name: CRATES[0].name });
     this.persist();
     this.showXp(before, after, this.save.xp - this.xpAtStart, ups, xpBoost);
+    if (runsToday <= RUN_GOAL) {
+      const li = document.createElement('li');
+      li.className = todayGift ? 'today got' : 'today';
+      li.innerHTML = todayGift
+        ? `<b>${RUN_GOAL} runs today!</b><span>Free crate in the menu</span>`
+        : `<b>Today ${runsToday}/${RUN_GOAL}</b><span>${RUN_GOAL - runsToday} more run${RUN_GOAL - runsToday > 1 ? 's' : ''}: free crate</span>`;
+      $('runUps').appendChild(li);
+      if (todayGift) {
+        this.audio.goal();
+        this.log({ ev: 'todayGoal' });
+      }
+    }
     this.showMissions();
     // knapp verpasst: eigener Rekord und der nächste Platz heute
     const near = $('runNear');
