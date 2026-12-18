@@ -238,12 +238,12 @@ body.touch:not(.riding) #app canvas { filter: none; }
   flex-direction: column;
   align-items: flex-start;
 }
-.logo { margin: 0; display: flex; flex-direction: column; line-height: 0.84; transform: rotate(-6deg); transform-origin: 0 50%; }
+.logo { margin: clamp(18px, 5vh, 46px) 0 0; display: flex; flex-direction: column; line-height: 0.84; transform: rotate(-6deg); transform-origin: 0 50%; }
 .logo span { font: 400 clamp(76px, 16vh, 150px)/0.84 var(--display); text-transform: uppercase; color: var(--yellow); -webkit-text-stroke-width: 14px; text-shadow: 0 9px 0 var(--ink); }
 .logo .l2 { color: var(--pink); margin-left: 0.36em; }
 .m-bottom { display: flex; flex-direction: column; width: 100%; max-width: 420px; margin-top: auto; }
 .m-bottom .b-play { height: clamp(88px, 15vh, 128px); font-size: clamp(48px, 9vh, 78px); border-radius: 28px; border-width: 6px; box-shadow: 0 10px 0 var(--ink), inset 0 -8px 0 rgba(200, 120, 0, 0.25), inset 0 6px 0 rgba(255, 255, 255, 0.55); transform: rotate(-3deg); margin-bottom: clamp(26px, 6vh, 50px); animation: pulse 1.8s ease-in-out infinite; }
-.m-day { margin: 0 0 12px; align-self: center; font: 800 14px/1.2 var(--body); color: #fff; background: rgba(20, 30, 60, 0.55); padding: 5px 12px; border-radius: 999px; letter-spacing: 0.02em; white-space: nowrap; }
+.m-day { margin: 0 0 14px; align-self: center; font: 800 14px/1.2 var(--body); color: #fff; background: none; padding: 2px 8px; letter-spacing: 0.02em; white-space: nowrap; text-shadow: 0 2px 0 var(--ink), 0 0 6px rgba(20, 30, 60, 0.6); }
 .m-day:empty { display: none; }
 .m-day b { color: var(--yellow); font-weight: 800; }
 .m-bottom .b-play svg { width: 0.78em; height: 0.78em; }
@@ -860,7 +860,7 @@ body.golden .h-score b::after { content: ' ×2'; font-size: 0.55em; color: #fff;
   .m-main { left: calc(22px + var(--safe-l)); right: calc(22px + var(--safe-r)); width: auto; top: calc(84px + var(--safe-t)); bottom: calc(26px + var(--safe-b)); align-items: center; }
   body.ad-menu .m-main { bottom: calc(80px + var(--safe-b)); }
   body.ad-menu #menu { --wedge: clamp(300px, 46vh, 380px); }
-  .logo { transform: rotate(-5deg); transform-origin: 50% 50%; align-items: center; }
+  .logo { margin-top: 6px; transform: rotate(-5deg); transform-origin: 50% 50%; align-items: center; }
   .logo span { font-size: clamp(64px, 20vw, 88px); -webkit-text-stroke-width: 12px; text-shadow: 0 8px 0 var(--ink); }
   .logo .l2 { margin-left: 0.5em; }
   .m-bottom { max-width: 380px; }
@@ -954,7 +954,8 @@ body.golden .h-score b::after { content: ' ×2'; font-size: 0.55em; color: #fff;
   .lb-list li > i { width: 20px; height: 18px; font-size: 13px; }
   #menu { --band: clamp(300px, 40vw, 380px); }
   .m-main { left: calc(24px + var(--safe-l)); top: calc(16px + var(--safe-t)); bottom: calc(18px + var(--safe-b)); width: calc(var(--band) - 90px); }
-  .logo span { font-size: clamp(48px, 14vh, 64px); -webkit-text-stroke-width: 10px; text-shadow: 0 6px 0 var(--ink); }
+  .logo { margin-top: 12px; }
+  .logo span { font-size: clamp(44px, 12.5vh, 60px); -webkit-text-stroke-width: 10px; text-shadow: 0 6px 0 var(--ink); }
   .m-bottom .b-play { height: 64px; font-size: 36px; border-width: 5px; border-radius: 20px; box-shadow: 0 7px 0 var(--ink); margin-bottom: 18px; }
   .m-row { gap: 10px; }
   .b-tile { border-width: 4px; border-radius: 15px; box-shadow: 0 5px 0 var(--ink); max-width: 64px; }
@@ -1072,7 +1073,7 @@ body.golden .h-score b::after { content: ' ×2'; font-size: 0.55em; color: #fff;
 }
 
 /* nächstes Ziel über dem Play-Knopf */
-.m-next { margin: 0 0 8px; align-self: center; padding: 5px 12px 6px; border-radius: 99px; background: rgba(255, 255, 255, 0.92); border: 3px solid var(--ink); box-shadow: 0 3px 0 var(--ink); font: 800 14px/1.2 var(--body); color: var(--ink); text-align: center; }
+.m-next { margin: 0 0 6px; align-self: center; padding: 5px 12px 6px; border-radius: 99px; background: rgba(255, 255, 255, 0.92); border: 3px solid var(--ink); box-shadow: 0 3px 0 var(--ink); font: 800 14px/1.2 var(--body); color: var(--ink); text-align: center; }
 .m-next.hidden { display: none; }
 .m-next b { color: #3a3ad0; font-weight: 900; }
 
