@@ -19,7 +19,7 @@ const trTitle = (t: Tr) =>
     .join(' · ');
 
 export class LbPanel {
-  private period: Tab = 'all';
+  private period: Tab = 'day';
   private seq = 0;
   private list = $('lbList');
   private root = $('lb');
@@ -53,8 +53,8 @@ export class LbPanel {
     this.root.classList.toggle('tro', on);
     if (this.troTab) this.troTab.hidden = !on;
     if (!on && this.period === 'trophies') {
-      this.period = 'all';
-      for (const o of this.root.querySelectorAll<HTMLButtonElement>('.lb-tabs button')) o.setAttribute('aria-selected', String(o.dataset.p === 'all'));
+      this.period = 'day';
+      for (const o of this.root.querySelectorAll<HTMLButtonElement>('.lb-tabs button')) o.setAttribute('aria-selected', String(o.dataset.p === 'day'));
     }
     this.refresh();
   }
@@ -90,19 +90,23 @@ export class LbPanel {
       $('lbMore').hidden = true;
       return;
     }
-    v.rows.forEach((r, i) => ol.append(this.row(i + 1, r.name, r.score, r.me, r.tr, p)));
+    // Heute mit Pokalen: Platz-Plakette in der Farbe des Pokals, den der Platz heute Nacht bekommt
+    const zone = (rank: number) =>
+      !this.tro || p !== 'day' || !v.cuts ? '' : rank <= 3 ? 'zg' : rank <= 10 ? 'zs' : rank <= v.cuts.bRank ? 'zb' : '';
+    v.rows.forEach((r, i) => ol.append(this.row(i + 1, r.name, r.score, r.me, r.tr, p, zone(i + 1))));
     if (v.me && v.me.rank > v.rows.length) {
       const sep = document.createElement('li');
       sep.className = 'lb-gap';
       sep.setAttribute('aria-hidden', 'true');
-      ol.append(sep, this.row(v.me.rank, this.lb.name, v.me.score, true, v.me.tr, p));
+      ol.append(sep, this.row(v.me.rank, this.lb.name, v.me.score, true, v.me.tr, p, zone(v.me.rank)));
     }
     $('lbMore').hidden = v.rows.length <= 3 && !v.me;
   }
 
-  private row(rank: number, name: string, score: number, me: boolean, tr: Tr | undefined, p: Tab) {
+  private row(rank: number, name: string, score: number, me: boolean, tr: Tr | undefined, p: Tab, zone = '') {
     const li = document.createElement('li');
-    if (rank <= 3) li.classList.add('r' + rank);
+    if (zone) li.classList.add(zone);
+    else if (rank <= 3) li.classList.add('r' + rank);
     if (me) li.classList.add('me');
     const rk = document.createElement('i');
     rk.textContent = String(rank);
