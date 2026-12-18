@@ -9,6 +9,9 @@
 - Come back the next day to collect your trophy and its reward: a Pro Crate for Gold, a Powder Crate for Silver, 2,000 flakes for Bronze.
 - New trophy shelf in the Locker, trophy counts next to names on the leaderboard, a new "Trophies" tab, and cups on the ghosts of trophy winners.
 - A fresh look: yellow beanie, the new "Poster Pop" board, a brighter menu and colourful ghost riders.
+- Faster halfpipe: you keep your speed through the whole pipe, every air carries you down the pipe, and the airs are even and easy to land. Longer pipes for more tricks.
+- The leaderboard now opens on "Today", so you see the race for today's trophies first.
+- Cleaner results screen: the "Double it" button is centred.
 - Holding a key no longer stops "Ride again", and the game keeps running after a rare graphics hiccup.
 
 ### Store text: new feature line (Description → Features)

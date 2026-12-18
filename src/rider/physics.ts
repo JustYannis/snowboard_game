@@ -42,6 +42,8 @@ const pL = new THREE.Vector3(), pA = new THREE.Vector3(), pN = new THREE.Vector3
 const yawOf = (v: THREE.Vector3) => Math.atan2(v.x, v.z);
 const clamp = (x: number, a: number, b: number) => (x < a ? a : x > b ? b : x);
 const NO_INPUT: InputState = { steer: 0, pop: false, brake: false };
+/** Halfpipe-Tempo: entlang der Pipe höchstens max, darunter schiebt sie sanft bis min an; exit = Tempo über die Kante */
+export const PIPE_TUNE = { max: 17, min: 14, push: 7, exit: 9, air: 12, inward: 1, up: 10 };
 export const wrapPi = (a: number) => {
   a = (a + Math.PI) % (Math.PI * 2);
   if (a < 0) a += Math.PI * 2;
@@ -329,7 +331,8 @@ export class RiderPhysics {
     // wer ziemlich direkt die Wand hochfährt, kommt über die Kante; Halten lädt eine höhere Air
     if (inPipe && !bailing) {
       const along = this.vel.dot(pA);
-      if (along > 10.5) this.vel.addScaledVector(pA, (10.5 - along) * Math.min(1, dt * 2.5));
+      if (along > PIPE_TUNE.max) this.vel.addScaledVector(pA, (PIPE_TUNE.max - along) * Math.min(1, dt * 2.5));
+      else if (along < PIPE_TUNE.min) this.vel.addScaledVector(pA, Math.min(PIPE_TUNE.push * dt, PIPE_TUNE.min - along));
       const u = this.pos.x - c.cx(this.pos.z) - tag!.pc!;
       const { fw, R, th } = PIPE_DIM;
       const dw = Math.abs(u) - fw / 2;
@@ -342,7 +345,7 @@ export class RiderPhysics {
         const direct = clamp((Math.abs(vt) / Math.max(sp, 0.1) - 0.22) / 0.28, 0, 1) * pf;
         if (upward && Math.abs(vt) > 2.5 && direct > 0) {
           const hh = R - Math.sqrt(R * R - dw * dw);
-          const exit = 8.6;
+          const exit = PIPE_TUNE.exit;
           const need = Math.sqrt(exit * exit + 2 * G * Math.max(0, R * (1 - Math.cos(th)) - hh));
           if (Math.abs(vt) < need) this.vel.addScaledVector(pT, Math.sign(vt) * (need - Math.abs(vt)) * Math.min(1, dt * 8) * direct);
         }
@@ -354,9 +357,11 @@ export class RiderPhysics {
       this.pipeFrame(tag.pc);
       const out = tag.out ?? 1;
       if (this.vel.dot(pL) * out > 2) {
-        const along = this.vel.dot(pA);
-        const up = tmpV.copy(this.vel).addScaledVector(pA, -along).length();
-        this.vel.copy(pA).multiplyScalar(along).addScaledVector(pN, up).addScaledVector(pL, -out * 0.7);
+        // jede Air trägt ein Stück die Pipe hinunter (auch wer gerade die Wand hochfährt)
+        const along = Math.max(this.vel.dot(pA), PIPE_TUNE.air);
+        // Höhe der Air begrenzt: gleichmäßige, faire Airs (sonst landet man nach zu hohen Airs hart auf der Rundung)
+        const up = Math.min(PIPE_TUNE.up, tmpV.copy(this.vel).addScaledVector(pA, -this.vel.dot(pA)).length());
+        this.vel.copy(pA).multiplyScalar(along).addScaledVector(pN, up).addScaledVector(pL, -out * PIPE_TUNE.inward);
         this.launch('pipe', false, false, 1);
         return;
       }
