@@ -197,10 +197,8 @@ export class Audio {
     if (!this.ctx) return;
     const t = this.ctx.currentTime;
     const k = Math.min(1, speed / 26);
-    // ab etwa 18 m/s pfeift der Wind deutlich lauter und heller
-    const hi = Math.max(0, Math.min(1, (speed - 18) / 10));
-    this.windGain.gain.setTargetAtTime(0.015 + k * k * 0.09 + hi * 0.05, t, 0.15);
-    this.windFilter.frequency.setTargetAtTime((250 + k * 1300 + hi * 900) * (1 - slow * 0.6), t, 0.15);
+    this.windGain.gain.setTargetAtTime(0.015 + k * k * 0.09, t, 0.15);
+    this.windFilter.frequency.setTargetAtTime((250 + k * 1300) * (1 - slow * 0.6), t, 0.15);
     const cv = grounded && !grinding ? Math.min(1, 0.25 + Math.abs(carve) * 0.9) * k : 0;
     this.carveGain.gain.setTargetAtTime(cv * 0.13, t, 0.06);
     this.carveFilter.frequency.setTargetAtTime(900 + k * 900 + Math.abs(carve) * 500, t, 0.08);

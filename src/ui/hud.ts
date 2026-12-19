@@ -13,8 +13,6 @@ export interface PopOpts {
   mult?: number;
   /** kleine Meldung ohne Strahlenkranz (Grinds, kleine Sprünge) */
   small?: boolean;
-  /** Finale: Punkte ×1.5 */
-  final?: boolean;
 }
 
 export class Hud {
@@ -161,10 +159,10 @@ export class Hud {
       p.textContent = pts;
       el.appendChild(p);
     }
-    if (o.perfect || o.sketchy || o.repeat || o.fire || o.final) {
+    if (o.perfect || o.sketchy || o.repeat || o.fire) {
       const f = document.createElement('div');
       f.className = 'p-perf';
-      f.textContent = [o.final ? 'Final jump' : '', o.fire ? 'On fire ×1.5' : '', o.repeat ? 'Repeat' : '', o.perfect ? 'Perfect!' : o.sketchy ? 'Sketchy' : ''].filter(Boolean).join(' · ');
+      f.textContent = [o.fire ? 'On fire ×1.5' : '', o.repeat ? 'Repeat' : '', o.perfect ? 'Perfect!' : o.sketchy ? 'Sketchy' : ''].filter(Boolean).join(' · ');
       el.appendChild(f);
     }
     this.pops.appendChild(el);
