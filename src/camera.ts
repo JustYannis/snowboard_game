@@ -23,8 +23,6 @@ export interface CamInput {
   turn?: number;
   /** vorhergesagte Flugzeit des aktuellen Sprungs */
   airTotal?: number;
-  /** Big-Air-Finale in der Luft: Kamera schwenkt seitlich raus */
-  finale?: boolean;
 }
 
 export class CamRig {
@@ -43,7 +41,6 @@ export class CamRig {
   private roll = 0;
   private dip = 0;
   private dipV = 0;
-  private finK = 0;
 
   /** Landung: Kamera federt kurz ein. */
   land(strength: number) {
@@ -110,11 +107,8 @@ export class CamRig {
     const dist = 6.2 + k * 2.3 + (r.mode === 'air' ? 0.8 : 0) + this.bigK * 2.4 + this.pipeK * 1.8;
     const wantH = 3.3 + k * 1.0 + (r.mode === 'air' ? 0.4 : 0) + this.bigK * 1.2 + this.pipeK * 1.5;
     this.height += (wantH - this.height) * Math.min(1, dt * 2);
-    // Finale: etwas höher und weiter hinten, Blick weiter voraus auf die Landung
-    this.finK += ((r.finale && r.mode === 'air' ? 1 : 0) - this.finK) * Math.min(1, dt * (r.finale ? 1.6 : 2.4));
-    const cy = this.yaw;
-    const bx = -Math.sin(cy), bz = -Math.cos(cy);
-    const want = new THREE.Vector3(r.pos.x + bx * (dist + this.finK * 1.6), r.pos.y + this.height + this.finK * 0.9, r.pos.z + bz * (dist + this.finK * 1.6));
+    const bx = -Math.sin(this.yaw), bz = -Math.cos(this.yaw);
+    const want = new THREE.Vector3(r.pos.x + bx * dist, r.pos.y + this.height, r.pos.z + bz * dist);
     // nicht in den Boden
     const gy = this.course.ground(want.x, want.z) + 1.4;
     if (want.y < gy) want.y = gy;
@@ -126,8 +120,7 @@ export class CamRig {
       this.pos.y += (want.y - this.pos.y) * Math.min(1, dt * (r.mode === 'air' ? 3.5 : 6));
       if (this.pos.y < gy - 0.4) this.pos.y = gy - 0.4;
     }
-    const lk = 5.5 + this.finK * 2;
-    const lookWant = new THREE.Vector3(r.pos.x - bx * lk, r.pos.y + 0.5 + this.pipeK * 0.6, r.pos.z - bz * lk);
+    const lookWant = new THREE.Vector3(r.pos.x - bx * 5.5, r.pos.y + 0.5 + this.pipeK * 0.6, r.pos.z - bz * 5.5);
     if (this.first) this.look.copy(lookWant);
     else this.look.lerp(lookWant, Math.min(1, dt * 8));
     this.first = false;

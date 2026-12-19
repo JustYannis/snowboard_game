@@ -8,13 +8,13 @@ Drop into a brand-new snow park every day and win a trophy! Shred Park is a fast
 
 Pop off kickers, spin 360s and 1080s, throw flips and grabs, lock into rails and chain it all into combos. Every new trick in a row raises your multiplier up to ×3, but repeats are worth less, so mix it up. Bank big combos to fill the hype meter and go ON FIRE: all points ×1.5 for 8 seconds. Land clean for a speed boost, finish your run goals for bonus points and race the ghosts of today's top 10.
 
-Every night at midnight (UTC) the daily leaderboard closes: the top 3 win Gold, the top 10 Silver and the top 20 Bronze. Come back the next day to collect your trophy and its reward, and fill your trophy shelf.
+Every night at midnight (UTC) the daily leaderboard closes: the top 3 win Gold, the top 10 Silver and the top 25 Bronze. Come back the next day to collect your trophy and its reward, and fill your trophy shelf.
 
 Spend your snowflakes on faster boards with more pop and spin, from the Rental Plank all the way to Cloud Nine, or open crates for new board designs, outfits and snow trails, from Bunny Hill to Gold Peak.
 
 Features:
 - One new track every day, the same for everyone: a fair daily leaderboard
-- Daily trophies: finish in today's top 3, top 10 or top 20 to win Gold, Silver or Bronze, and come back tomorrow to collect your reward
+- Daily trophies: finish in today's top 3, top 10 or top 25 to win Gold, Silver or Bronze, and come back tomorrow to collect your reward
 - Trophy shelf, trophy counts on the leaderboard and a trophy leaderboard
 - Ghost riders: race your own last run and today's top 10, each with their place on the name tag
 - 5 worlds that change every run, one with real snowfall

@@ -27,7 +27,7 @@ export class LbPanel {
   /** Pokale zeigen (das Spiel schaltet sie ein: neuer Server und mindestens ein Lauf) */
   private tro = false;
   /** Platz für Bronze heute (für den leeren Reiter "Trophies") */
-  bRank = 20;
+  bRank = 25;
 
   constructor(private lb: Leaderboard) {
     for (const b of this.root.querySelectorAll<HTMLButtonElement>('.lb-tabs button')) {
@@ -93,8 +93,6 @@ export class LbPanel {
     // Heute mit Pokalen: Platz-Plakette in der Farbe des Pokals, den der Platz heute Nacht bekommt
     const zone = (rank: number) =>
       !this.tro || p !== 'day' || !v.cuts ? '' : rank <= 3 ? 'zg' : rank <= 10 ? 'zs' : rank <= v.cuts.bRank ? 'zb' : '';
-    // Pokal-Liste: Kopfzeile mit den drei Spalten (Gold Top 3, Silber Top 10, Bronze Top 20)
-    if (p === 'trophies') ol.append(this.head());
     v.rows.forEach((r, i) => ol.append(this.row(i + 1, r.name, r.score, r.me, r.tr, p, zone(i + 1))));
     if (v.me && v.me.rank > v.rows.length) {
       const sep = document.createElement('li');
@@ -103,25 +101,6 @@ export class LbPanel {
       ol.append(sep, this.row(v.me.rank, this.lb.name, v.me.score, true, v.me.tr, p, zone(v.me.rank)));
     }
     $('lbMore').hidden = v.rows.length <= 3 && !v.me;
-  }
-
-  private head() {
-    const li = document.createElement('li');
-    li.className = 'lb-head';
-    li.setAttribute('aria-hidden', 'true');
-    const rk = document.createElement('i');
-    const nm = document.createElement('span');
-    nm.textContent = 'Most trophies';
-    const tc = document.createElement('em');
-    tc.className = 'lb-trs';
-    for (const [k, t] of [['g', 'Top 3'], ['s', 'Top 10'], ['b', `Top ${this.bRank}`]] as const) {
-      const c = document.createElement('i');
-      c.className = 'md ' + k;
-      c.title = t;
-      tc.append(c);
-    }
-    li.append(rk, nm, tc);
-    return li;
   }
 
   private row(rank: number, name: string, score: number, me: boolean, tr: Tr | undefined, p: Tab, zone = '') {
