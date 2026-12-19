@@ -23,9 +23,9 @@ import { clearThumbs, setOutfitRenderer } from './rider/boardart';
 import { RiderRig } from './rider/rig';
 import { Ads, BannerSize } from './ads';
 import { Funnel } from './funnel';
-import { Leaderboard, LbView, MeInfo, dayKey } from './leaderboard';
-import { bestOf, claimable, cleanLog, fmtLeft, logEntry, menuLine, parseLog, prevDay, rankLines, resetLeft, Tier, tierOf, TrophyEntry, unseen, utcYesterday } from './trophy';
-import { GhostRecorder, GhostView, GhostTrack } from './ghosts';
+import { Leaderboard, LbRow, LbView, MeInfo, dayKey } from './leaderboard';
+import { bestOf, claimable, cleanLog, fmtLeft, logEntry, menuLine, parseLog, prevDay, rankLines, resetLeft, Tier, tierOf, TrophyEntry, Tr, unseen, utcYesterday } from './trophy';
+import { GhostRecorder, GhostView, GhostTrack, GHOST_HZ } from './ghosts';
 import { LbPanel } from './ui/lbpanel';
 
 const $ = (id: string) => document.getElementById(id)!;
@@ -101,6 +101,15 @@ export class Game {
   private palette = 0;
   private combo = { pts: 0, n: 0, timer: 0, names: new Map<string, number>() };
   private slow = 0;
+  /** gerade in der Luft über dem Big-Air-Finale */
+  private finaleAir = false;
+  private demoTro = false;
+  /** bester Sprung des Laufs für den Replay auf der Endkarte (Zeiten in Ghost-Zeit) */
+  private clip: { t0: number; t1: number; z: number; z1: number; pts: number; name: string; finale: boolean } | null = null;
+  private launchGT = 0;
+  private launchZ = 0;
+  /** läuft gerade der Replay (rt = Zeit im Clip) */
+  private replay: { t0: number; t1: number; rt: number; a0: number; ox: number; oy: number } | null = null;
   private flash = 0;
   /** Hype-Leiste 0..1 und Restzeit ON FIRE */
   private hype = 0;
@@ -256,6 +265,8 @@ export class Game {
     // Pokal-Regal (7.0): Zähler oben, Reiter im Locker, Link im Pokal-Moment. Beim Öffnen die eigenen Pokale nachladen
     this.menu.onTrophies = () => this.trophyMenu(true);
     this.menu.trophyInfo = () => this.shelfInfo();
+    this.menu.trophyTop = () => this.lb.trophyView().then((v) => v ?? (DEMO_TROPHY ? demoTop(this.lb.name) : null));
+    this.menu.myName = () => this.lb.name;
 
     this.ads.onAdAudio = (on) => this.audio.setAdMute(on);
     this.ads.onPlatformMute = (on) => this.audio.setPlatformMute(on);
@@ -493,7 +504,7 @@ export class Game {
   /** Eine Tagesstrecke für alle Spieler; die Welt (Farben) wechselt nur optisch */
   private dailySeed(_world: number) {
     // Vorschau-Build mit Testspielern: immer die Strecke, auf der sie aufgenommen wurden
-    this.courseKey = DEMO_GHOSTS ? DEMO_COURSE : `${dayKey(Date.now())}:0`;
+    this.courseKey = DEMO_GHOSTS ? DEMO_COURSE : `${dayKey(Date.now())}:1`;
     let h = 0x811c9dc5;
     for (let i = 0; i < this.courseKey.length; i++) h = Math.imul(h ^ this.courseKey.charCodeAt(i), 0x01000193) >>> 0;
     return h & 0x7fffffff;
@@ -918,7 +929,7 @@ export class Game {
       return;
     }
     this.troUi = true;
-    this.troSwitch(this.lb.trophies);
+    this.troSwitch(DEMO_TROPHY || this.lb.trophies);
     this.menuStatus(this.lb.peek('day'));
     if (!load || !this.lb.trophyAsk) return;
     // für wen gefragt wurde: kommt die Antwort für eine andere Kennung an, gehört sie nicht in diesen Spielstand
@@ -928,7 +939,7 @@ export class Game {
       // während einer An- oder Abmeldung: Die Antwort kann zur vorigen Kennung gehören, der Spielstand wird gleich ersetzt
       const busy = this.auth !== null || this.asking || this.lb.trophyKey !== key;
       if (me && !busy) this.takeMe(me);
-      this.troSwitch(this.lb.trophies);
+      this.troSwitch(DEMO_TROPHY || this.lb.trophies);
       // peek: nur eine Liste von heute und mit der aktuellen Kennung
       this.menuStatus(v && this.lb.peek('day'));
       this.dayLabel();
@@ -1047,7 +1058,13 @@ export class Game {
     }
     for (const e of me?.list ?? []) byDay.set(e.day, e);
     const list = [...byDay.values()].sort((a, b) => (a.day < b.day ? 1 : a.day > b.day ? -1 : 0)).slice(0, 30);
-    return { counts: this.save.trophies.slice(0, 3), list, streak: me?.streak ?? 0, bRank: this.lb.peek('day')?.cuts?.bRank ?? 25 };
+    const v = this.lb.peek('day');
+    const cuts = v?.online ? v.cuts : undefined;
+    const mine = !!this.lb.trophyKey && this.lb.trophyKey === this.lb.pub;
+    const idx = v && mine ? v.rows.findIndex((r) => r.me) : -1;
+    const rank = idx >= 0 ? idx + 1 : mine ? v?.me?.rank ?? 0 : 0;
+    const tier = rank && cuts ? tierOf(rank, cuts) : 0;
+    return { counts: this.save.trophies.slice(0, 3), list, streak: me?.streak ?? 0, bRank: cuts?.bRank ?? 20, rank, tier, left: fmtLeft(resetLeft(Date.now())) };
   }
 
   /** eigene Pokal-Zone in einer Tagesliste (0 = keine oder unbekannt) */
@@ -1223,6 +1240,10 @@ export class Game {
     this.endFire();
     this.finished = false;
     this.finishT = 0;
+    this.finaleAir = false;
+    this.clip = null;
+    this.view.keep = null;
+    this.stopReplay();
     this.endShown = false;
     this.doubled = false;
     this.swipeBuf = [];
@@ -1419,6 +1440,8 @@ export class Game {
     this.rider.onLaunched(Math.random);
     this.rider.tricks.start(l, Math.random);
     this.lastSize = l.size;
+    this.launchGT = this.ghostT;
+    this.launchZ = this.rider.phys.pos.z;
     this.input.air = true;
     // auf der Schanze gewischt: gilt jetzt
     const buf = this.swipeBuf;
@@ -1434,6 +1457,11 @@ export class Game {
     }
     this.audio.launch(l.big || l.T > 1.4);
     if (l.T > 1.7) this.slow = 1;
+    // Finale: leichte Zeitlupe, Kamera bleibt hinter dem Fahrer (nur etwas höher und weiter weg), keine eigene Ansage
+    if (l.size === 'XXL' && this.state === 'ride' && !this.finished && this.rider.phys.pos.z > this.course.finaleS - 12) {
+      this.finaleAir = true;
+      this.slow = 1;
+    }
     // Luft-Tutorial: beim ersten großen Sprung (und den nächsten, bis alles gezeigt ist)
     if ((this.save.tutAir & 7) !== 7 && l.T > 0.9 && l.kind !== 'ollie' && this.state === 'ride' && !this.finished) this.tutStart();
   }
@@ -1512,6 +1540,8 @@ export class Game {
   private onLand(l: Landing) {
     const tr = this.rider.tricks;
     const res = tr.plan ? tr.finish(l.impact, l.onLandingZone) : null;
+    const finale = this.finaleAir;
+    this.finaleAir = false;
     this.input.air = false;
     this.input.landed();
     this.hud.setLive('');
@@ -1554,9 +1584,15 @@ export class Game {
       if (res.points > 0) this.addTrick(res.name, res.points, { sketchy: true });
       return;
     }
-    if (res.small) return;
+    // Kandidat für den Replay: der Sprung mit den meisten Punkten im ganzen Lauf (das Finale zählt wie jeder andere)
+    if (this.state === 'ride' && res.points > (this.clip?.pts ?? 0) && tr.t > 0.8) {
+      this.clip = { t0: Math.max(0, this.launchGT - 1.1), t1: this.ghostT + 1.2, z: this.launchZ, z1: this.rider.pos.z, pts: res.points, name: res.name, finale };
+      // die Strecke dort bleibt geladen, damit der Replay am Ende dort spielen kann
+      this.view.keep = [this.launchZ - 45, this.rider.pos.z + 45];
+    }
+    if (res.small && !finale) return;
     const trick = res.degrees > 0 || res.flips > 0 || res.grabbed;
-    this.addTrick(res.name, res.points, { perfect: res.perfect, big: res.degrees >= 720 || res.flips >= 2 || tr.launch?.big === true, small: !trick });
+    this.addTrick(res.name, res.points, { perfect: res.perfect, big: res.degrees >= 720 || res.flips >= 2 || tr.launch?.big === true, small: !trick && !finale, final: finale });
     // saubere Landung: Schub nach vorn, Blitz, Konfetti-Schnee
     if (res.perfect) {
       if (this.fireT <= 0) this.addHype(trick ? 0.06 : 0.02);
@@ -1570,7 +1606,7 @@ export class Game {
     }
   }
 
-  private addTrick(name: string, pts: number, o: { perfect?: boolean; big?: boolean; sketchy?: boolean; small?: boolean } = {}) {
+  private addTrick(name: string, pts: number, o: { perfect?: boolean; big?: boolean; sketchy?: boolean; small?: boolean; final?: boolean } = {}) {
     // Wiederholung in derselben Combo: halbe, dann viertel Punkte
     const key = name.replace(/^Sketchy /, '');
     const rep = this.combo.names.get(key) ?? 0;
@@ -1593,7 +1629,7 @@ export class Game {
     this.goals.mult(mult);
     this.audio.trick(this.combo.n);
     if (mult >= 2) this.audio.kick(mult);
-    this.hud.trick(o.sketchy ? 'Sketchy ' + name : name, `+${fmt(pts)}`, { perfect: o.perfect, big: o.big, sketchy: o.sketchy, small: o.small, mult, repeat, fire });
+    this.hud.trick(o.sketchy ? 'Sketchy ' + name : name, `+${fmt(pts)}`, { perfect: o.perfect, big: o.big, sketchy: o.sketchy, small: o.small, mult, repeat, fire, final: o.final });
     // Tipp nach dem ersten Trick: auch auf flachem Schnee springen
     if (!this.tut.ollie && this.save.runs < 3 && this.run.tricks === 2) {
       this.tut.ollie = true;
@@ -1638,6 +1674,7 @@ export class Game {
 
   private doBail(reason: string) {
     this.rider.bail();
+    this.finaleAir = false;
     this.input.air = false;
     this.input.landed();
     this.hud.setLive('');
@@ -1712,7 +1749,8 @@ export class Game {
         }
         // zu knapp vor dem Boden: weiter beim nächsten Sprung
         if (this.tutSlow && this.rider.tricks.left < 0.5) this.tutEnd();
-      } else if (this.slow > 0 && p > 0.3 && p < 0.6) target = 0.6;
+      } else if (this.finaleAir && p > 0.15 && p < 0.72) target = 0.62;
+      else if (this.slow > 0 && p > 0.3 && p < 0.6) target = 0.6;
     }
     this.timeScale += (target - this.timeScale) * Math.min(1, dtReal * 10);
     const dt = dtReal * this.timeScale;
@@ -1727,15 +1765,42 @@ export class Game {
       this.rider.tricks.holdGrab(this.input.grabHeld);
     }
     let steer = this.input.steer;
-    if (this.state === 'ride' && !this.finished && Math.abs(steer) < 0.05) steer = this.laneAssist();
+    if (this.state === 'ride' && !this.finished) {
+      const w = this.wallAssist(steer);
+      if (w !== null) steer = w;
+      else if (Math.abs(steer) < 0.05) steer = this.laneAssist();
+    }
     const inp = this.finished ? { steer: 0, pop: false, brake: true } : { steer, pop: this.popReq, brake: false };
     this.popReq = false;
-    this.rider.update(dt, inp, this.state === 'ride' ? 'ride' : 'menu');
+    if (DEMO_TROPHY && !this.demoTro && this.ready && this.state === 'menu' && !this.fading && !this.tro.open) {
+      this.demoTro = true;
+      setTimeout(() => {
+        const day = utcYesterday(Date.now());
+        // Test-Build: der Pokal landet auch im Spielstand, damit Regal und Liste im Pokal-Raum ihn zeigen
+        const s = this.save;
+        if (!s.trophyLog.some((x) => x.startsWith(day))) {
+          s.trophies = [s.trophies[0] + 1, s.trophies[1], s.trophies[2]];
+          s.trophyLog = cleanLog([`${day}:1:1`, ...s.trophyLog]);
+          this.menu.refresh();
+        }
+        this.tro.show({ best: { day, tier: 1, rank: 1, score: 24850, n: 263 } as Parameters<TrophyBox['show']>[0]['best'], more: 0, yesterday: true, streak: 1, rewards: [trophyReward(1)] });
+        this.troLate = !this.audio.trophy();
+      }, 1200);
+    }
+    if (this.replay && this.state !== 'ride') this.stopReplay();
+    if (this.replay && this.state === 'ride') this.tickReplay(dtReal);
+    else {
+      // Speed-Hang vor dem Finale: das Board zieht bis etwa 38 m/s an (gilt für alle gleich)
+      const ph = this.rider.phys, w = this.state === 'ride' && !this.finished ? this.course.steepW(ph.pos.z) : 0;
+      ph.rush = w > 0 ? ph.cruise + Math.max(0, 38 - ph.cruise) * w : 0;
+      this.rider.update(dt, inp, this.state === 'ride' ? 'ride' : 'menu');
+    }
     const pos = this.rider.pos;
-    this.view.update(pos.z, 2, dtReal);
+    this.view.update(this.replay ? Math.min(pos.z, this.rider.rig.root.position.z + 20) : pos.z, 2, dtReal);
 
     if (this.state === 'ride') {
-      if (!this.finished && !this.introHold) {
+      // nach dem Ziel noch kurz weiter aufnehmen: der Replay zeigt auch die Landung hinter der Linie
+      if ((!this.finished || (!this.endShown && this.finishT < 4)) && !this.introHold && !this.replay) {
         this.ghostT += dt;
         const ph = this.rider.phys;
         this.ghostRec.sample(this.ghostT, this.rider.rig.root, ph.bailT > 0.3 ? 'bail' : ph.mode === 'air' ? 'air' : ph.mode === 'grind' ? 'grind' : 'ride');
@@ -1760,7 +1825,7 @@ export class Game {
     // Kamera, Licht, Himmel
     const fall = Math.atan2(this.course.cx(pos.z + 10) - this.course.cx(pos.z), 10);
     const pipeTag = ph.tag?.kind === 'pipe' || ph.tag?.kind === 'coping' || (ph.mode === 'air' && this.rider.tricks.plan?.kind === 'pipe');
-    this.camRig.update({ pos, vel: ph.vel, mode: ph.mode, speed: ph.speed, fallYaw: fall, hub: this.state === 'menu', dt: dtReal, pipe: !!pipeTag, turn: ph.mode === 'ground' ? ph.turnRate * ph.speed : 0, airTotal: ph.airTotal });
+    if (!this.replay) this.camRig.update({ pos, vel: ph.vel, mode: ph.mode, speed: ph.speed, fallYaw: fall, hub: this.state === 'menu', dt: dtReal, pipe: !!pipeTag, turn: ph.mode === 'ground' ? ph.turnRate * ph.speed : 0, airTotal: ph.airTotal, finale: this.finaleAir });
     this.sun.target.position.copy(pos);
     this.sun.position.copy(pos).addScaledVector(SUN_DIR, 70);
     this.sky.update(dtReal, this.camRig.cam.position);
@@ -1785,15 +1850,33 @@ export class Game {
     if (kind === 'pipe' || kind === 'coping' || kind === 'ramp') return 0;
     const c = this.course;
     const z = ph.pos.z, u = ph.pos.x - c.cx(z);
-    const lim = HALF_W - 12;
-    const wantU = Math.max(-lim, Math.min(lim, u));
     const look = 24;
+    // vor dem Finale wird die Bahn schmal: die Hilfe zielt dann in den Trichter
+    const lim = Math.min(HALF_W - 12, c.halfW(z + look) - 5);
+    const wantU = Math.max(-lim, Math.min(lim, u));
     const want = Math.atan2(c.cx(z + look) + wantU - ph.pos.x, look);
     let d = want - Math.atan2(ph.vel.x, ph.vel.z);
     while (d > Math.PI) d -= Math.PI * 2;
     while (d < -Math.PI) d += Math.PI * 2;
     const st = Math.max(-0.6, Math.min(0.6, -d * 2.2));
     return Math.abs(st) < 0.06 ? 0 : st;
+  }
+
+  /**
+   * Trichter vor dem Finale: wer an der Schneewand fährt, wird zur Mitte gelenkt (auch gegen die eigene Lenkung),
+   * damit niemand an der Final-Schanze vorbeirutscht. null = keine Wand in der Nähe.
+   */
+  private wallAssist(steer: number): number | null {
+    const ph = this.rider.phys;
+    if (ph.mode !== 'ground' || ph.bailT > 0 || ph.speed < 4) return null;
+    const c = this.course, z = ph.pos.z, u = ph.pos.x - c.cx(z), hw = c.halfW(z + 10);
+    if (hw >= HALF_W - 1 || Math.abs(u) < hw - 4) return null;
+    const assist = this.laneAssist();
+    // nach außen lenken geht nicht mehr, nach innen schon (positive Lenkung führt zu kleinerem x, wie in laneAssist)
+    const inward = Math.sign(u);
+    const k = Math.min(1, (Math.abs(u) - (hw - 4)) / 6);
+    const base = Math.sign(steer) === inward ? steer : 0;
+    return Math.max(-1, Math.min(1, base + (assist || inward * 0.6) * (0.6 + k)));
   }
 
   private rideFrame(dt: number, dtReal: number) {
@@ -1818,7 +1901,7 @@ export class Game {
       if (Math.random() < 0.5) this.spray.emit(pos, new THREE.Vector3(0, 1.2, 0).addScaledVector(ph.vel, -0.1), 2.5, 1, 0.5, 0xbfe6ff, 0.4);
     }
 
-    // Schneeflocken einsammeln
+    // Schneeflocken einsammeln, Fässer abtippen
     this.flakeT += dtReal;
     if (!this.finished) this.collectFlakes();
 
@@ -1834,7 +1917,7 @@ export class Game {
       if (pos.z >= this.course.finish) this.crossFinish();
     } else {
       this.finishT += dtReal;
-      if (this.finishT > 0.8 && !this.endShown && !this.fading) this.showRunEnd();
+      if (this.finishT > 0.8 && !this.endShown && !this.fading && !(this.finaleAir && this.finishT < 4)) this.showRunEnd();
       // automatisch weiterfahren, solange niemand den Endbildschirm anfasst
       if (this.endShown && !this.fading && this.autoT >= 0 && !document.hidden && !this.adOpen()) {
         this.autoT -= dtReal;
@@ -1879,9 +1962,11 @@ export class Game {
     // Hinweis in der ersten Halfpipe
     if (!this.tut.pipe && ph.tag?.kind === 'pipe' && (ph.tag.pf ?? 0) > 0.5 && this.save.pipeAirs < 3) {
       this.tut.pipe = true;
-      this.hud.showHint(this.isTouch ? 'Halfpipe! Steer up a wall to fly out.' : 'Halfpipe! Steer up a wall with <kbd>←</kbd> <kbd>→</kbd> to fly out.', 4);
+      const q = ph.tag.q ? 'Quarterpipe! Steer up the wall' : 'Halfpipe! Steer up a wall';
+      this.hud.showHint(this.isTouch ? `${q} to fly out.` : `${q} with <kbd>←</kbd> <kbd>→</kbd> to fly out.`, 4);
     }
   }
+
 
   private collectFlakes() {
     const ph = this.rider.phys, p = ph.pos;
@@ -1922,6 +2007,85 @@ export class Game {
     this.persist();
   }
 
+  /** Replay des besten Sprungs hinter der Endkarte, wenn die Strecke dort noch geladen ist */
+  private startReplay() {
+    const c = this.clip;
+    // die Strecke dort muss noch geladen sein (hinter dem Fahrer wird abgebaut); vor dem Finale ist sie frei
+    const first = this.course.sections[0];
+    if (!c || !first || first.s0 > Math.max(0, c.z1 - 10)) return;
+    const t1 = Math.min(c.t1, this.ghostRec.samples / GHOST_HZ - 0.15);
+    if (t1 - c.t0 < 1.5) return;
+    this.replay = { t0: c.t0, t1, rt: 0, a0: Math.random() < 0.5 ? 0.9 : -0.9, ox: 0, oy: 0 };
+    $('replayName').textContent = c.name;
+    $('replayPts').textContent = '+' + fmt(c.pts);
+    this.replayFrame();
+  }
+
+  /** Bildausschnitt verschieben: der Fahrer steht neben der Endkarte, nicht dahinter */
+  private replayFrame() {
+    const rp = this.replay;
+    const card = document.querySelector<HTMLElement>('#runEnd .e-card');
+    if (!rp || !card) return;
+    const r = card.getBoundingClientRect(), w = innerWidth, h = innerHeight;
+    rp.ox = rp.oy = 0;
+    const tag = $('replayTag');
+    // Titel oben in der freien Fläche, der Fahrer in ihrer Mitte
+    let row = false;
+    if (w - r.right > 150) {
+      rp.ox = (r.right + w) / 2 - w / 2;
+      tag.style.setProperty('--rx', `${(r.right + w) / 2}px`);
+      tag.style.setProperty('--ry', `${Math.max(16, r.top)}px`);
+      tag.style.setProperty('--rw', `${w - r.right - 24}px`);
+    } else if (h - r.bottom > 150) {
+      // schmaler Streifen unter der Karte: Titel in einer Zeile, der Fahrer darunter
+      row = true;
+      rp.oy = (r.bottom + 44 + h) / 2 - h / 2;
+      tag.style.setProperty('--rx', '50%');
+      tag.style.setProperty('--ry', `${r.bottom + 10}px`);
+      tag.style.setProperty('--rw', `${w - 24}px`);
+    } else if (r.top > 150) {
+      row = true;
+      rp.oy = (r.top + 44) / 2 - h / 2;
+      tag.style.setProperty('--rx', '50%');
+      tag.style.setProperty('--ry', '10px');
+      tag.style.setProperty('--rw', `${w - 24}px`);
+    }
+    tag.classList.toggle('row', row);
+    // kein Platz neben der Karte (Handy quer): Replay läuft nur im Hintergrund, ohne Titel
+    tag.classList.toggle('hidden', !rp.ox && !rp.oy);
+  }
+
+  private stopReplay() {
+    if (!this.replay) return;
+    this.replay = null;
+    this.camRig.cam.clearViewOffset();
+    $('replayTag').classList.add('hidden');
+  }
+
+  /** ein Bild Replay: Figur aus der Aufnahme, Kamera kreist langsam; in der Luft Zeitlupe */
+  private tickReplay(dt: number) {
+    const rp = this.replay!;
+    this.replayFrame();
+    const root = this.rider.rig.root;
+    const span = rp.t1 - rp.t0;
+    const t = rp.t0 + (rp.rt % span);
+    const mode = this.ghostRec.pose(t, root);
+    rp.rt += dt * (mode === 'air' ? 0.45 : 0.8);
+    this.rider.rig.update(dt, { mode, grab: null, grabW: 0, charge: 0, lean: 0, speed: 18 });
+    const p = root.position;
+    const a = rp.a0 + (rp.rt % span) * 0.24;
+    const cam = this.camRig.cam;
+    const d = this.camRig.cam.aspect < 1 ? 10 : 6.8;
+    const want = new THREE.Vector3(p.x + Math.sin(a) * d, p.y + 1.9, p.z - Math.cos(a) * d);
+    const gy = this.course.ground(want.x, want.z) + 1.5;
+    if (want.y < gy) want.y = gy;
+    cam.position.lerp(want, rp.rt < 0.05 ? 1 : Math.min(1, dt * 6));
+    cam.lookAt(p.x, p.y + 0.6, p.z);
+    cam.fov += (58 - cam.fov) * Math.min(1, dt * 3);
+    if (rp.ox || rp.oy) cam.setViewOffset(innerWidth, innerHeight, -rp.ox, -rp.oy, innerWidth, innerHeight);
+    cam.updateProjectionMatrix();
+  }
+
   /** Über die Ziellinie: Combo sichern, abbremsen, kurz danach die Auswertung. */
   private crossFinish() {
     this.finished = true;
@@ -1951,6 +2115,7 @@ export class Game {
 
   private showRunEnd() {
     this.endShown = true;
+    this.startReplay();
     const r = this.run;
     const total = r.pts + r.goalPts;
     const prevBest = this.save.bestRun;
@@ -2299,6 +2464,16 @@ const GHOST_KEY = 'shred-park-ghosts' + ((import.meta.env.VITE_SAVE_SUFFIX as st
 
 /** nur im Vorschau-Build: 10 aufgezeichnete Testspieler statt echter Ghosts vom Server */
 const DEMO_GHOSTS = !!import.meta.env.VITE_DEMO_GHOSTS;
+/** Test-Build (Artefakt): beim ersten Menü einmal einen Gold-Pokal zeigen, ohne Server und ohne Belohnung */
+const DEMO_TROPHY = !!import.meta.env.VITE_DEMO_TROPHY;
+
+/** Test-Build ohne Server: Beispiel-Liste für "Top riders" */
+function demoTop(name: string): LbView {
+  const rows: LbRow[] = [
+    ['SnowFox', 4, 2, 6], ['PowderKid', 3, 5, 2], [name || 'You', 1, 0, 0], ['RailQueen', 1, 3, 4], ['BigAirBen', 0, 4, 7],
+  ].map(([n, g, sv, b]) => ({ name: String(n), score: 0, me: n === (name || 'You'), tr: { g: +g, s: +sv, b: +b } as Tr }));
+  return { rows, me: null, online: true };
+}
 const DEMO_COURSE = '2026-12-15:0';
 let demoCache: { name: string; score: number; data: string }[] | null = null;
 async function demoGhosts() {

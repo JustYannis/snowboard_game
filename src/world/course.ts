@@ -55,6 +55,14 @@ interface Rect { u0: number; u1: number; s0: number; s1: number }
 
 const BLOCK = 50; // Länge eines Strecken-Stücks
 const START_FREE = 34; // bis hier nur Anfahrt
+/**
+ * Finale (7.0.1): die Schanze beginnt FINALE_LEN vor dem Ziel. Davor ein steiler, freier Speed-Hang (STEEP_*),
+ * danach wird die Bahn zwischen Schneewänden schmal (NARROW_*), nach der Landung wieder breit.
+ */
+const FINALE_LEN = 110, STEEP_A0 = 150, STEEP_A1 = 120, STEEP_B0 = 70, STEEP_B1 = 38, STEEP_EXTRA = 0.2;
+const NARROW_0 = 115, NARROW_1 = 28, NARROW_W = 15;
+/** ∫ smoothstep von 0 bis t */
+const smInt = (t: number) => t * t * t - (t * t * t * t) / 2;
 const APPROACH: Record<KickerSize, number> = { MINI: 8, S: 11, M: 15, L: 19, XL: 26, XXL: 32 };
 
 type ObKind = 'kS' | 'kM' | 'kL' | 'gap' | 'xl' | 'xxl' | 'rail' | 'kickbox' | 'pipe' | 'rollers' | 'line' | 'combo';
@@ -74,10 +82,16 @@ export class Course {
 
   /** Ziellinie dieses Laufs (Upgrade "Longer runs" verschiebt sie nach hinten) */
   finish: number;
+  /** Beginn der Final-Schanze */
+  finaleS: number;
+  /** ab hier keine Elemente mehr: Speed-Hang und Trichter vor dem Finale */
+  freeFrom: number;
 
   constructor(seed: number, finish = FINISH_S) {
     this.seed = seed;
     this.finish = finish;
+    this.finaleS = finish - FINALE_LEN;
+    this.freeFrom = this.finaleS - STEEP_A0 - 10;
     this.rand = rng(seed);
     this.ph = Array.from({ length: 8 }, () => this.rand() * TAU);
     // Übergang Start → Hang über das Gefälle (nicht über die Höhe) mischen, sonst entsteht ein steiler Buckel
@@ -127,7 +141,40 @@ export class Course {
   /** Gefälle (positiv = bergab) */
   grad(s: number) {
     const [, , p3, p4] = this.ph;
-    return 0.26 + 0.06 * Math.sin((TAU * s) / 480 + p3) + 0.03 * Math.sin((TAU * s) / 190 + p4);
+    return 0.26 + 0.06 * Math.sin((TAU * s) / 480 + p3) + 0.03 * Math.sin((TAU * s) / 190 + p4) + STEEP_EXTRA * this.steepW(s);
+  }
+
+  /** Speed-Hang vor dem Finale: 0..1 (weich rein, voll, weich raus) */
+  steepW(s: number) {
+    const f = this.finaleS, a0 = f - STEEP_A0, a1 = f - STEEP_A1, b0 = f - STEEP_B0, b1 = f - STEEP_B1;
+    if (s <= a0 || s >= b1) return 0;
+    if (s < a1) return smooth(a0, a1, s);
+    if (s <= b0) return 1;
+    return 1 - smooth(b0, b1, s);
+  }
+
+  /** ∫ steepW über [0, s] (passt exakt zu steepW, damit baseY stetig bleibt) */
+  private steepInt(s: number) {
+    const f = this.finaleS, a0 = f - STEEP_A0, a1 = f - STEEP_A1, b0 = f - STEEP_B0, b1 = f - STEEP_B1;
+    if (s <= a0) return 0;
+    const la = a1 - a0, lb = b1 - b0;
+    if (s < a1) return la * smInt((s - a0) / la);
+    let v = la * 0.5;
+    if (s <= b0) return v + (s - a1);
+    v += b0 - a1;
+    if (s < b1) {
+      const t = (s - b0) / lb;
+      return v + lb * (t - smInt(t));
+    }
+    return v + lb * 0.5;
+  }
+
+  /** befahrbare halbe Breite bei s: vor dem Finale schmal, nach der Landung wieder normal */
+  halfW(s: number) {
+    const f = this.finaleS;
+    if (s < f - NARROW_0) return HALF_W;
+    if (s < f + 40) return HALF_W - (HALF_W - NARROW_W) * smooth(f - NARROW_0, f - NARROW_1, s);
+    return NARROW_W + (HALF_W - NARROW_W) * smooth(f + 40, this.finish - 8, s);
   }
 
   baseY(s: number) {
@@ -144,11 +191,11 @@ export class Course {
   private psi(s: number) {
     const [, , p3, p4] = this.ph;
     const w3 = TAU / 480, w4 = TAU / 190;
-    return 0.26 * s - (0.06 / w3) * (Math.cos(w3 * s + p3) - Math.cos(p3)) - (0.03 / w4) * (Math.cos(w4 * s + p4) - Math.cos(p4));
+    return 0.26 * s - (0.06 / w3) * (Math.cos(w3 * s + p3) - Math.cos(p3)) - (0.03 / w4) * (Math.cos(w4 * s + p4) - Math.cos(p4)) + STEEP_EXTRA * this.steepInt(s);
   }
 
-  berm(u: number) {
-    const a = Math.abs(u) - HALF_W;
+  berm(u: number, s = 0) {
+    const a = Math.abs(u) - (s > 0 ? this.halfW(s) : HALF_W);
     if (a <= 0) return 0;
     return a * a * 0.014 + (a > 30 ? (a - 30) * 0.45 : 0);
   }
@@ -163,13 +210,13 @@ export class Course {
   /** Höhe ohne Park-Elemente (für das Gelände-Mesh). */
   groundBase(x: number, z: number) {
     const u = x - this.cx(z);
-    return this.baseY(z) + this.berm(u) + this.und(x, z);
+    return this.baseY(z) + this.berm(u, z) + this.und(x, z);
   }
 
   /** Volle Höhe mit Elementen (für Physik und Element-Meshes). */
   ground(x: number, z: number) {
     const u = x - this.cx(z);
-    let h = this.baseY(z) + this.berm(u) + this.und(x, z);
+    let h = this.baseY(z) + this.berm(u, z) + this.und(x, z);
     const sec = this.sectionAt(z);
     if (sec) {
       for (const f of sec.features) if (u >= f.u0 && u <= f.u1 && z >= f.s0 && z <= f.s1) h += f.h(u, z);
@@ -261,7 +308,7 @@ export class Course {
 
   private free(rc: Rect) {
     if (rc.u0 < -HALF_W + 1 || rc.u1 > HALF_W - 1) return false;
-    if (rc.s1 > this.finish - 25) return false; // vor dem Ziel freie Bahn
+    if (rc.s1 > this.freeFrom) return false; // Speed-Hang, Trichter und Finale bleiben frei
     for (const o of this.occ) if (rc.u0 < o.u1 && rc.u1 > o.u0 && rc.s0 < o.s1 && rc.s1 > o.s0) return false;
     return true;
   }
@@ -285,6 +332,12 @@ export class Course {
       this.place(sec, 'kM', (r() - 0.5) * 10, START_FREE + 15);
       this.place(sec, 'rail', 14 + r() * 8, START_FREE + 6);
       this.place(sec, 'kS', -18 - r() * 8, START_FREE + 12);
+    }
+    if (this.finaleS >= s0 && this.finaleS < s0 + BLOCK) this.placeFinale(sec);
+    // Speed-Hang: eine gerade Flocken-Linie in der Mitte, die zieht nach unten
+    for (let ss = Math.max(s0, this.freeFrom + 20); ss < Math.min(sec.s1, this.finaleS - 60); ss += 7) {
+      const x = this.cx(ss);
+      sec.flakes.push({ x, y: this.groundBase(x, ss) + 0.95, z: ss, got: false });
     }
     // Halfpipe und XXL zuerst versuchen, sonst finden die großen Brocken nie Platz
     if (s0 - this.lastPipe > 300 && s0 > 150 && r() < 0.55) for (let i = 0; i < 4; i++) if (this.place(sec, 'pipe', (r() * 2 - 1) * 26, s0 + r() * BLOCK * 0.6)) break;
@@ -329,7 +382,7 @@ export class Course {
     // Bäume am Rand
     for (let s = s0; s < sec.s1; s += 4 + r() * 4) {
       for (const side of [-1, 1]) {
-        const u = side * (HALF_W + 5 + r() * 40);
+        const u = side * (this.halfW(s) + 5 + r() * 40);
         const sc = 0.8 + r() * 0.9, rot = r() * TAU;
         if (Math.abs(u - LIFT_U) < 6) continue; // Schneise für den Lift
         const x = this.cx(s) + u;
@@ -337,6 +390,33 @@ export class Course {
       }
     }
     return sec;
+  }
+
+  /**
+   * Final Jump: eine breite XXL-Schanze am Ende des schmalen Trichters. Fair für alle: die Schanze regelt das
+   * Tempo an der Kante auf ihren Sollwert (wie jede Schanze), egal wie schnell man aus dem Speed-Hang kommt.
+   */
+  private placeFinale(sec: Section) {
+    let s = this.finaleS;
+    const WIDE = 14;
+    let k = new Kicker(0, s, 'XXL', this.slopeOver(s, s + 30), false, WIDE);
+    if (k.s1 > this.finish - 6) {
+      s -= k.s1 - (this.finish - 6);
+      k = new Kicker(0, s, 'XXL', this.slopeOver(s, s + 30), false, WIDE);
+    }
+    k.finale = true;
+    sec.features.push(k);
+    this.occ.push({ u0: k.u0, u1: k.u1, s0: s - APPROACH.XXL, s1: k.s1 + 4 });
+    this.flakesKicker(sec, k);
+    // finaleS bleibt (Gelände hängt daran); die Schanze steht notfalls etwas früher
+    // Flocken-Trichter: zwei Linien vom Rand auf die Schanze zu
+    for (const side of [-1, 1]) {
+      for (let i = 0; i < 5; i++) {
+        const f = i / 4, ss = s - 44 + f * 34, u = side * (this.halfW(ss) - 3) * (1 - f * 0.55);
+        const x = this.cx(ss) + u;
+        sec.flakes.push({ x, y: this.groundBase(x, ss) + 0.95, z: ss, got: false });
+      }
+    }
   }
 
   /** Versucht ein Element an (u, s) zu setzen (s = Beginn des Elements). */

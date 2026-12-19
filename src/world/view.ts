@@ -70,6 +70,24 @@ function beam(a: THREE.Vector3, b: THREE.Vector3, w: number, hex: number) {
   return paint(g, hex);
 }
 
+/** Abgerundetes Rechteck (in x/y) als flache Platte mit weichen Kanten, mittig um den Ursprung, Dicke d in z */
+function roundSlab(w: number, h: number, r: number, d: number, bevel = 0.08) {
+  const sh = new THREE.Shape();
+  const x = -w / 2, y = -h / 2;
+  sh.moveTo(x + r, y);
+  sh.lineTo(x + w - r, y);
+  sh.quadraticCurveTo(x + w, y, x + w, y + r);
+  sh.lineTo(x + w, y + h - r);
+  sh.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+  sh.lineTo(x + r, y + h);
+  sh.quadraticCurveTo(x, y + h, x, y + h - r);
+  sh.lineTo(x, y + r);
+  sh.quadraticCurveTo(x, y, x + r, y);
+  const g = new THREE.ExtrudeGeometry(sh, { depth: d - bevel * 2, bevelEnabled: bevel > 0, bevelThickness: bevel, bevelSize: bevel, bevelSegments: 2, curveSegments: 5 });
+  g.translate(0, 0, -(d - bevel * 2) / 2);
+  return g;
+}
+
 function chairGeo(): THREE.BufferGeometry {
   return merge([
     paint(place(new THREE.BoxGeometry(0.3, 0.24, 0.34), 0, 0, 0), STEEL_D),
@@ -179,6 +197,29 @@ function drawFinish() {
 }
 drawFinish();
 
+// Tor vor der Finale-Schanze: "FINAL JUMP", Stil wie das Starttor
+const finalCanvas = document.createElement('canvas');
+finalCanvas.width = 1024;
+finalCanvas.height = 160;
+const finalTex = new THREE.CanvasTexture(finalCanvas);
+finalTex.colorSpace = THREE.SRGBColorSpace;
+finalTex.anisotropy = 4;
+function drawFinal() {
+  const ctx = finalCanvas.getContext('2d')!;
+  const W = 1024, H = 160;
+  ctx.fillStyle = '#1B1446';
+  ctx.fillRect(0, 0, W, H);
+  ctx.fillStyle = '#FF2E88';
+  ctx.fillRect(0, H - 14, W, 14);
+  ctx.textBaseline = 'middle';
+  ctx.textAlign = 'center';
+  ctx.font = "400 104px 'Lilita One', system-ui, sans-serif";
+  ctx.fillStyle = '#FFD21F';
+  ctx.fillText('FINAL JUMP', W / 2, H / 2 - 4);
+  finalTex.needsUpdate = true;
+}
+drawFinal();
+
 // Ziellinie im Schnee
 const lineCanvas = document.createElement('canvas');
 lineCanvas.width = 64;
@@ -279,6 +320,7 @@ export class WorldView {
 
   reset(course: Course) {
     this.course = course;
+    this.keep = null;
     for (const m of this.chunks.values()) this.disposeMesh(m);
     for (const m of this.feats.values()) this.disposeMesh(m);
     for (const g of this.secObjs.values()) this.disposeGroup(g);
@@ -293,6 +335,10 @@ export class WorldView {
     this.group.add(this.hub);
   }
 
+  /** Strecken-Stück [von, bis], das nicht abgebaut wird (Replay des besten Sprungs) */
+  keep: [number, number] | null = null;
+  private visLo = -1e9;
+
   /** budget: wie viele teure Bauteile in diesem Bild maximal entstehen dürfen. dt bewegt den Lift. */
   update(s: number, budget = 2, dt = 0) {
     const c = this.course;
@@ -300,7 +346,26 @@ export class WorldView {
     this.updateChairs(s);
     this.updateFlakes(s);
     const made = c.ensure(s + AHEAD + 60);
-    const gone = c.prune(s - BEHIND - 40);
+    const lo = s - BEHIND - 40, kp = this.keep;
+    if (Math.abs(lo - this.visLo) > 30) {
+      this.visLo = lo;
+      this.treesDirty = true;
+    }
+    // keep: Stück der Strecke für den Replay des besten Sprungs; alles dazwischen bleibt als Daten, nur ohne Modelle
+    const gone = c.prune(kp ? Math.min(lo, kp[0]) : lo);
+    const vis = (a: number, b: number) => b >= lo || (!!kp && b >= kp[0] && a <= kp[1]);
+    for (const sec of c.sections) {
+      if (sec.s0 > s) break;
+      if (vis(sec.s0, sec.reach)) continue;
+      for (const f of sec.features) {
+        const m = this.feats.get(f);
+        if (m) this.disposeMesh(m);
+        this.feats.delete(f);
+      }
+      const g = this.secObjs.get(sec.id);
+      if (g) this.disposeGroup(g);
+      this.secObjs.delete(sec.id);
+    }
     if (made.length || gone.length) this.treesDirty = true;
     for (const sec of gone) {
       for (const f of sec.features) {
@@ -335,6 +400,7 @@ export class WorldView {
     // Elemente, Rails, Schilder
     for (const sec of c.sections) {
       if (sec.s0 > s + AHEAD) break;
+      if (!vis(sec.s0, sec.reach)) continue;
       if (!this.secObjs.has(sec.id)) {
         const g = this.buildSectionObjs(sec);
         this.secObjs.set(sec.id, g);
@@ -371,7 +437,7 @@ export class WorldView {
     this.group.remove(g);
     g.traverse((o) => {
       if (o instanceof THREE.Mesh) {
-        o.geometry.dispose();
+        if (!o.userData.shared) o.geometry.dispose();
         if (o.userData.ownMat) (o.material as THREE.Material).dispose();
       }
     });
@@ -401,7 +467,9 @@ export class WorldView {
         P[o] = x - ox;
         P[o + 1] = y - oy;
         P[o + 2] = s - oz;
-        U[j * nu + i] = u;
+        // vor dem Finale ist die Piste schmaler: u so strecken, dass Pistenfarbe und Rillen am neuen Rand enden
+        const hw = c.halfW(s), au = Math.abs(u);
+        U[j * nu + i] = hw >= HALF_W ? u : au < hw ? (u * HALF_W) / hw : u + Math.sign(u) * (HALF_W - hw);
       }
     }
     const tris = rows * (nu - 1) * 2;
@@ -463,7 +531,7 @@ export class WorldView {
     const s0 = k * CH;
     for (let s = s0 + 4; s < s0 + CH; s += 16) {
       for (const side of [-1, 1]) {
-        const x = c.cx(s) + side * (HALF_W + 2.5), y = c.groundBase(x, s);
+        const x = c.cx(s) + side * (c.halfW(s) + 2.5), y = c.groundBase(x, s);
         parts.push(paint(place(new THREE.CylinderGeometry(0.06, 0.07, 1.0, 5), x - ox, y + 0.4 - oy, s - oz), NAVY));
         parts.push(paint(place(new THREE.CylinderGeometry(0.06, 0.06, 0.8, 5), x - ox, y + 1.3 - oy, s - oz), ORANGE));
       }
@@ -621,6 +689,37 @@ export class WorldView {
       board.rotation.y = Math.PI;
       g.add(board);
     }
+    // Finale: Tor über der Anfahrt und Fahnen an der Kante
+    for (const f of sec.features) {
+      if (f.kind !== 'kicker' || !(f as { finale?: boolean }).finale) continue;
+      const k = f as unknown as { s0: number; uc: number; w: number; lipS: number; landAt: number };
+      const c = this.course, z = k.s0 - 4, xm = c.cx(z) + k.uc, U = k.w / 2 + 5, TOP = 9.2;
+      const yL = c.groundBase(xm - U, z), yR = c.groundBase(xm + U, z);
+      const yTop = Math.max(yL, yR) + TOP;
+      for (const [side, yb] of [[-1, yL], [1, yR]] as const) {
+        const x = xm + side * U - ox, h = yTop - yb + 0.6;
+        signParts.push(paint(place(new THREE.BoxGeometry(1.7, 0.5, 1.7), x, yb + 0.1 - oy, z - oz), 0x0c1830));
+        signParts.push(paint(place(new THREE.BoxGeometry(1.05, h, 1.05), x, yb + h / 2 - oy, z - oz), NAVY));
+        for (let i = 0; i < 3; i++) signParts.push(paint(place(new THREE.BoxGeometry(1.11, 0.32, 1.11), x, yb + 1.3 + i * 0.7 - oy, z - oz), ORANGE));
+        signParts.push(paint(place(new THREE.BoxGeometry(1.35, 0.38, 1.35), x, yTop + 0.8 - oy, z - oz), ORANGE));
+      }
+      signParts.push(paint(place(new THREE.BoxGeometry(2 * U + 1, 0.6, 0.7), xm - ox, yTop + 0.3 - oy, z - oz), NAVY));
+      const bw = Math.min(2 * U - 1.6, 17.5);
+      const ban = new THREE.Mesh(new THREE.PlaneGeometry(bw, (bw * 160) / 1024), new THREE.MeshBasicMaterial({ map: finalTex, side: THREE.DoubleSide }));
+      ban.userData.ownMat = true;
+      ban.position.set(xm - ox, yTop - (bw * 80) / 1024 - oy, z - oz - 0.05);
+      ban.rotation.y = Math.PI;
+      g.add(ban);
+      // Fahnen links und rechts der Kante
+      const cols = [0xff2e88, 0xffd21f];
+      for (const side of [-1, 1]) {
+        for (const [i, ss] of [k.lipS - 1, k.s0 + k.landAt].entries()) {
+          const x = c.cx(ss) + k.uc + side * (k.w / 2 + 3.2), y = c.ground(x, ss);
+          signParts.push(paint(place(new THREE.CylinderGeometry(0.06, 0.08, 5, 6), x - ox, y + 2.5 - oy, ss - oz), 0xdfe6ee));
+          signParts.push(paint(place(new THREE.BoxGeometry(0.07, 2.9, 0.95), x - ox, y + 3.4 - oy, ss - oz + 0.5, 0, 0, 0.04 * side), cols[i]));
+        }
+      }
+    }
     if (signParts.length) {
       const m = new THREE.Mesh(merge(signParts), this.railMat);
       m.castShadow = true;
@@ -691,6 +790,7 @@ export class WorldView {
   refreshSigns() {
     drawBanner();
     drawFinish();
+    drawFinal();
     for (const t of this.signTex.values()) t.dispose();
     this.signTex.clear();
     for (const g of this.secObjs.values()) this.disposeGroup(g);
@@ -720,7 +820,12 @@ export class WorldView {
       const v = 0.78 + h2 * 0.32;
       this.trees.setColorAt(n++, tint.setRGB(v * (0.94 + h1 * 0.08), v, v * (0.96 + h1 * 0.1)));
     };
-    for (const sec of this.course.sections) for (const t of sec.trees) add(t.x, t.z, t.scale, t.rot);
+    const kp = this.keep;
+    for (const sec of this.course.sections) {
+      // nur sichtbare Stücke (bei einem gehaltenen Replay-Stück liegt viel Strecke dazwischen)
+      if (sec.reach < this.visLo && !(kp && sec.reach >= kp[0] && sec.s0 <= kp[1])) continue;
+      for (const t of sec.trees) add(t.x, t.z, t.scale, t.rot);
+    }
     // Wald am Hang hinter dem Start
     for (let s = -HUB_TREES_FROM; s < -76; s += 4.5) {
       for (let u = -46; u < 46; u += 7) {

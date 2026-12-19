@@ -22,6 +22,8 @@ export interface GhostTrack {
   tr?: Tr;
 }
 
+const qa = new THREE.Quaternion(), qb = new THREE.Quaternion();
+
 /** Fahrlinie eines Laufs aufzeichnen */
 export class GhostRecorder {
   private buf = new ArrayBuffer(BYTES * GHOST_HZ * MAX_SECS);
@@ -51,6 +53,18 @@ export class GhostRecorder {
 
   get samples() {
     return this.n;
+  }
+
+  /** Replay: Stand zur Zeit t auf root legen (zwischen zwei Aufnahmen gemittelt), gibt die Haltung zurück */
+  pose(t: number, root: THREE.Object3D): GhostMode {
+    const f = Math.max(0, Math.min(this.n - 1.001, t * GHOST_HZ));
+    const i = Math.floor(f), k = f - i, a = i * BYTES, b = a + BYTES, dv = this.dv;
+    const g = (o: number) => dv.getFloat32(a + o, true) + (dv.getFloat32(b + o, true) - dv.getFloat32(a + o, true)) * k;
+    root.position.set(g(0), g(4), g(8));
+    qa.set(dv.getInt16(a + 12, true), dv.getInt16(a + 14, true), dv.getInt16(a + 16, true), dv.getInt16(a + 18, true)).normalize();
+    qb.set(dv.getInt16(b + 12, true), dv.getInt16(b + 14, true), dv.getInt16(b + 16, true), dv.getInt16(b + 18, true)).normalize();
+    root.quaternion.copy(qa).slerp(qb, k);
+    return MODES[dv.getUint16(a + 20, true)] ?? 'ride';
   }
 
   /** als Base64 (leer, wenn zu kurz) */

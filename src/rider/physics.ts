@@ -91,6 +91,8 @@ export class RiderPhysics {
   /** Tempomat: Grundtempo (m/s) und kurzer Schub nach sauberen Landungen */
   cruise = 20;
   private boostT = 0;
+  /** Speed-Hang vor dem Finale: Wunsch-Tempo (0 = aus), setzt das Spiel je Bild */
+  rush = 0;
   private boostV = 0;
 
   onLaunch?: (l: Launch) => void;
@@ -315,7 +317,7 @@ export class RiderPhysics {
     // Tempomat: unter dem Grundtempo schiebt das Board kräftig an (nicht in der Pipe, nicht beim Sturz)
     const onRamp = tag?.kind === 'ramp';
     if (!pipeZone && !inp.brake && !bailing && !onRamp) {
-      const want = this.boostT > 0 ? Math.max(this.cruise, this.boostV) : this.cruise;
+      const want = Math.max(this.rush, this.boostT > 0 ? Math.max(this.cruise, this.boostV) : this.cruise);
       if (sp < want) {
         const acc = this.boostT > 0 ? 16 : sp < want - 6 ? 11 : 7;
         this.vel.addScaledVector(h, Math.min(acc * dt, want - sp));
@@ -324,8 +326,10 @@ export class RiderPhysics {
     // Anlauf-Hilfe: das Tempo an der Kante liegt nahe am Sollwert der Schanze (nur Betrag, keine Richtung)
     if (onRamp && tag?.design && !bailing && sp > 3) {
       const want = tag.design;
-      if (sp < want - 0.5) this.vel.multiplyScalar((sp + (want - 0.5 - sp) * Math.min(1, dt * 5)) / sp);
-      else if (sp > want + 1.5) this.vel.multiplyScalar((sp - (sp - want - 1.5) * Math.min(1, dt * 5)) / sp);
+      // Final-Schanze: enger und schneller geregelt, so springt jeder mit demselben Tempo ab
+      const hi = tag.fin ? 0.5 : 1.5, rate = tag.fin ? 18 : 5;
+      if (sp < want - 0.5) this.vel.multiplyScalar((sp + (want - 0.5 - sp) * Math.min(1, dt * rate)) / sp);
+      else if (sp > want + hi) this.vel.multiplyScalar((sp - (sp - want - hi) * Math.min(1, dt * rate)) / sp);
     }
     // Halfpipe: man lenkt selbst. Die Pipe hilft nur beim Schwung (wie Pumpen):
     // wer ziemlich direkt die Wand hochfährt, kommt über die Kante; Halten lädt eine höhere Air
