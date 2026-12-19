@@ -382,7 +382,7 @@ export class Audio {
 
   /** Combo-Stufe höher */
   kick(mult: number) {
-    if (this.play('approve', 0.2, 1 + Math.min(12, mult) * 0.03)) return;
+    if (this.play('bank', 0.2, 1.5 + Math.min(12, mult) * 0.03)) return;
     const f = 523 * Math.pow(1.0595, Math.min(24, mult * 2));
     this.tone(f, 0.08, 'square', 0.045);
     this.tone(f * 1.5, 0.1, 'square', 0.035, undefined, 0.05);
@@ -421,7 +421,11 @@ export class Audio {
   }
 
   bank(amount: number) {
-    if (this.play('bank', 0.4, amount >= 5000 ? 1.08 : 1)) return;
+    // zwei warme Marimba-Töne (Holz statt Kassen-Klingel)
+    if (this.play('bank', 0.38, amount >= 5000 ? 1.12 : 1)) {
+      this.play('bank', 0.3, amount >= 5000 ? 1.68 : 1.5, 0.08);
+      return;
+    }
     const n = Math.min(6, 2 + Math.floor(Math.log10(Math.max(10, amount))));
     for (let i = 0; i < n; i++) this.tone(988 * Math.pow(1.12, i), 0.1, 'square', 0.05, undefined, i * 0.05);
   }

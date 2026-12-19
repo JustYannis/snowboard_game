@@ -9,13 +9,12 @@ Alle von freesound.org, Lizenz Creative Commons 0 (gemeinfrei). Geschnitten, in 
 | reward | 462096 | Sparkling Star 05 |
 | reveal | 511485 | cartoon_wink_magic_sparkle |
 | fanfare | 117592 | Aplause - short burst |
-| chime | 611113 | bell ding 1 |
-| bank | 571513 | Soft-Notifications - Bell - Ding-Dong |
+| chime | 625192 | SW_Kalimba_Layered4_C3 |
+| bank | 185833 | Marimba note struck |
 | finish | 267249 | Crowd Cheer 1 |
-| goal | 456965 | Short Success Sound Glockenspiel |
+| goal | 879785 | Marimba Notification |
 | harp | 490831 | harp glissando |
-| approve | 625174 | [UI Sound] Approval - High Pitched Bell Synth |
-| flake | 333696 | Thin bell ding 1 |
+| flake | 578807 | Pluck 1 |
 | trick | 691805 | G4 soft - kalimba |
 | carve | 450847 | sled inuit drag across snow (Schleife) |
 | grind | 845524 | Skateboarding Rail Slide (Schleife) |
