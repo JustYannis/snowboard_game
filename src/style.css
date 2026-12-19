@@ -1583,6 +1583,8 @@ body.ad-wait, body.ad-wait button { cursor: progress; }
   body.ad-menu .m-lb { max-height: none; }
 }
 #menu.lb-off .m-lb { display: none; }
+/* 7.1: hochkant fällt eher das Logo weg als die Bestenliste */
+#menu.logo-off .logo { display: none; }
 /* Versionsnummer nie unter dem Werbebanner */
 body.ad-menu .m-ver { display: none; }
 /* kleine Handys quer (schmaler als 700 px): dasselbe Layout wie größere Handys quer statt des Hochkant-Layouts */
@@ -1618,3 +1620,7 @@ body.ad-menu .m-ver { display: none; }
   .m-top .lv-mini { display: none; }
   .m-top #menuBestWrap { display: none; }
 }
+/* 7.1: Top 10 offen: die Versionsnummer nicht über die Liste legen */
+#menu:has(.m-lb.open) .m-ver { display: none; }
+/* 7.1: Top 10 am Handy mit dem Finger scrollbar (das Spiel sperrt sonst alle Touch-Gesten) */
+.lb-list { touch-action: pan-y; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }

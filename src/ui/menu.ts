@@ -302,7 +302,10 @@ export class Menu {
     img.style.width = '';
     img.style.height = '';
     logo.style.marginTop = '';
-    this.root.classList.remove('lb-off');
+    this.root.classList.remove('lb-off', 'logo-off');
+    const list = lb.querySelector<HTMLElement>('.lb-list');
+    lb.style.maxHeight = '';
+    if (list) list.style.maxHeight = '';
     for (const li of lb.querySelectorAll<HTMLElement>('.lb-list li')) li.style.visibility = '';
     const rect = (e: Element) => e.getBoundingClientRect();
     const hits = (a: DOMRect, b: DOMRect) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
@@ -331,25 +334,33 @@ export class Menu {
     const room = () => {
       const m = rect(main);
       const top = Math.min(rect(bottom).top, m.bottom - bottom.offsetHeight);
-      const list = !lbFloat && !this.root.classList.contains('lb-off') && lb.getClientRects().length ? lb.offsetHeight + parseFloat(getComputedStyle(lb).marginTop) : 0;
+      // hochkant liegt die Liste unter dem Logo; ist das Logo weg, zählt allein die Unterkante der Liste
+      const inFlow = !lbFloat && !this.root.classList.contains('lb-off') && lb.getClientRects().length;
+      if (inFlow && this.root.classList.contains('logo-off')) return top - 12 - rect(lb).bottom;
+      const list = inFlow ? lb.offsetHeight + parseFloat(getComputedStyle(lb).marginTop) : 0;
       return top - 12 - list - rect(logo).bottom;
     };
     let gap = room();
     if (gap < 0) {
       l = rect(logo);
-      const minH = Math.min(l.height, matchMedia('(max-width: 700px) and (orientation: portrait)').matches ? 130 : 70);
-      if (!lbFloat && l.height + gap < minH) {
-        this.root.classList.add('lb-off');
+      // 7.1: hochkant hat die Bestenliste Vorrang: erst wird das Logo kleiner, dann fällt das Logo weg (nicht die Liste)
+      const minH = Math.min(l.height, 70);
+      if (lbFloat || l.height + gap >= minH) shrink(Math.max(minH, l.height + gap) / l.height);
+      else {
+        this.root.classList.add('logo-off');
         gap = room();
+        // reicht es auch ohne Logo nicht (Top 10 offen, kleines Handy): die Liste wird scrollbar statt zu verschwinden
+        if (gap < 0) {
+          const h = lb.offsetHeight + gap;
+          if (h >= 90) lb.style.maxHeight = `${h}px`;
+          else this.root.classList.add('lb-off');
+        }
       }
-      if (gap < 0) shrink(Math.max(minH, l.height + gap) / l.height);
     }
-    // 4. halb abgeschnittene Zeilen der Bestenliste ausblenden
-    if (lb.getClientRects().length) {
-      const lr = rect(lb);
-      for (const li of lb.querySelectorAll<HTMLElement>('.lb-list li')) {
-        if (li.getClientRects().length && rect(li).bottom > lr.bottom - 3) li.style.visibility = 'hidden';
-      }
+    // 4. scrollt die Liste, nur ganze Zeilen zeigen (sonst hängt unten eine halbe Zeile)
+    if (list && lb.getClientRects().length && list.scrollHeight > list.clientHeight + 2) {
+      const row = list.querySelector<HTMLElement>('li:not(.lb-gap)')?.offsetHeight || 28;
+      list.style.maxHeight = `${Math.max(row, Math.floor(list.clientHeight / row) * row)}px`;
     }
   }
 
