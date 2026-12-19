@@ -12,7 +12,7 @@
 // (Datenbank mit migrate-v7.sql). Ohne Migration laufen alle alten Endpunkte wie bisher, die neuen Teile bleiben leer.
 //
 // Tagespokal (ab v7): Um 00:00 UTC schließt die Tagesliste ("Today"). Platz 1-3 Gold, 4-10 Silber, 11 bis B Bronze,
-// B = min(100, max(25, aufgerundet 10 % der Spieler des Tages)). Reihenfolge wie in der Liste (Punkte, dann wer früher
+// B = 20 (fest, ab 7.1; vorher min(100, max(25, 10 % der Spieler))). Reihenfolge wie in der Liste (Punkte, dann wer früher
 // da war). Abgeschlossen wird beim ersten Request nach Mitternacht, der players liest oder schreibt (vor dem Schreiben,
 // damit kein Tagesbestwert von gestern überschrieben ist), und zur Sicherheit per Cron (00:01 bis 00:26 UTC, alle 5 Minuten).
 // Versteckte Spieler (players.flag = 1) erscheinen in keiner Liste und bekommen keine Pokale.
@@ -109,7 +109,9 @@ const addDays = (day: string, n: number) => dayKey(Date.parse(day + 'T00:00:00Z'
 /** Sekunden bis zum nächsten Tageswechsel (00:00 UTC) */
 const resetIn = (now: number) => Math.max(1, Math.ceil((Date.parse(dayKey(now) + 'T00:00:00Z') + DAY_MS - now) / 1000));
 /** letzter Platz mit Bronze bei n Spielern in der Tagesliste (gleiche Rechnung wie in closeDay) */
-const bronzeRank = (n: number) => Math.min(100, Math.max(25, Math.ceil(n / 10)));
+/** ab 7.1: Bronze immer bis Platz 20 (Gold 1-3, Silber 4-10, Bronze 11-20) */
+const BRONZE_RANK = 20;
+const bronzeRank = (_n: number) => BRONZE_RANK;
 
 /** Uhrzeit dieser Anfrage. Nur mit TEST_CLOCK=1 (lokale Tests) darf der Header x-test-now sie vorgeben. */
 function clock(req: Request, env: Env) {
@@ -337,7 +339,7 @@ async function closeDay(env: Env, d: string, now: number) {
   await env.DB.batch([
     env.DB.prepare(
       `INSERT INTO trophy_days (day, entrants, bronze_rank, awarded, tok, ts)
-       SELECT ?1, n, MIN(100, MAX(25, (n + 9) / 10)), 0, ?2, ?3 FROM (SELECT COUNT(*) AS n FROM players WHERE ${vis}) WHERE 1
+       SELECT ?1, n, 20, 0, ?2, ?3 FROM (SELECT COUNT(*) AS n FROM players WHERE ${vis}) WHERE 1
        ON CONFLICT(day) DO NOTHING`,
     ).bind(d, tok, now),
     // gleiche Reihenfolge wie die Liste "Today" (GET /top?period=day)

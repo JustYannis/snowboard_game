@@ -96,7 +96,7 @@ function ranking(day) {
     .sort((a, b) => b[1].best - a[1].best || a[1].last - b[1].last || (a[0] < b[0] ? -1 : 1))
     .map(([pid, e], i) => ({ pid, rank: i + 1, score: e.best }));
 }
-const bOf = (n) => Math.min(100, Math.max(25, Math.ceil(n / 10)));
+const bOf = (_n) => 20;
 /** erwarteter Platz direkt aus der Datenbank (Reihenfolge wie die Liste, ohne versteckte Spieler) */
 async function sqlRank(col, cond, pub) {
   const [r] = await sql(
@@ -186,7 +186,7 @@ async function fresh() {
   const r1 = ranking(D1);
   const t1 = await call('GET', `/top?period=day&me=${pubs[P[30].pid]}`, { now: at(D1, '23:00:00') });
   eq(t1.j.top.map((x) => x.pub), r1.slice(0, 10).map((x) => pubs[x.pid]), 'Tag 1: Top 10 wie Modell');
-  eq(t1.j.cuts, { g: r1[2].score, s: r1[9].score, b: r1[24].score, bRank: 25, n: r1.length }, 'Tag 1: cuts');
+  eq(t1.j.cuts, { g: r1[2].score, s: r1[9].score, b: r1[19].score, bRank: 20, n: r1.length }, 'Tag 1: cuts');
   eq(t1.j.me, { rank: r1.find((x) => x.pid === P[30].pid).rank, score: 60000, tr: { g: 0, s: 0, b: 0 } }, 'Tag 1: me mit Platz und tr');
   ok(t1.j.api === 7 && t1.j.resetIn === 3600 && t1.j.top.every((r) => r.tr && r.tr.g === 0), 'Tag 1: api, resetIn, tr je Zeile', t1.j);
   shape623('/top', t1.j);
@@ -237,7 +237,7 @@ async function fresh() {
   const r2 = ranking(D2);
   ok(r2.length === 261, 'Tag 2: 261 Spieler', r2.length);
   const t2 = await call('GET', '/top?period=day', { now: at(D2, '23:30:00') });
-  eq(t2.j.cuts, { g: r2[2].score, s: r2[9].score, b: r2[26].score, bRank: 27, n: 261 }, 'Tag 2: cuts mit B = 27');
+  eq(t2.j.cuts, { g: r2[2].score, s: r2[9].score, b: r2[19].score, bRank: 20, n: 261 }, 'Tag 2: cuts mit B = 20 (fest)');
   // Grenzen im Speicher: nach jedem Lauf sofort richtig (weit unter B, über B, neuer Spieler)
   const cutsNow = async (name) => {
     const r = ranking(D2), t = await call('GET', '/top?period=day', { now: at(D2, '23:35:00') });
@@ -350,7 +350,7 @@ async function fresh() {
   for (let i = 0; i < 6; i++) race.push(call('GET', '/top?period=day', { now: at(D5, '00:00:01') }), call('GET', '/top?period=day', { now: at(D6, '00:00:01') }));
   eq((await Promise.all(race)).map((r) => r.status).filter((s) => s !== 200), [], 'Wettlauf: alle 200');
   await checkClosed(D4);
-  eq(await sql(`SELECT day, entrants, awarded FROM trophy_days WHERE day >= '${D4}' ORDER BY day`), [{ day: D4, entrants: 30, awarded: 25 }, { day: D5, entrants: 0, awarded: 0 }], 'Tag 4 einmal vergeben, Tag 5 leer geschlossen');
+  eq(await sql(`SELECT day, entrants, awarded FROM trophy_days WHERE day >= '${D4}' ORDER BY day`), [{ day: D4, entrants: 30, awarded: 20 }, { day: D5, entrants: 0, awarded: 0 }], 'Tag 4 einmal vergeben, Tag 5 leer geschlossen');
   // Summen in trophy_totals stimmen mit trophies überein
   const drift = await sql(
     `SELECT t.pid FROM trophy_totals t LEFT JOIN (SELECT pid, SUM(tier = 1) g, SUM(tier = 2) s, SUM(tier = 3) b FROM trophies GROUP BY pid) x ON x.pid = t.pid
