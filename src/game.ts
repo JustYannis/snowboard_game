@@ -23,8 +23,8 @@ import { clearThumbs, setOutfitRenderer } from './rider/boardart';
 import { RiderRig } from './rider/rig';
 import { Ads, BannerSize } from './ads';
 import { Funnel } from './funnel';
-import { Leaderboard, LbView, MeInfo, dayKey } from './leaderboard';
-import { bestOf, claimable, cleanLog, fmtLeft, logEntry, menuLine, parseLog, prevDay, rankLines, resetLeft, Tier, tierOf, TrophyEntry, unseen, utcYesterday } from './trophy';
+import { Leaderboard, LbRow, LbView, MeInfo, dayKey } from './leaderboard';
+import { bestOf, claimable, cleanLog, fmtLeft, logEntry, menuLine, parseLog, prevDay, rankLines, resetLeft, Tier, tierOf, TrophyEntry, Tr, unseen, utcYesterday } from './trophy';
 import { GhostRecorder, GhostView, GhostTrack, GHOST_HZ } from './ghosts';
 import { LbPanel } from './ui/lbpanel';
 
@@ -265,7 +265,7 @@ export class Game {
     // Pokal-Regal (7.0): Zähler oben, Reiter im Locker, Link im Pokal-Moment. Beim Öffnen die eigenen Pokale nachladen
     this.menu.onTrophies = () => this.trophyMenu(true);
     this.menu.trophyInfo = () => this.shelfInfo();
-    this.menu.trophyTop = () => this.lb.trophyView();
+    this.menu.trophyTop = () => this.lb.trophyView().then((v) => v ?? (DEMO_TROPHY ? demoTop(this.lb.name) : null));
     this.menu.myName = () => this.lb.name;
 
     this.ads.onAdAudio = (on) => this.audio.setAdMute(on);
@@ -929,7 +929,7 @@ export class Game {
       return;
     }
     this.troUi = true;
-    this.troSwitch(this.lb.trophies);
+    this.troSwitch(DEMO_TROPHY || this.lb.trophies);
     this.menuStatus(this.lb.peek('day'));
     if (!load || !this.lb.trophyAsk) return;
     // für wen gefragt wurde: kommt die Antwort für eine andere Kennung an, gehört sie nicht in diesen Spielstand
@@ -939,7 +939,7 @@ export class Game {
       // während einer An- oder Abmeldung: Die Antwort kann zur vorigen Kennung gehören, der Spielstand wird gleich ersetzt
       const busy = this.auth !== null || this.asking || this.lb.trophyKey !== key;
       if (me && !busy) this.takeMe(me);
-      this.troSwitch(this.lb.trophies);
+      this.troSwitch(DEMO_TROPHY || this.lb.trophies);
       // peek: nur eine Liste von heute und mit der aktuellen Kennung
       this.menuStatus(v && this.lb.peek('day'));
       this.dayLabel();
@@ -1773,6 +1773,13 @@ export class Game {
       this.demoTro = true;
       setTimeout(() => {
         const day = utcYesterday(Date.now());
+        // Test-Build: der Pokal landet auch im Spielstand, damit Regal und Liste im Pokal-Raum ihn zeigen
+        const s = this.save;
+        if (!s.trophyLog.some((x) => x.startsWith(day))) {
+          s.trophies = [s.trophies[0] + 1, s.trophies[1], s.trophies[2]];
+          s.trophyLog = cleanLog([`${day}:1:1`, ...s.trophyLog]);
+          this.menu.refresh();
+        }
         this.tro.show({ best: { day, tier: 1, rank: 1, score: 24850, n: 263 } as Parameters<TrophyBox['show']>[0]['best'], more: 0, yesterday: true, streak: 1, rewards: [trophyReward(1)] });
         this.troLate = !this.audio.trophy();
       }, 1200);
@@ -2490,6 +2497,14 @@ const GHOST_KEY = 'shred-park-ghosts' + ((import.meta.env.VITE_SAVE_SUFFIX as st
 const DEMO_GHOSTS = !!import.meta.env.VITE_DEMO_GHOSTS;
 /** Test-Build (Artefakt): beim ersten Menü einmal einen Gold-Pokal zeigen, ohne Server und ohne Belohnung */
 const DEMO_TROPHY = !!import.meta.env.VITE_DEMO_TROPHY;
+
+/** Test-Build ohne Server: Beispiel-Liste für "Top riders" */
+function demoTop(name: string): LbView {
+  const rows: LbRow[] = [
+    ['SnowFox', 4, 2, 6], ['PowderKid', 3, 5, 2], [name || 'You', 1, 0, 0], ['RailQueen', 1, 3, 4], ['BigAirBen', 0, 4, 7],
+  ].map(([n, g, sv, b]) => ({ name: String(n), score: 0, me: n === (name || 'You'), tr: { g: +g, s: +sv, b: +b } as Tr }));
+  return { rows, me: null, online: true };
+}
 const DEMO_COURSE = '2026-12-15:0';
 let demoCache: { name: string; score: number; data: string }[] | null = null;
 async function demoGhosts() {
