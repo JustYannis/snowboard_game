@@ -61,6 +61,14 @@ export class Audio {
   setHidden(h: boolean) {
     this.hidden = h;
     this.syncMusic();
+    // 7.0.1: Im Hintergrund läuft keine Hauptschleife, die Schleifen (Schnee, Rail, Wind) würden mit dem letzten Stand
+    // endlos weiterklingen. Darum alle Geräusche anhalten und die Schleifen leise stellen; das nächste Bild setzt sie neu.
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime;
+    if (h) {
+      for (const g of [this.windGain, this.carveGain, this.grindGain, this.carveS?.g, this.grindS?.g]) if (g) g.gain.setValueAtTime(0, t);
+      this.ctx.suspend().catch(() => {});
+    } else if (this.ctx.state !== 'running') this.ctx.resume().catch(() => {});
   }
 
   private track(mode: MusicMode): Track {
@@ -374,7 +382,7 @@ export class Audio {
 
   /** Combo-Stufe höher */
   kick(mult: number) {
-    if (this.play('powerup', 0.22, 1 + Math.min(12, mult) * 0.03)) return;
+    if (this.play('approve', 0.2, 1 + Math.min(12, mult) * 0.03)) return;
     const f = 523 * Math.pow(1.0595, Math.min(24, mult * 2));
     this.tone(f, 0.08, 'square', 0.045);
     this.tone(f * 1.5, 0.1, 'square', 0.035, undefined, 0.05);
@@ -382,7 +390,7 @@ export class Audio {
 
   /** Combo-Stufe erreicht: kurzer Aufwärts-Lauf, je Stufe höher und voller */
   comboTier(tier: number) {
-    if (this.play('powerup', 0.38, 0.9 + tier * 0.08)) {
+    if (this.play('harp', 0.4, 0.9 + tier * 0.08)) {
       if (tier >= 4) this.play('whoosh_big', 0.3, 1.1);
       return;
     }
@@ -400,7 +408,7 @@ export class Audio {
   /** ON FIRE: Fauchen und schneller Akkord nach oben */
   fire() {
     if (this.play('fire', 0.5)) {
-      this.play('powerup', 0.3, 1.25, 0.08);
+      this.play('harp', 0.32, 1.2, 0.08);
       return;
     }
     this.hiss(0.9, 0.28, 300, 0, 'bandpass', 2400);
@@ -435,7 +443,7 @@ export class Audio {
 
   /** Ziellinie */
   finish() {
-    if (this.play('finish', 0.45)) return;
+    if (this.play('finish', 0.4)) return;
     [523, 659, 784, 1046, 784, 1046].forEach((f, i) => this.tone(f, i === 5 ? 0.7 : 0.16, 'triangle', 0.12, undefined, i * 0.11));
     this.hiss(1.4, 0.16, 3000, 0.1, 'highpass');
   }
@@ -468,7 +476,11 @@ export class Audio {
    */
   trophy(force = false) {
     if (!this.ctx || this.silent || (!force && this.ctx.state !== 'running')) return false;
-    if (this.play('fanfare', 0.5)) return true;
+    // Applaus und Glockenspiel statt Spielautomaten-Fanfare
+    if (this.play('fanfare', 0.42)) {
+      this.play('goal', 0.4, 1, 0.05);
+      return true;
+    }
     [523, 659, 784].forEach((f, i) => this.tone(f, 0.16, 'square', 0.035, undefined, i * 0.09));
     [1046, 1318, 1568].forEach((f) => this.tone(f, 0.95, 'triangle', 0.07, undefined, 0.3));
     this.tone(2093, 0.7, 'sine', 0.03, undefined, 0.34);
@@ -484,7 +496,10 @@ export class Audio {
   }
 
   deny() {
-    if (this.play('deny', 0.28)) return;
+    if (this.play('deny', 0.4, 0.95)) {
+      this.play('deny', 0.35, 0.85, 0.11);
+      return;
+    }
     this.tone(220, 0.12, 'square', 0.07);
     this.tone(180, 0.18, 'square', 0.07, undefined, 0.1);
   }

@@ -197,14 +197,7 @@ export class Menu {
       })
     );
     $('freeCrateBtn').addEventListener('click', () => h.onFreeCrate());
-    // Pokal-Zähler oben: öffnet das Pokal-Regal (das Spiel hängt es an onTrophies)
-    $('menuTro').addEventListener('click', () => {
-      h.click();
-      this.returnFocus = $('menuTro');
-      this.open('trophies');
-      this.onTrophies?.();
-    });
-    // Status-Zeile über Play ("Top 20 today wins a trophy"): führt ebenfalls in den Pokal-Raum
+    // Status-Zeile über Play ("Top 20 today wins a trophy"): führt in den Pokal-Raum
     $('menuNext').addEventListener('click', () => {
       if (!this.troOn) return;
       h.click();
@@ -291,25 +284,7 @@ export class Menu {
     $('menuPts').textContent = short(s.points);
     $('menuBest').textContent = short(s.bestRun);
     $('menuBestWrap').classList.toggle('hidden', s.bestRun <= 0);
-    // Pokal-Zähler (7.0): erst nach dem ersten Lauf und nur, wenn es Pokale gibt; Stufen ohne Pokal fehlen
-    const tro = $('menuTro');
-    const on = s.runs > 0 && this.troOn;
-    const tc = on ? s.trophies : [0, 0, 0];
-    const n = tc[0] + tc[1] + tc[2];
-    // ohne Pokal kein Zähler oben (Menü bleibt ruhig): der Weg in den Pokal-Raum ist dann die Zeile über Play
-    tro.classList.toggle('hidden', !on || n <= 0);
-    tro.classList.toggle('none', n <= 0);
-    tro.querySelectorAll<HTMLElement>('.tc').forEach((el, i) => {
-      // ohne Pokal: nur der goldene mit 0, damit der Zugang zum Pokal-Raum immer da ist
-      el.hidden = n > 0 ? !(tc[i] > 0) : i > 0;
-      el.querySelector('b')!.textContent = short(tc[i]);
-    });
-    // schmale Handys hochkant: nur die Summe mit der Farbe der besten Stufe (CSS blendet um)
-    const tt = tro.querySelector<HTMLElement>('.tt')!;
-    tt.className = 'tt ' + (tc[0] || !n ? 'g' : tc[1] ? 's' : 'b');
-    tt.querySelector('b')!.textContent = short(n);
-    tro.title = n ? `Trophies: ${tc[0]} gold, ${tc[1]} silver, ${tc[2]} bronze` : 'Trophies';
-    tro.setAttribute('aria-label', tro.title);
+    // 7.0.1: kein Pokal-Zähler mehr oben (Menü ruhig); in den Pokal-Raum führt die Zeile über Play
     $('panelPts').textContent = fmt(s.points);
     const lv = levelOf(s.xp);
     $('menuLvl').textContent = String(lv.level);

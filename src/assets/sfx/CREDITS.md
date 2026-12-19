@@ -4,6 +4,19 @@ Alle von freesound.org, Lizenz Creative Commons 0 (gemeinfrei). Geschnitten, in 
 
 | Datei | Freesound-ID | Titel |
 |---|---|---|
+| crash | 417994 + 543385 | Body fall + FOOT_STEPS_SNOW_HEAVY (gemischt) |
+| deny | 742356 | SingleKnock_Wood |
+| reward | 462096 | Sparkling Star 05 |
+| reveal | 511485 | cartoon_wink_magic_sparkle |
+| fanfare | 117592 | Aplause - short burst |
+| chime | 611113 | bell ding 1 |
+| bank | 571513 | Soft-Notifications - Bell - Ding-Dong |
+| finish | 267249 | Crowd Cheer 1 |
+| goal | 456965 | Short Success Sound Glockenspiel |
+| harp | 490831 | harp glissando |
+| approve | 625174 | [UI Sound] Approval - High Pitched Bell Synth |
+| flake | 333696 | Thin bell ding 1 |
+| trick | 691805 | G4 soft - kalimba |
 | carve | 450847 | sled inuit drag across snow (Schleife) |
 | grind | 845524 | Skateboarding Rail Slide (Schleife) |
 | pop | 105076 | Skateboard_Ollie_Pop_Shove-It |
@@ -12,22 +25,10 @@ Alle von freesound.org, Lizenz Creative Commons 0 (gemeinfrei). Geschnitten, in 
 | swish | 585257 | swoosh-1 |
 | land | 378059 | sfx_snowball_hit-02 |
 | thud | 332667 | big thud3 |
-| crash | 457528 | Avalanche Hit |
 | clank | 410364 | Metal Hit |
-| trick | 350875 | Coin_C_07 |
-| flake | 347174 | Coin Pickup Sound V 0.2 |
-| powerup | 220173 | Spacey 1up/Power up |
 | fire | 260555 | Basic Fire Whoosh 2 |
-| chime | 717771 | victory chime |
-| bank | 881295 | Bonus Points – Success Reward SFX - 01 |
-| goal | 442943 | Level Up |
-| finish | 528958 | Level Up / Mission Complete |
 | click | 342200 | Videogame Menu BUTTON CLICK |
 | tick | 467951 | UI Button Click |
 | buy | 209578 | Cash Register Purchase |
-| fanfare | 449069 | Fanfare |
-| deny | 363920 | 8-bit Error |
-| reveal | 659677 | Shiny Object of Value - Rare Loot Find |
-| reward | 656643 | Game Reward |
 
 Musik: Pixabay (Pixabay Content License): "Sport Energy Electro" (Fahrt), "Chill Hip Hop Beat" (Menü).
