@@ -4,21 +4,24 @@
 Shred Park
 
 ## Description
-Drop into a brand-new snow park every day! Shred Park is a fast, one-thumb snowboarding game. Every day brings one new track for everyone, with kickers, giant XXL jumps, a halfpipe, rails, boxes and rollers. A run takes about a minute, and every run takes you to one of 5 worlds, from Bluebird Alps to Powder Day.
+Drop into a brand-new snow park every day and win a trophy! Shred Park is a fast, one-thumb snowboarding game. Every day brings one new track for everyone, with kickers, giant XXL jumps, a fast halfpipe, rails, boxes and rollers. A run takes about a minute, and every run takes you to one of 5 worlds, from Bluebird Alps to Powder Day.
 
-Pop off kickers, spin 360s and 1080s, throw flips and grabs, lock into rails and chain it all into combos. Every new trick in a row raises your multiplier up to ×3, but repeats are worth less, so mix it up. Bank big combos to fill the hype meter and go ON FIRE: all points ×1.5 for 8 seconds. Land clean for a speed boost, finish your run goals for bonus points, race the ghosts of today's top 10 and climb the leaderboard: today, this week and all time.
+Pop off kickers, spin 360s and 1080s, throw flips and grabs, lock into rails and chain it all into combos. Every new trick in a row raises your multiplier up to ×3, but repeats are worth less, so mix it up. Bank big combos to fill the hype meter and go ON FIRE: all points ×1.5 for 8 seconds. Land clean for a speed boost, finish your run goals for bonus points and race the ghosts of today's top 10.
+
+Every night at midnight (UTC) the daily leaderboard closes: the top 3 win Gold, the top 10 Silver and the top 25 Bronze. Come back the next day to collect your trophy and its reward, and fill your trophy shelf.
 
 Spend your snowflakes on faster boards with more pop and spin, from the Rental Plank all the way to Cloud Nine, or open crates for new board designs, outfits and snow trails, from Bunny Hill to Gold Peak.
 
 Features:
 - One new track every day, the same for everyone: a fair daily leaderboard
 - Daily trophies: finish in today's top 3, top 10 or top 25 to win Gold, Silver or Bronze, and come back tomorrow to collect your reward
+- Trophy shelf, trophy counts on the leaderboard and a trophy leaderboard
 - Ghost riders: race your own last run and today's top 10, each with their place on the name tag
 - 5 worlds that change every run, one with real snowfall
 - One-thumb controls: swipe for spins, flips and grabs
 - Combo multiplier up to ×3 and an ON FIRE mode with ×1.5 points
-- Leaderboard with daily, weekly and all-time top 10, shown with your CrazyGames name
-- Kickers up to XXL, halfpipe, rails, boxes, gaps and rollers
+- Leaderboard with today, this week and all time, shown with your CrazyGames name
+- Kickers up to XXL, a fast flowing halfpipe, rails, boxes, gaps and rollers
 - 6 boards to buy and 52 cosmetics in 3 crates
 - Levels, missions and a reward road: there is always a next reward
 - Daily bonus streak, and 5 runs a day earn you 2,000 bonus snowflakes
