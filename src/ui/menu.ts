@@ -184,11 +184,15 @@ export class Menu {
   private returnFocus: HTMLElement | null = null;
 
   constructor(private h: MenuHooks) {
-    // Logo mittig zwischen linkem Rand und Ende der blauen Fläche
+    // Logo an die Fenstergröße anpassen
     window.addEventListener('resize', () => this.fitLogo());
     // die Zeile über Play erscheint erst nach dem Laden der Bestenliste: dann neu einpassen
     const mb = document.querySelector('.m-bottom');
     if (mb && 'ResizeObserver' in window) new ResizeObserver(() => this.fitLogo()).observe(mb);
+    // neue Zeilen in der Bestenliste oder "Show top 10": neu einpassen (einmal pro Bild)
+    let fitQ = 0;
+    const lbEl = document.getElementById('lb');
+    if (lbEl) new MutationObserver(() => { if (!fitQ) fitQ = requestAnimationFrame(() => { fitQ = 0; this.fitLogo(); }); }).observe(lbEl, { childList: true, subtree: true, attributes: true, attributeFilter: ['class', 'hidden'] });
     document.querySelector<HTMLImageElement>('.logo img')?.addEventListener('load', () => this.fitLogo());
     this.ride.addEventListener('click', () => {
       if (this.ride.disabled) return;
@@ -286,34 +290,67 @@ export class Menu {
     }
   }
 
-  /** 7.0.1: Logo waagrecht mittig in den blauen Streifen setzen (der Streifen ist schräg, also auf Höhe der Logo-Mitte messen). */
+  /** 7.0.1: Menü an jede Fenstergröße anpassen: Logo unter die Anzeigen oben und neben die Bestenliste,
+   *  nie über die Zeile über Play; reicht der Platz nicht, wird das Logo kleiner und zuletzt fällt die Liste weg. */
   fitLogo() {
     const logo = document.querySelector<HTMLElement>('.logo');
-    const band = document.querySelector<HTMLElement>('.m-band');
-    if (!logo || !band || this.root.classList.contains('hidden')) return;
+    const main = document.querySelector<HTMLElement>('.m-main');
+    const bottom = document.querySelector<HTMLElement>('.m-bottom');
+    const lb = document.getElementById('lb');
+    if (!logo || !main || !bottom || !lb || this.root.classList.contains('hidden')) return;
     const img = logo.querySelector('img')!;
-    logo.style.marginLeft = '';
     img.style.width = '';
     img.style.height = '';
-    if (matchMedia('(max-width: 700px)').matches) return; // Hochformat: eigenes Layout
-    const b = band.getBoundingClientRect();
-    let l = logo.getBoundingClientRect();
-    // nicht in die Zeile darunter ragen (niedrige Fenster): Logo so weit verkleinern, dass 14 px Luft bleiben
-    const next = logo.parentElement?.querySelector<HTMLElement>('.m-bottom');
-    if (next && next.getClientRects().length && l.height) {
-      const over = l.bottom + 14 - next.getBoundingClientRect().top;
-      if (over > 0) {
-        const k = Math.max(0.5, (l.height - over) / l.height);
-        img.style.width = `${img.offsetWidth * k}px`;
-        img.style.height = 'auto';
-        l = logo.getBoundingClientRect();
+    logo.style.marginTop = '';
+    this.root.classList.remove('lb-off');
+    for (const li of lb.querySelectorAll<HTMLElement>('.lb-list li')) li.style.visibility = '';
+    const rect = (e: Element) => e.getBoundingClientRect();
+    const hits = (a: DOMRect, b: DOMRect) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+    const lbFloat = ['fixed', 'absolute'].includes(getComputedStyle(lb).position);
+    const shrink = (k: number) => {
+      img.style.width = `${Math.max(40, img.offsetWidth * k)}px`;
+      img.style.height = 'auto';
+    };
+    let l = rect(logo);
+    if (!l.height) return;
+    // 1. nicht unter den Anzeigen oben (Tablet hochkant, kleine Fenster)
+    for (const c of document.querySelectorAll('.m-top > *')) {
+      if (!c.getClientRects().length) continue;
+      const r = rect(c);
+      if (hits(l, r)) {
+        logo.style.marginTop = `${parseFloat(getComputedStyle(logo).marginTop) + r.bottom + 8 - l.top}px`;
+        l = rect(logo);
       }
     }
-    if (!b.width || !l.width) return;
-    const yc = l.top + l.height / 2;
-    const right = b.right - Math.tan((11 * Math.PI) / 180) * (yc - b.top);
-    const left0 = l.left + l.width / 2 - logo.offsetWidth / 2; // linke Kante ohne Drehung
-    logo.style.marginLeft = `${right / 2 - logo.offsetWidth / 2 - left0}px`;
+    // 2. nicht unter die Bestenliste, wenn sie rechts schwebt
+    if (lbFloat && lb.getClientRects().length) {
+      const r = rect(lb);
+      if (hits(l, r)) shrink((r.left - 12 - l.left) / l.width);
+    }
+    // 3. senkrecht: Logo (+ Liste hochkant) muss über den Block mit Play passen
+    const room = () => {
+      const m = rect(main);
+      const top = Math.min(rect(bottom).top, m.bottom - bottom.offsetHeight);
+      const list = !lbFloat && !this.root.classList.contains('lb-off') && lb.getClientRects().length ? lb.offsetHeight + parseFloat(getComputedStyle(lb).marginTop) : 0;
+      return top - 12 - list - rect(logo).bottom;
+    };
+    let gap = room();
+    if (gap < 0) {
+      l = rect(logo);
+      const minH = Math.min(l.height, matchMedia('(max-width: 700px) and (orientation: portrait)').matches ? 130 : 70);
+      if (!lbFloat && l.height + gap < minH) {
+        this.root.classList.add('lb-off');
+        gap = room();
+      }
+      if (gap < 0) shrink(Math.max(minH, l.height + gap) / l.height);
+    }
+    // 4. halb abgeschnittene Zeilen der Bestenliste ausblenden
+    if (lb.getClientRects().length) {
+      const lr = rect(lb);
+      for (const li of lb.querySelectorAll<HTMLElement>('.lb-list li')) {
+        if (li.getClientRects().length && rect(li).bottom > lr.bottom - 3) li.style.visibility = 'hidden';
+      }
+    }
   }
 
   refresh() {

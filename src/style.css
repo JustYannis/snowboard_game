@@ -238,7 +238,7 @@ body.touch:not(.riding) #app canvas { filter: none; }
   flex-direction: column;
   align-items: flex-start;
 }
-.logo { margin: clamp(14px, 4vh, 40px) 0 0; display: flex; transform: rotate(-4deg); transform-origin: 50% 50%; }
+.logo { margin: clamp(14px, 4vh, 40px) 0 0; display: flex; transform: rotate(-4deg); transform-origin: 0 50%; }
 .logo img { display: block; width: min(calc(var(--band) - 10px), 60vh); height: auto; filter: drop-shadow(0 8px 0 rgba(10, 20, 50, 0.35)); user-select: none; -webkit-user-drag: none; }
 .m-bottom { display: flex; flex-direction: column; width: 100%; max-width: 420px; margin-top: auto; }
 .m-bottom .b-play { height: clamp(88px, 15vh, 128px); font-size: clamp(48px, 9vh, 78px); border-radius: 28px; border-width: 6px; box-shadow: 0 10px 0 var(--ink), inset 0 -8px 0 rgba(200, 120, 0, 0.25), inset 0 6px 0 rgba(255, 255, 255, 0.55); transform: rotate(-3deg); margin-bottom: clamp(26px, 6vh, 50px); animation: pulse 1.8s ease-in-out infinite; }
@@ -1572,4 +1572,49 @@ body.ad-wait, body.ad-wait button { cursor: progress; }
   .m-next { gap: 4px; padding: 3px 7px 4px 5px; }
   .m-next .nx-t { white-space: nowrap; font-size: 13px; }
   .m-next .nx-cup { width: 20px; height: 20px; }
+}
+
+/* ------------------------------------------------------------ 7.0.1 Menü-Layout für alle Größen */
+/* Hochkant: die Bestenliste wird nicht mehr zusammengedrückt (sonst lagen Logo, Liste und Pokal-Zeile übereinander).
+   Passt nicht alles, wird erst das Logo kleiner (fitLogo in menu.ts), dann fällt die Liste weg. */
+@media (max-width: 700px) {
+  .m-lb { flex: none; }
+  /* die PC-Regel für das Banner (Liste 300 px niedriger) galt sonst auch hochkant: die Liste war fast null hoch */
+  body.ad-menu .m-lb { max-height: none; }
+}
+#menu.lb-off .m-lb { display: none; }
+/* Versionsnummer nie unter dem Werbebanner */
+body.ad-menu .m-ver { display: none; }
+/* kleine Handys quer (schmaler als 700 px): dasselbe Layout wie größere Handys quer statt des Hochkant-Layouts */
+@media (max-width: 700px) and (max-height: 520px) and (orientation: landscape) {
+  #menu { --band: clamp(250px, 44vw, 310px); }
+  .m-band { left: -200px; right: auto; top: -10%; bottom: -10%; height: auto; width: calc(var(--band) + 200px + var(--safe-l)); transform: skewX(-11deg); transform-origin: 0 50%; box-shadow: 10px 0 0 #fff, 20px 0 0 var(--yellow), 26px 0 40px rgba(40, 10, 80, 0.35); }
+  body.panel-open .m-band { translate: -110% 0; }
+  .m-main { left: calc(16px + var(--safe-l)); right: auto; top: calc(8px + var(--safe-t)); bottom: calc(12px + var(--safe-b)); width: calc(var(--band) - 50px); align-items: flex-start; }
+  body.ad-menu .m-main { bottom: calc(12px + var(--safe-b)); }
+  .logo { margin-top: 4px; transform: rotate(-4deg); transform-origin: 0 50%; align-items: flex-start; }
+  .logo img { height: clamp(70px, 30vh, 130px); width: auto; }
+  .m-bottom { max-width: none; }
+  .m-bottom .b-play { height: 56px; font-size: 30px; margin-bottom: 14px; }
+  .m-row { gap: 8px; justify-content: flex-start; }
+  .b-tile { max-width: 48px; border-radius: 13px; }
+  .m-top { left: auto; right: calc(12px + var(--safe-r)); top: calc(10px + var(--safe-t)); gap: 6px; }
+  .m-top .m-sound { margin-left: 0; }
+  .chip-st { height: 40px; padding: 0 10px 0 7px; }
+  .chip-st b { font-size: 21px; }
+  .chip-st svg { width: 22px; height: 22px; }
+  .m-sound { width: 40px; height: 40px; }
+  .m-lb { position: fixed; top: calc(60px + var(--safe-t)); right: calc(12px + var(--safe-r)); width: min(230px, calc(100vw - var(--band) - 40px)); max-width: none; margin-top: 0; max-height: calc(100% - 72px - var(--safe-t) - var(--safe-b)); }
+  body.ad-menu .m-lb { max-height: calc(100% - 136px - var(--safe-t) - var(--safe-b)); }
+  .fx-sun { right: -10vmax; top: -30vmax; width: 60vmax; height: 60vmax; }
+}
+/* sehr schmale Handys (320 px): Anzeigen oben enger, damit der Ton-Knopf nicht abgeschnitten wird */
+@media (max-width: 359px) {
+  .m-top { gap: 5px; left: calc(10px + var(--safe-l)); right: calc(10px + var(--safe-r)); }
+  .m-top .chip-st { padding: 0 8px 0 6px; gap: 4px; }
+  .m-top .chip-st b { font-size: 21px; }
+  .m-top .chip-st svg { width: 22px; height: 22px; }
+  .m-top .m-sound { width: 42px; height: 42px; }
+  .m-top .lv-mini { display: none; }
+  .m-top #menuBestWrap { display: none; }
 }
