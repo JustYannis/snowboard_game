@@ -259,6 +259,8 @@ export class Game {
     // Pokal-Regal (7.0): Zähler oben, Reiter im Locker, Link im Pokal-Moment. Beim Öffnen die eigenen Pokale nachladen
     this.menu.onTrophies = () => this.trophyMenu(true);
     this.menu.trophyInfo = () => this.shelfInfo();
+    this.menu.trophyTop = () => this.lb.trophyView();
+    this.menu.myName = () => this.lb.name;
 
     this.ads.onAdAudio = (on) => this.audio.setAdMute(on);
     this.ads.onPlatformMute = (on) => this.audio.setPlatformMute(on);
@@ -1003,7 +1005,8 @@ export class Game {
     // eigener Platz nur, wenn die Liste mit der eigenen Pokal-Kennung geladen ist (nach dem Abmelden nicht die des Kontos)
     const mine = !!this.lb.trophyKey && this.lb.trophyKey === this.lb.pub;
     const idx = mine ? v.rows.findIndex((r) => r.me) : -1;
-    el.innerHTML = menuLine(idx >= 0 ? idx + 1 : mine ? v.me?.rank ?? 0 : 0, cuts);
+    // 7.0.1: die Zeile ist die Tür zum Pokal-Raum (Pokal davor, Pfeil dahinter)
+    el.innerHTML = '<svg class="nx-cup" aria-hidden="true"><use href="#i-cup"/></svg><span class="nx-t">' + menuLine(idx >= 0 ? idx + 1 : mine ? v.me?.rank ?? 0 : 0, cuts) + '</span><svg class="nx-go" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/></svg>';
     el.classList.remove('hidden');
     this.lbPanel.bRank = cuts.bRank;
     this.funnel?.hit('trophy_shown');
@@ -1090,7 +1093,13 @@ export class Game {
     }
     for (const e of me?.list ?? []) byDay.set(e.day, e);
     const list = [...byDay.values()].sort((a, b) => (a.day < b.day ? 1 : a.day > b.day ? -1 : 0)).slice(0, 30);
-    return { counts: this.save.trophies.slice(0, 3), list, streak: me?.streak ?? 0, bRank: this.lb.peek('day')?.cuts?.bRank ?? 25 };
+    const v = this.lb.peek('day');
+    const cuts = v?.online ? v.cuts : undefined;
+    const mine = !!this.lb.trophyKey && this.lb.trophyKey === this.lb.pub;
+    const idx = v && mine ? v.rows.findIndex((r) => r.me) : -1;
+    const rank = idx >= 0 ? idx + 1 : mine ? v?.me?.rank ?? 0 : 0;
+    const tier = rank && cuts ? tierOf(rank, cuts) : 0;
+    return { counts: this.save.trophies.slice(0, 3), list, streak: me?.streak ?? 0, bRank: cuts?.bRank ?? 20, rank, tier, left: fmtLeft(resetLeft(Date.now())) };
   }
 
   /** eigene Pokal-Zone in einer Tagesliste (0 = keine oder unbekannt) */
