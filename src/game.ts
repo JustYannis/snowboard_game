@@ -1786,6 +1786,8 @@ export class Game {
     const pos = this.rider.pos;
     this.view.update(pos.z, 2, dtReal);
 
+    // Fahrgeräusche nur während der Fahrt (sonst liefen Schnee und Grind im Menü weiter)
+    if (this.state !== 'ride' || this.paused) this.audio.quietRide();
     if (this.state === 'ride') {
       if (!this.finished && !this.introHold) {
         this.ghostT += dt;

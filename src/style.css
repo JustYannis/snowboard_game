@@ -238,8 +238,8 @@ body.touch:not(.riding) #app canvas { filter: none; }
   flex-direction: column;
   align-items: flex-start;
 }
-.logo { margin: clamp(14px, 4vh, 40px) 0 0; display: flex; transform: rotate(-4deg); transform-origin: 0 50%; }
-.logo img { display: block; height: clamp(150px, 31vh, 290px); width: auto; filter: drop-shadow(0 8px 0 rgba(10, 20, 50, 0.35)); user-select: none; -webkit-user-drag: none; }
+.logo { margin: clamp(14px, 4vh, 40px) 0 0; display: flex; transform: rotate(-4deg); transform-origin: 50% 50%; }
+.logo img { display: block; width: min(calc(var(--band) - 10px), 60vh); height: auto; filter: drop-shadow(0 8px 0 rgba(10, 20, 50, 0.35)); user-select: none; -webkit-user-drag: none; }
 .m-bottom { display: flex; flex-direction: column; width: 100%; max-width: 420px; margin-top: auto; }
 .m-bottom .b-play { height: clamp(88px, 15vh, 128px); font-size: clamp(48px, 9vh, 78px); border-radius: 28px; border-width: 6px; box-shadow: 0 10px 0 var(--ink), inset 0 -8px 0 rgba(200, 120, 0, 0.25), inset 0 6px 0 rgba(255, 255, 255, 0.55); transform: rotate(-3deg); margin-bottom: clamp(26px, 6vh, 50px); animation: pulse 1.8s ease-in-out infinite; }
 .m-day { margin: 0 0 14px; align-self: center; font: 800 14px/1.2 var(--body); color: #fff; background: none; padding: 2px 8px; letter-spacing: 0.02em; white-space: nowrap; text-shadow: 0 2px 0 var(--ink), 0 0 6px rgba(20, 30, 60, 0.6); }
@@ -957,7 +957,7 @@ body.golden .h-score b::after { content: ' ×2'; font-size: 0.55em; color: #fff;
   #menu { --band: clamp(300px, 40vw, 380px); }
   .m-main { left: calc(24px + var(--safe-l)); top: calc(16px + var(--safe-t)); bottom: calc(18px + var(--safe-b)); width: calc(var(--band) - 90px); }
   .logo { margin-top: 12px; }
-  .logo img { height: clamp(84px, 25vh, 120px); }
+  .logo img { height: clamp(84px, 34vh, 170px); width: auto; }
   .m-bottom .b-play { height: 64px; font-size: 36px; border-width: 5px; border-radius: 20px; box-shadow: 0 7px 0 var(--ink); margin-bottom: 18px; }
   .m-row { gap: 10px; }
   .b-tile { border-width: 4px; border-radius: 15px; box-shadow: 0 5px 0 var(--ink); max-width: 64px; }

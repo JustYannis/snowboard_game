@@ -253,7 +253,14 @@ export class Audio {
   setPaused(on: boolean) {
     this.paused = on;
     this.syncMusic();
-    if (!this.ctx || !on) return;
+    if (on) this.quietRide();
+  }
+
+  private rideOn = false;
+  /** Fahrgeräusche (Wind, Schnee, Grind) ausblenden: in der Pause, im Menü, nach dem Lauf. */
+  quietRide() {
+    if (!this.ctx || !this.rideOn) return;
+    this.rideOn = false;
     const t = this.ctx.currentTime;
     for (const g of [this.windGain, this.carveGain, this.grindGain]) g.gain.setTargetAtTime(0, t, 0.05);
     for (const l of [this.carveS, this.grindS]) l?.g.gain.setTargetAtTime(0, t, 0.05);
@@ -262,6 +269,8 @@ export class Audio {
   /** Jedes Bild: Wind nach Tempo, Scharren nach Kurve, Grind-Geräusch. */
   ride(speed: number, carve: number, grounded: boolean, grinding: boolean, slow: number) {
     if (!this.ctx) return;
+    if (this.paused) return this.quietRide();
+    this.rideOn = true;
     const t = this.ctx.currentTime;
     const k = Math.min(1, speed / 26);
     this.windGain.gain.setTargetAtTime(0.015 + k * k * 0.09, t, 0.15);

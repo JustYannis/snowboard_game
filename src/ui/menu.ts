@@ -184,6 +184,12 @@ export class Menu {
   private returnFocus: HTMLElement | null = null;
 
   constructor(private h: MenuHooks) {
+    // Logo mittig zwischen linkem Rand und Ende der blauen Fläche
+    window.addEventListener('resize', () => this.fitLogo());
+    // die Zeile über Play erscheint erst nach dem Laden der Bestenliste: dann neu einpassen
+    const mb = document.querySelector('.m-bottom');
+    if (mb && 'ResizeObserver' in window) new ResizeObserver(() => this.fitLogo()).observe(mb);
+    document.querySelector<HTMLImageElement>('.logo img')?.addEventListener('load', () => this.fitLogo());
     this.ride.addEventListener('click', () => {
       if (this.ride.disabled) return;
       h.click();
@@ -270,6 +276,7 @@ export class Menu {
     this.root.classList.toggle('hidden', !on);
     if (on) {
       this.refresh();
+      this.fitLogo();
       this.onShow();
       this.idleSoon();
     }
@@ -277,6 +284,36 @@ export class Menu {
       this.close();
       this.crateEl.classList.add('hidden');
     }
+  }
+
+  /** 7.0.1: Logo waagrecht mittig in den blauen Streifen setzen (der Streifen ist schräg, also auf Höhe der Logo-Mitte messen). */
+  fitLogo() {
+    const logo = document.querySelector<HTMLElement>('.logo');
+    const band = document.querySelector<HTMLElement>('.m-band');
+    if (!logo || !band || this.root.classList.contains('hidden')) return;
+    const img = logo.querySelector('img')!;
+    logo.style.marginLeft = '';
+    img.style.width = '';
+    img.style.height = '';
+    if (matchMedia('(max-width: 700px)').matches) return; // Hochformat: eigenes Layout
+    const b = band.getBoundingClientRect();
+    let l = logo.getBoundingClientRect();
+    // nicht in die Zeile darunter ragen (niedrige Fenster): Logo so weit verkleinern, dass 14 px Luft bleiben
+    const next = logo.parentElement?.querySelector<HTMLElement>('.m-bottom');
+    if (next && next.getClientRects().length && l.height) {
+      const over = l.bottom + 14 - next.getBoundingClientRect().top;
+      if (over > 0) {
+        const k = Math.max(0.5, (l.height - over) / l.height);
+        img.style.width = `${img.offsetWidth * k}px`;
+        img.style.height = 'auto';
+        l = logo.getBoundingClientRect();
+      }
+    }
+    if (!b.width || !l.width) return;
+    const yc = l.top + l.height / 2;
+    const right = b.right - Math.tan((11 * Math.PI) / 180) * (yc - b.top);
+    const left0 = l.left + l.width / 2 - logo.offsetWidth / 2; // linke Kante ohne Drehung
+    logo.style.marginLeft = `${right / 2 - logo.offsetWidth / 2 - left0}px`;
   }
 
   refresh() {
