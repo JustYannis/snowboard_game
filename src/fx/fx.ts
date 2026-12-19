@@ -255,6 +255,11 @@ export class SpeedBlur {
     this.rt.setSize(w, h);
   }
 
+  /** wohin die Szene gerade gezeichnet wird (für das Vorab-Übersetzen der Shader im richtigen Farbraum) */
+  get target(): THREE.WebGLRenderTarget | null {
+    return this.enabled ? this.rt : null;
+  }
+
   render(scene: THREE.Scene, camera: THREE.Camera, strength: number, flash: number) {
     if (!this.enabled) {
       this.renderer.setRenderTarget(null);

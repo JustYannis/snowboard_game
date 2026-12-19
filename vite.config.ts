@@ -14,11 +14,28 @@ function platformScript(mode: string): Plugin {
   };
 }
 
+// Ladezeit (7.0.1): die Schriften des Menüs gleich mit dem HTML anfordern, nicht erst wenn das CSS da ist
+const PRELOAD_FONTS = [/lilita-one-latin-400-normal-.*\.woff2$/, /nunito-latin-900-normal-.*\.woff2$/, /nunito-latin-800-normal-.*\.woff2$/];
+
+function preloadFonts(): Plugin {
+  return {
+    name: 'preload-fonts',
+    apply: 'build',
+    transformIndexHtml: {
+      order: 'post',
+      handler(_html, ctx) {
+        const files = Object.keys(ctx.bundle ?? {}).filter((f) => PRELOAD_FONTS.some((re) => re.test(f)));
+        return files.map((f) => ({ tag: 'link', attrs: { rel: 'preload', href: './' + f, as: 'font', type: 'font/woff2', crossorigin: '' }, injectTo: 'head' as const }));
+      },
+    },
+  };
+}
+
 export default defineConfig(({ mode }) => ({
   base: './',
   // Versionsnummer aus package.json, unten links im Menü sichtbar (bei jedem Release hochzählen)
   define: { __APP_VERSION__: JSON.stringify(pkg.version) },
-  plugins: [platformScript(mode)],
+  plugins: [platformScript(mode), preloadFonts()],
   build: {
     target: 'es2020',
     assetsInlineLimit: 0,

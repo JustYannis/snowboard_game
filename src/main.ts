@@ -29,9 +29,18 @@ try {
 let last = performance.now();
 /** schon ein Fehler in einem Bild gemeldet (einmal je Sitzung) */
 let broke = false;
+/** letztes Bild während des Ladens */
+let loadFrame = -Infinity;
 function loop(now: number) {
   const dt = Math.min(0.05, (now - last) / 1000);
   last = now;
+  // 7.0.1: Bis das Spiel bereit ist, nur etwa 8 Bilder pro Sekunde. Das SDK, die Welt und die Shader haben Vorrang.
+  // Übersetzt der Browser die Shader noch im Hintergrund, gar nicht (das erste Bild würde sonst darauf warten).
+  if (!game.ready && (!game.shadersReady || now - loadFrame < 120)) {
+    requestAnimationFrame(loop);
+    return;
+  }
+  loadFrame = now;
   // __manualFrames: Bilder werden von außen einzeln weitergeschaltet (Tests, Video)
   // 7.0: Ein Fehler in einem Bild hält das Spiel nicht mehr an. Einmal in die Konsole und einmal "err" an die Statistik
   // (nur der Name, kein Text und kein Stack), dann geht es mit dem nächsten Bild weiter.

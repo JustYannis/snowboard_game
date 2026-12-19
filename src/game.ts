@@ -94,6 +94,9 @@ export class Game {
   save: SaveData;
   state: 'menu' | 'ride' = 'menu';
   ready = false;
+  /** Shader fertig übersetzt (bis dahin zeichnet die Hauptschleife beim Laden nicht, siehe main.ts) */
+  shadersReady = false;
+  private shaderJob: Promise<unknown> = Promise.resolve();
   t = 0;
   timeScale = 1;
   private sun: THREE.DirectionalLight;
@@ -521,8 +524,11 @@ export class Game {
     // landete sonst im Stand dessen, der hier zuletzt gespielt hat (Play wartet ohnehin auf "ready")
     $('menu').inert = true;
     let user: string | null = null;
+    // 7.0.1: Das SDK wartet aufs Netz; die Welt um den Start und die Shader entstehen in dieser Zeit (vorher danach)
+    const sdkInit = this.ads.init();
+    this.prebuild();
     try {
-      await this.ads.init();
+      await sdkInit;
       user = await this.ads.userName();
       this.user = user;
       // Spielstand am CrazyGames-Konto: wer auf einem anderen Gerät weiter ist, spielt hier dort weiter
@@ -558,7 +564,7 @@ export class Game {
     try {
       await Promise.race([
         Promise.all([document.fonts.load("400 40px 'Lilita One'"), document.fonts.load("900 20px 'Nunito'"), document.fonts.load("800 20px 'Nunito'")]),
-        new Promise((r) => setTimeout(r, 2500)),
+        new Promise((r) => setTimeout(r, 1500)),
       ]);
     } catch {
       /* Schrift fehlt: Ersatzschrift */
@@ -569,7 +575,10 @@ export class Game {
     // Welt um den Start fertig bauen
     let guard = 0;
     while (!this.view.ready(this.rider.pos.z) && guard++ < 80) this.view.update(this.rider.pos.z, 6);
-    this.renderer.compile(this.scene, this.camRig.cam);
+    // neu dazugekommene Teile (Schilder, Ausrüstung aus dem Konto) anstoßen, dann auf den Bau im Hintergrund warten
+    void this.warmShaders();
+    await Promise.race([this.shaderJob, new Promise((z) => setTimeout(z, 3000))]);
+    this.shadersReady = true;
     this.ready = true;
     this.ads.loadingStop();
     this.menu.setReady(true);
@@ -577,6 +586,40 @@ export class Game {
     if (this.save.runs === 0 && (this.save.tutAir & 7) !== 7) this.introGate();
     else this.menu.show(true);
     this.syncBanners();
+  }
+
+  /** Rechenarbeit vor dem Abgleich mit dem Konto (mit dem Stand auf dem Gerät; danach wird nur noch ergänzt) */
+  private prebuild() {
+    try {
+      this.applyLoadout();
+      let guard = 0;
+      while (!this.view.ready(this.rider.pos.z) && guard++ < 80) this.view.update(this.rider.pos.z, 6);
+      const job = this.warmShaders();
+      this.shaderJob = job;
+      void job.then(() => (this.shadersReady = true));
+    } catch (e) {
+      console.warn(e);
+      this.shadersReady = true;
+    }
+  }
+
+  /**
+   * Shader vor dem ersten Bild anstoßen (7.0.1): für dasselbe Ziel, in das die Szene dann wirklich gezeichnet wird.
+   * Am PC läuft das Bild über die Unschärfe (eigener Farbraum); bis 7.0 wurde für den Bildschirm übersetzt, und alle
+   * Shader entstanden beim ersten Bild ein zweites Mal (46 statt 26 Programme). Kann der Browser parallel übersetzen
+   * (KHR_parallel_shader_compile), geschieht das im Hintergrund, während das SDK lädt; sonst beim ersten Bild wie bisher.
+   */
+  private warmShaders(): Promise<unknown> {
+    const r = this.renderer;
+    const prev = r.getRenderTarget();
+    r.setRenderTarget(this.blur.target);
+    try {
+      if (r.extensions.has('KHR_parallel_shader_compile')) return r.compileAsync(this.scene, this.camRig.cam).catch(() => undefined);
+      r.compile(this.scene, this.camRig.cam);
+      return Promise.resolve();
+    } finally {
+      r.setRenderTarget(prev);
+    }
   }
 
   /**
