@@ -90,6 +90,11 @@
             <button role="tab" data-p="week" aria-selected="false">Week</button>
             <button role="tab" data-p="day" aria-selected="true">Today</button>
           </div>
+          <div class="lb-hall" id="lbHall" hidden>
+            <div class="lh-title"><svg aria-hidden="true"><use href="#i-trophy" /></svg><b>Trophy leaders</b><svg aria-hidden="true"><use href="#i-trophy" /></svg></div>
+            <p id="lbHallTip">Top 3, top 10 and top 20 of each day win a cup</p>
+            <div class="lh-cols" aria-hidden="true"><span>Rider</span><i class="cup g" title="Gold: top 3"><svg aria-hidden="true"><use href="#i-trophy" /></svg></i><i class="cup s" title="Silver: top 10"><svg aria-hidden="true"><use href="#i-trophy" /></svg></i><i class="cup b" title="Bronze: top 20"><svg aria-hidden="true"><use href="#i-trophy" /></svg></i></div>
+          </div>
           <ol class="lb-list" id="lbList" role="tabpanel" aria-live="polite"></ol>
           <button class="lb-more" id="lbMore" aria-expanded="false">Show top 10</button>
           <p class="lb-note">Only your runs on this device so far</p>

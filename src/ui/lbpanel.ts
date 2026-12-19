@@ -27,7 +27,7 @@ export class LbPanel {
   /** Pokale zeigen (das Spiel schaltet sie ein: neuer Server und mindestens ein Lauf) */
   private tro = false;
   /** Platz für Bronze heute (für den leeren Reiter "Trophies") */
-  bRank = 25;
+  bRank = 20;
 
   constructor(private lb: Leaderboard) {
     for (const b of this.root.querySelectorAll<HTMLButtonElement>('.lb-tabs button')) {
@@ -72,6 +72,14 @@ export class LbPanel {
   private render(v: LbView | null, p: Tab) {
     const ol = this.list;
     ol.textContent = '';
+    // Pokal-Ansicht: goldener Kopf mit Titel, Erklärung und Spalten (Gold / Silber / Bronze)
+    const hall = p === 'trophies';
+    this.root.classList.toggle('hall', hall);
+    $('lbHall').hidden = !hall;
+    if (hall) {
+      $('lbHallTip').textContent = `Top 3, top 10 and top ${this.bRank} of each day win a cup`;
+      this.root.querySelector('.lh-cols .cup.b')?.setAttribute('title', `Bronze: top ${this.bRank}`);
+    }
     this.root.classList.toggle('local', !!v && !v.online);
     if (!v || !v.rows.length) {
       const li = document.createElement('li');
@@ -120,7 +128,8 @@ export class LbPanel {
       for (const [k, n] of [['g', tr.g], ['s', tr.s], ['b', tr.b]] as const) {
         const c = document.createElement('i');
         c.className = 'md ' + k + (n ? '' : ' zero');
-        c.textContent = String(n);
+        // keine Pokale dieser Stufe: ein leiser Strich statt einer 0
+        c.textContent = n ? String(Math.min(999, n)) : '–';
         tc.append(c);
       }
       li.append(rk, nm, tc);

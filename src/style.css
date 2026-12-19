@@ -1439,3 +1439,41 @@ body.ad-wait, body.ad-wait button { cursor: progress; }
   .ts-cup b { font-size: 26px; }
   .ts-cup span { display: none; }
 }
+
+/* 7.0.1 Pokal-Ansicht der Bestenliste: goldene Tafel mit Titel, Erklärung und Pokal-Spalten */
+.lb-tabs .lb-tro { background: linear-gradient(180deg, #ffe46b, #f5b700); box-shadow: 0 3px 0 var(--ink); }
+.lb-tabs .lb-tro svg { fill: var(--ink); filter: none; }
+.lb-tabs .lb-tro:hover { background: linear-gradient(180deg, #fff09a, #ffc21a); }
+.lb-tabs .lb-tro[aria-selected='true'] { background: var(--pink); }
+.lb-tabs .lb-tro[aria-selected='true'] svg { fill: #fff; filter: drop-shadow(0 2px 0 var(--ink)); }
+.m-lb.hall { border-color: #ffd21f; background: linear-gradient(180deg, rgba(74, 46, 120, 0.72), rgba(27, 20, 70, 0.5)); box-shadow: 0 10px 30px rgba(27, 20, 70, 0.3), 0 0 0 3px rgba(255, 210, 31, 0.25), inset 0 1px 0 rgba(255, 255, 255, 0.3); }
+.lb-hall { flex: none; margin: 2px 0 4px; text-align: center; }
+.lb-hall[hidden] { display: none; }
+.lh-title { display: flex; align-items: center; justify-content: center; gap: 8px; }
+.lh-title b { font: 400 22px/1 var(--display); color: var(--yellow); text-shadow: 0 3px 0 var(--ink); letter-spacing: 0.02em; white-space: nowrap; }
+.lh-title svg { width: 20px; height: 20px; fill: var(--yellow); filter: drop-shadow(0 2px 0 var(--ink)); }
+.lb-hall p { margin: 4px 0 6px; font: 800 12px/1.25 var(--body); color: rgba(255, 255, 255, 0.85); }
+.lh-cols { display: flex; align-items: flex-end; gap: 6px; padding: 0 8px 4px 36px; border-bottom: 2px solid rgba(255, 210, 31, 0.35); }
+.lh-cols span { flex: 1; text-align: left; font: 900 11px/1 var(--body); color: rgba(255, 255, 255, 0.7); }
+.lh-cols .cup { flex: none; width: 30px; display: grid; place-items: center; }
+.lh-cols .cup svg { width: 20px; height: 20px; filter: drop-shadow(0 2px 0 var(--ink)); }
+.cup.g svg { fill: #ffd21f; }
+.cup.s svg { fill: #dfe7f2; }
+.cup.b svg { fill: #f0a060; }
+.m-lb.hall .lb-list { margin-top: 4px; }
+.m-lb.hall .lb-trs { gap: 6px; }
+.m-lb.hall .lb-trs .md { width: 30px; min-width: 0; justify-content: center; font-size: 17px; }
+.m-lb.hall .lb-trs .md::before { display: none; }
+.m-lb.hall .lb-trs .md.g { color: #ffd21f; }
+.m-lb.hall .lb-trs .md.s { color: #eef3fa; }
+.m-lb.hall .lb-trs .md.b { color: #ffb27a; }
+.m-lb.hall .lb-trs .md.zero { opacity: 0.4; filter: none; color: #fff; }
+.m-lb.hall .lb-list li.me .lb-trs .md { color: #fff; }
+@media (max-height: 520px) {
+  .lh-title b { font-size: 17px; }
+  .lh-title svg { width: 16px; height: 16px; }
+  .lb-hall p { display: none; }
+  .lh-cols .cup, .m-lb.hall .lb-trs .md { width: 24px; }
+  .lh-cols .cup svg { width: 16px; height: 16px; }
+  .m-lb.hall .lb-trs .md { font-size: 14px; }
+}

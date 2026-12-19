@@ -532,7 +532,7 @@ export class Menu {
   private renderTrophies(s: SaveData) {
     this.title.textContent = 'Trophies';
     this.lockerTabs(s);
-    const info = this.trophyInfo?.() ?? { counts: s.trophies, list: [], streak: 0, bRank: 25 };
+    const info = this.trophyInfo?.() ?? { counts: s.trophies, list: [], streak: 0, bRank: 20 };
     const cups = document.createElement('div');
     cups.className = 'ts-cups';
     ['Gold', 'Silver', 'Bronze'].forEach((name, i) => {

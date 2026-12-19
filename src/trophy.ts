@@ -14,7 +14,7 @@ export interface Cuts {
   g: number | null;
   s: number | null;
   b: number | null;
-  /** letzter Platz mit Bronze (max(25, 10 % der Teilnehmer), höchstens 100) */
+  /** letzter Platz mit Bronze (Server seit 19.12.: fest 20) */
   bRank: number;
   /** Teilnehmer heute */
   n: number;
