@@ -70,6 +70,81 @@ function beam(a: THREE.Vector3, b: THREE.Vector3, w: number, hex: number) {
   return paint(g, hex);
 }
 
+/** Abgerundetes Rechteck (in x/y) als flache Platte mit weichen Kanten, mittig um den Ursprung, Dicke d in z */
+function roundSlab(w: number, h: number, r: number, d: number, bevel = 0.08) {
+  const sh = new THREE.Shape();
+  const x = -w / 2, y = -h / 2;
+  sh.moveTo(x + r, y);
+  sh.lineTo(x + w - r, y);
+  sh.quadraticCurveTo(x + w, y, x + w, y + r);
+  sh.lineTo(x + w, y + h - r);
+  sh.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+  sh.lineTo(x + r, y + h);
+  sh.quadraticCurveTo(x, y + h, x, y + h - r);
+  sh.lineTo(x, y + r);
+  sh.quadraticCurveTo(x, y, x + r, y);
+  const g = new THREE.ExtrudeGeometry(sh, { depth: d - bevel * 2, bevelEnabled: bevel > 0, bevelThickness: bevel, bevelSize: bevel, bevelSegments: 2, curveSegments: 5 });
+  g.translate(0, 0, -(d - bevel * 2) / 2);
+  return g;
+}
+
+const CAB_RED = 0xe8343f, CAB_RED_L = 0xf25a62, GLASS = 0x1b2a4a, CAB_WHITE = 0xf4f6fa, CAB_YELLOW = 0xffc61f;
+/** Seil liegt so weit über der Kabinen-Mitte */
+const CAB_HANG = 3.15;
+
+/** Gondel-Kabine mit Bügel und Laufwerk; Ursprung = Kabinen-Mitte, Seil in Richtung x */
+function gondolaGeo(): THREE.BufferGeometry {
+  const P: THREE.BufferGeometry[] = [];
+  // Kabine: weich gerundeter Körper, unten etwas schmaler (Schürze)
+  P.push(paint(place(roundSlab(2.6, 2.15, 0.5, 2.0, 0.12), 0, 0.05, 0), CAB_RED));
+  P.push(paint(place(roundSlab(2.3, 0.4, 0.18, 1.75, 0.08), 0, -1.12, 0), 0x2a2f45));
+  // umlaufendes Fensterband (dunkles Glas, leicht vorstehend) mit weißen Streben
+  P.push(paint(place(roundSlab(2.68, 0.92, 0.3, 2.08, 0.05), 0, 0.42, 0), GLASS));
+  for (const x of [-0.66, 0, 0.66]) P.push(paint(place(new THREE.BoxGeometry(0.08, 0.92, 2.12), x, 0.42, 0), CAB_WHITE));
+  for (const z of [-0.5, 0.5]) P.push(paint(place(new THREE.BoxGeometry(2.72, 0.92, 0.08), 0, 0.42, z), CAB_WHITE));
+  // Lichtreflex oben im Glas
+  P.push(paint(place(new THREE.BoxGeometry(2.69, 0.07, 2.09), 0, 0.78, 0), 0x3b5a8f));
+  // Zierstreifen gelb + weiß unter den Fenstern
+  P.push(paint(place(roundSlab(2.66, 0.13, 0.06, 2.06, 0.03), 0, -0.22, 0), CAB_YELLOW));
+  P.push(paint(place(roundSlab(2.66, 0.06, 0.03, 2.06, 0.02), 0, -0.36, 0), CAB_WHITE));
+  // Schiebetüren vorn und hinten: hellere Flügel mit Fuge und Griffen
+  for (const z of [1.02, -1.02]) {
+    P.push(paint(place(new THREE.BoxGeometry(1.1, 0.62, 0.04), 0, -0.68, z), CAB_RED_L));
+    P.push(paint(place(new THREE.BoxGeometry(0.03, 0.62, 0.06), 0, -0.68, z), 0x8a1c24));
+    for (const x of [-0.12, 0.12]) P.push(paint(place(new THREE.BoxGeometry(0.05, 0.2, 0.08), x, -0.6, z), CAB_WHITE));
+  }
+  // Dach: weiße Haube mit Lüfter
+  P.push(paint(place(roundSlab(2.3, 0.3, 0.14, 1.7, 0.08), 0, 1.22, 0), CAB_WHITE));
+  P.push(paint(place(new THREE.BoxGeometry(0.7, 0.14, 0.5), 0.55, 1.42, 0), 0xd6dce6));
+  P.push(paint(place(new THREE.CylinderGeometry(0.22, 0.26, 0.12, 10), 0, 1.42, 0), STEEL));
+  // Bügel: gebogenes Rohr vom Dach zum Laufwerk
+  const arm = new THREE.CatmullRomCurve3([new THREE.Vector3(0, 1.4, 0), new THREE.Vector3(0, 1.95, 0.28), new THREE.Vector3(0, 2.55, 0.26), new THREE.Vector3(0, 2.95, 0)]);
+  P.push(paint(new THREE.TubeGeometry(arm, 10, 0.08, 6, false), STEEL_D));
+  P.push(paint(place(new THREE.BoxGeometry(0.5, 0.08, 0.36), 0, 1.4, 0), STEEL_D));
+  // Laufwerk: Gehäuse mit zwei Rollen auf dem Seil
+  P.push(paint(place(roundSlab(1.5, 0.34, 0.12, 0.42, 0.04), 0, 2.98, 0), STEEL_D));
+  P.push(paint(place(new THREE.BoxGeometry(1.2, 0.08, 0.46), 0, 3.17, 0), CAB_YELLOW));
+  for (const x of [-0.48, 0.48]) {
+    P.push(paint(place(new THREE.CylinderGeometry(0.17, 0.17, 0.16, 12), x, CAB_HANG + 0.17, 0, Math.PI / 2, 0, 0), 0x22283a));
+    P.push(paint(place(new THREE.CylinderGeometry(0.07, 0.07, 0.2, 8), x, CAB_HANG + 0.17, 0, Math.PI / 2, 0, 0), STEEL));
+  }
+  // ohne Normalen: wird mit den Schildern zusammengefügt, die Normalen entstehen dort
+  return mergeGeometries(P)!;
+}
+let GONDOLA: THREE.BufferGeometry | null = null;
+let BARREL: THREE.BufferGeometry | null = null;
+/** Fass (7.1): rot mit weißen Ringen und dunklem Deckel, Ursprung am Boden */
+function barrelGeo() {
+  const P: THREE.BufferGeometry[] = [];
+  const R = 0.46, H = 1.05;
+  P.push(paint(place(new THREE.CylinderGeometry(R, R, H, 14), 0, H / 2, 0), 0xe8402e));
+  for (const y of [0.16, H - 0.16]) P.push(paint(place(new THREE.CylinderGeometry(R + 0.025, R + 0.025, 0.09, 14), 0, y, 0), 0xf4f6fa));
+  P.push(paint(place(new THREE.CylinderGeometry(R + 0.015, R + 0.015, 0.05, 14), 0, H / 2, 0), 0xb32a1c));
+  P.push(paint(place(new THREE.CylinderGeometry(R - 0.03, R - 0.03, 0.03, 14), 0, H + 0.005, 0), 0x2a2f45));
+  P.push(paint(place(new THREE.CylinderGeometry(0.07, 0.07, 0.04, 8), R * 0.5, H + 0.02, 0), 0x8a93a8));
+  return merge(P);
+}
+
 function chairGeo(): THREE.BufferGeometry {
   return merge([
     paint(place(new THREE.BoxGeometry(0.3, 0.24, 0.34), 0, 0, 0), STEEL_D),
@@ -179,6 +254,46 @@ function drawFinish() {
 }
 drawFinish();
 
+// Tor vor der Finale-Schanze: "FINAL JUMP" mit Punkte-Pille, Stil wie das Starttor
+const finalCanvas = document.createElement('canvas');
+finalCanvas.width = 1024;
+finalCanvas.height = 160;
+const finalTex = new THREE.CanvasTexture(finalCanvas);
+finalTex.colorSpace = THREE.SRGBColorSpace;
+finalTex.anisotropy = 4;
+function drawFinal() {
+  const ctx = finalCanvas.getContext('2d')!;
+  const W = 1024, H = 160;
+  ctx.fillStyle = '#1B1446';
+  ctx.fillRect(0, 0, W, H);
+  ctx.fillStyle = '#FF2E88';
+  ctx.fillRect(0, H - 14, W, 14);
+  ctx.textBaseline = 'middle';
+  ctx.font = "400 96px 'Lilita One', system-ui, sans-serif";
+  const t1 = 'FINAL JUMP', t2 = 'x1.5';
+  const w1 = ctx.measureText(t1).width;
+  ctx.font = "400 70px 'Lilita One', system-ui, sans-serif";
+  const pill = ctx.measureText(t2).width + 56, gap = 26;
+  const x0 = (W - (w1 + gap + pill)) / 2;
+  ctx.font = "400 96px 'Lilita One', system-ui, sans-serif";
+  ctx.fillStyle = '#FFD21F';
+  ctx.fillText(t1, x0, H / 2 - 4);
+  ctx.save();
+  ctx.translate(x0 + w1 + gap + pill / 2, H / 2 - 6);
+  ctx.rotate(-0.06);
+  ctx.fillStyle = '#FF2E88';
+  ctx.beginPath();
+  ctx.roundRect(-pill / 2, -42, pill, 84, 42);
+  ctx.fill();
+  ctx.font = "400 70px 'Lilita One', system-ui, sans-serif";
+  ctx.fillStyle = '#ffffff';
+  ctx.textAlign = 'center';
+  ctx.fillText(t2, 0, 4);
+  ctx.restore();
+  finalTex.needsUpdate = true;
+}
+drawFinal();
+
 // Ziellinie im Schnee
 const lineCanvas = document.createElement('canvas');
 lineCanvas.width = 64;
@@ -279,6 +394,7 @@ export class WorldView {
 
   reset(course: Course) {
     this.course = course;
+    this.keep = null;
     for (const m of this.chunks.values()) this.disposeMesh(m);
     for (const m of this.feats.values()) this.disposeMesh(m);
     for (const g of this.secObjs.values()) this.disposeGroup(g);
@@ -293,6 +409,10 @@ export class WorldView {
     this.group.add(this.hub);
   }
 
+  /** Strecken-Stück [von, bis], das nicht abgebaut wird (Replay des besten Sprungs) */
+  keep: [number, number] | null = null;
+  private visLo = -1e9;
+
   /** budget: wie viele teure Bauteile in diesem Bild maximal entstehen dürfen. dt bewegt den Lift. */
   update(s: number, budget = 2, dt = 0) {
     const c = this.course;
@@ -300,7 +420,26 @@ export class WorldView {
     this.updateChairs(s);
     this.updateFlakes(s);
     const made = c.ensure(s + AHEAD + 60);
-    const gone = c.prune(s - BEHIND - 40);
+    const lo = s - BEHIND - 40, kp = this.keep;
+    if (Math.abs(lo - this.visLo) > 30) {
+      this.visLo = lo;
+      this.treesDirty = true;
+    }
+    // keep: Stück der Strecke für den Replay des besten Sprungs; alles dazwischen bleibt als Daten, nur ohne Modelle
+    const gone = c.prune(kp ? Math.min(lo, kp[0]) : lo);
+    const vis = (a: number, b: number) => b >= lo || (!!kp && b >= kp[0] && a <= kp[1]);
+    for (const sec of c.sections) {
+      if (sec.s0 > s) break;
+      if (vis(sec.s0, sec.reach)) continue;
+      for (const f of sec.features) {
+        const m = this.feats.get(f);
+        if (m) this.disposeMesh(m);
+        this.feats.delete(f);
+      }
+      const g = this.secObjs.get(sec.id);
+      if (g) this.disposeGroup(g);
+      this.secObjs.delete(sec.id);
+    }
     if (made.length || gone.length) this.treesDirty = true;
     for (const sec of gone) {
       for (const f of sec.features) {
@@ -335,6 +474,7 @@ export class WorldView {
     // Elemente, Rails, Schilder
     for (const sec of c.sections) {
       if (sec.s0 > s + AHEAD) break;
+      if (!vis(sec.s0, sec.reach)) continue;
       if (!this.secObjs.has(sec.id)) {
         const g = this.buildSectionObjs(sec);
         this.secObjs.set(sec.id, g);
@@ -371,7 +511,7 @@ export class WorldView {
     this.group.remove(g);
     g.traverse((o) => {
       if (o instanceof THREE.Mesh) {
-        o.geometry.dispose();
+        if (!o.userData.shared) o.geometry.dispose();
         if (o.userData.ownMat) (o.material as THREE.Material).dispose();
       }
     });
@@ -621,6 +761,85 @@ export class WorldView {
       board.rotation.y = Math.PI;
       g.add(board);
     }
+    // Finale: Tor über der Anfahrt und Fahnen an der Kante
+    for (const f of sec.features) {
+      if (f.kind !== 'kicker' || !(f as { finale?: boolean }).finale) continue;
+      const k = f as unknown as { s0: number; uc: number; w: number; lipS: number; landAt: number };
+      const c = this.course, z = k.s0 - 4, xm = c.cx(z) + k.uc, U = k.w / 2 + 5, TOP = 9.2;
+      const yL = c.groundBase(xm - U, z), yR = c.groundBase(xm + U, z);
+      const yTop = Math.max(yL, yR) + TOP;
+      for (const [side, yb] of [[-1, yL], [1, yR]] as const) {
+        const x = xm + side * U - ox, h = yTop - yb + 0.6;
+        signParts.push(paint(place(new THREE.BoxGeometry(1.7, 0.5, 1.7), x, yb + 0.1 - oy, z - oz), 0x0c1830));
+        signParts.push(paint(place(new THREE.BoxGeometry(1.05, h, 1.05), x, yb + h / 2 - oy, z - oz), NAVY));
+        for (let i = 0; i < 3; i++) signParts.push(paint(place(new THREE.BoxGeometry(1.11, 0.32, 1.11), x, yb + 1.3 + i * 0.7 - oy, z - oz), ORANGE));
+        signParts.push(paint(place(new THREE.BoxGeometry(1.35, 0.38, 1.35), x, yTop + 0.8 - oy, z - oz), ORANGE));
+      }
+      signParts.push(paint(place(new THREE.BoxGeometry(2 * U + 1, 0.6, 0.7), xm - ox, yTop + 0.3 - oy, z - oz), NAVY));
+      const bw = Math.min(2 * U - 1.6, 17.5);
+      const ban = new THREE.Mesh(new THREE.PlaneGeometry(bw, (bw * 160) / 1024), new THREE.MeshBasicMaterial({ map: finalTex, side: THREE.DoubleSide }));
+      ban.userData.ownMat = true;
+      ban.position.set(xm - ox, yTop - (bw * 80) / 1024 - oy, z - oz - 0.05);
+      ban.rotation.y = Math.PI;
+      g.add(ban);
+      // Fahnen links und rechts der Kante
+      const cols = [0xff2e88, 0xffd21f];
+      for (const side of [-1, 1]) {
+        for (const [i, ss] of [k.lipS - 1, k.s0 + k.landAt].entries()) {
+          const x = c.cx(ss) + k.uc + side * (k.w / 2 + 3.2), y = c.ground(x, ss);
+          signParts.push(paint(place(new THREE.CylinderGeometry(0.06, 0.08, 5, 6), x - ox, y + 2.5 - oy, ss - oz), 0xdfe6ee));
+          signParts.push(paint(place(new THREE.BoxGeometry(0.07, 2.9, 0.95), x - ox, y + 3.4 - oy, ss - oz + 0.5, 0, 0, 0.04 * side), cols[i]));
+        }
+      }
+    }
+    // Gondel über dem Gap: zwei durchhängende Seile quer über die Piste, Stützen mit Seilrollen am Rand,
+    // die Kabine hängt am vorderen Seil neben der Flugbahn
+    for (const gd of sec.gondolas) {
+      const cz = gd.z - oz, cxw = gd.x - ox;
+      const mid = this.course.cx(gd.z) - ox, half = HALF_W + 10, SAG = 2.4, ROPE2 = 5.2;
+      const sag = (x: number) => SAG * (1 - ((x - mid) / half) ** 2);
+      const top = gd.y - oy + CAB_HANG + sag(cxw);
+      for (const dz of [0, ROPE2]) {
+        const pts: THREE.Vector3[] = [];
+        for (let i = 0; i <= 24; i++) {
+          const x = mid - half + (2 * half * i) / 24;
+          pts.push(new THREE.Vector3(x, top - sag(x), cz + dz));
+        }
+        signParts.push(paint(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 48, 0.06, 5, false), 0x23283a));
+      }
+      for (const sd of [-1, 1]) {
+        const tx = mid + sd * half, tz = cz + ROPE2 / 2;
+        const ty = this.course.groundBase(tx + ox, gd.z) - oy;
+        const hh = top - ty - 0.55;
+        signParts.push(paint(place(new THREE.BoxGeometry(1.9, 0.6, 1.9), tx, ty + 0.2, tz), CONCRETE));
+        signParts.push(paint(place(new THREE.CylinderGeometry(0.38, 0.62, hh, 8), tx, ty + hh / 2, tz), STEEL));
+        for (let k = 1; k < 5; k++) signParts.push(paint(place(new THREE.TorusGeometry(0.62 - (0.24 * k) / 5, 0.04, 4, 10), tx, ty + (hh * k) / 5, tz, Math.PI / 2, 0, 0), STEEL_D));
+        // Querträger und je Seil ein Rollen-Satz
+        signParts.push(paint(place(new THREE.BoxGeometry(0.5, 0.42, ROPE2 + 1.6), tx, top - 0.65, tz), STEEL_D));
+        for (const dz of [0, ROPE2]) {
+          signParts.push(paint(place(new THREE.BoxGeometry(1.7, 0.16, 0.34), tx, top - 0.38, cz + dz), STEEL));
+          for (const rx of [-0.55, 0, 0.55]) signParts.push(paint(place(new THREE.CylinderGeometry(0.2, 0.2, 0.12, 10), tx + rx, top - 0.2, cz + dz, Math.PI / 2, 0, 0), 0x22283a));
+        }
+        // Wartungsbühne mit Geländer und rotem Warnlicht
+        signParts.push(paint(place(new THREE.BoxGeometry(1.6, 0.08, ROPE2 + 1.2), tx - sd * 0.9, top - 0.9, tz), STEEL));
+        signParts.push(paint(place(new THREE.BoxGeometry(0.05, 0.5, ROPE2 + 1.2), tx - sd * 1.65, top - 0.62, tz), CAB_YELLOW));
+        signParts.push(paint(place(new THREE.SphereGeometry(0.16, 8, 6), tx, top + 0.05, tz), 0xff3b3b));
+      }
+      GONDOLA ??= gondolaGeo();
+      signParts.push(place(GONDOLA.clone(), cxw, top - sag(cxw) - CAB_HANG, cz));
+    }
+    // Fässer: eigene kleine Modelle, damit sie beim Treffen wegfliegen können
+    for (const b of sec.barrels) {
+      BARREL ??= barrelGeo();
+      const m = new THREE.Mesh(BARREL, this.railMat);
+      m.userData.shared = true;
+      m.castShadow = true;
+      m.position.set(b.x - ox, b.y - oy, b.z - oz);
+      m.rotation.y = b.z * 1.7;
+      m.visible = b.hit === 0;
+      g.add(m);
+      b.mesh = m;
+    }
     if (signParts.length) {
       const m = new THREE.Mesh(merge(signParts), this.railMat);
       m.castShadow = true;
@@ -691,6 +910,7 @@ export class WorldView {
   refreshSigns() {
     drawBanner();
     drawFinish();
+    drawFinal();
     for (const t of this.signTex.values()) t.dispose();
     this.signTex.clear();
     for (const g of this.secObjs.values()) this.disposeGroup(g);
@@ -720,7 +940,12 @@ export class WorldView {
       const v = 0.78 + h2 * 0.32;
       this.trees.setColorAt(n++, tint.setRGB(v * (0.94 + h1 * 0.08), v, v * (0.96 + h1 * 0.1)));
     };
-    for (const sec of this.course.sections) for (const t of sec.trees) add(t.x, t.z, t.scale, t.rot);
+    const kp = this.keep;
+    for (const sec of this.course.sections) {
+      // nur sichtbare Stücke (bei einem gehaltenen Replay-Stück liegt viel Strecke dazwischen)
+      if (sec.reach < this.visLo && !(kp && sec.reach >= kp[0] && sec.s0 <= kp[1])) continue;
+      for (const t of sec.trees) add(t.x, t.z, t.scale, t.rot);
+    }
     // Wald am Hang hinter dem Start
     for (let s = -HUB_TREES_FROM; s < -76; s += 4.5) {
       for (let u = -46; u < 46; u += 7) {

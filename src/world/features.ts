@@ -19,6 +19,8 @@ export interface SurfTag {
   pc?: number;
   /** Halfpipe: Wandhöhe 0..1 (Ein-/Auslauf flacher) */
   pf?: number;
+  /** Quarterpipe (nur eine Wand) */
+  q?: boolean;
 }
 
 export interface Feature {
@@ -82,9 +84,11 @@ export class Kicker implements Feature {
   big: boolean;
   /** nur Rampe, keine Landung (vor einer Box) */
   mini = false;
+  /** Schanze des Big-Air-Finales am Ende des Laufs */
+  finale = false;
   private nTop: number;
 
-  constructor(public uc: number, public s0: number, public size: KickerSize, grad: number, public gap = false) {
+  constructor(public uc: number, public s0: number, public size: KickerSize, grad: number, public gap = false, wide = 0) {
     const k = KSPEC[size];
     this.big = size === 'XL' || size === 'XXL';
     this.H = k.H;
@@ -93,8 +97,9 @@ export class Kicker implements Feature {
     this.Ht = k.H * (gap ? 0.78 : 0.84);
     // Stufe von der Kante zum Tisch nicht zu steil: wer seitlich an der Kante vorbeifährt, soll nicht hängen bleiben
     this.dz = Math.max(0.3, (k.H - this.Ht) * 1.3);
-    this.w = k.w;
-    this.wl = k.w + (size === 'XXL' ? 5 : 4);
+    // wide: breiter als normal (Finale), sonst gleiche Form
+    this.w = k.w + wide;
+    this.wl = this.w + (size === 'XXL' ? 5 : 4);
     this.design = k.v;
     if (gap || size === 'MINI') {
       this.dz = 0;
@@ -327,6 +332,33 @@ export class Pipe implements Feature {
       if (t % 20 < 0.6 && Math.abs(u - this.uc) < 1.2) return DYE_LIGHT;
     }
     return SNOW;
+  }
+}
+
+/** Quarterpipe: nur eine Wand der Halfpipe (side +1 rechts, -1 links), die andere Seite bleibt offen. */
+export class QuarterPipe extends Pipe {
+  quarter = true;
+  constructor(uc: number, s0: number, len: number, public side: 1 | -1) {
+    super(uc, s0, len);
+    // offene Seite: nur der Boden bis zur Mitte
+    if (side > 0) this.u0 = uc - this.fw / 2;
+    else this.u1 = uc + this.fw / 2;
+  }
+
+  h(u: number, s: number) {
+    return Math.sign(u - this.uc) === -this.side ? 0 : super.h(u, s);
+  }
+
+  tag(u: number, s: number): SurfTag | null {
+    // nur auf der Wandseite zählt die Pipe (Schwung, Coping); offene Seite ist normaler Schnee
+    if ((u - this.uc) * this.side < 0) return null;
+    const t = super.tag(u, s);
+    if (t) t.q = true;
+    return t;
+  }
+
+  uSamples() {
+    return super.uSamples().filter((x) => x >= this.u0 - 0.01 && x <= this.u1 + 0.01);
   }
 }
 

@@ -21,6 +21,7 @@
         <symbol id="i-board" viewBox="0 0 24 24"><path d="M17.6 2.4a3.6 3.6 0 0 1 4 4c-.3 2.2-2.5 4.6-6.4 8.5s-6.3 6.1-8.5 6.4a3.6 3.6 0 0 1-4-4c.3-2.2 2.5-4.6 6.4-8.5s6.3-6.1 8.5-6.4ZM8 13.5l-1.5 1.5 2.5 2.5 1.5-1.5Zm5.5-5.5L12 9.5l2.5 2.5 1.5-1.5Z" /></symbol>
         <symbol id="i-crate" viewBox="0 0 24 24"><path d="M3 8h18v13a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1Zm-1-4a1 1 0 0 1 1-1h18a1 1 0 0 1 1 1v3H2Zm8-1h4v19h-4Z" fill-rule="evenodd" /><path d="M12 3c-2-3-6-2-5 0h5Zm0 0c2-3 6-2 5 0h-5Z" /></symbol>
         <symbol id="i-jacket" viewBox="0 0 24 24"><path d="M8.5 2h7l1 1.5L21 6l1.5 8-3 1-1-4V22h-13V11l-1 4-3-1L3 6l4.5-2.5ZM11 3.5 12 7l1-3.5Z" /></symbol>
+        <symbol id="i-cup" viewBox="0 0 120 120"><path d="M31 20H15c0 20 9 29 21 31M89 20h16c0 20-9 29-21 31" fill="none" stroke="#1b1446" stroke-width="8" stroke-linecap="round" /><path d="M31 20H15c0 20 9 29 21 31M89 20h16c0 20-9 29-21 31" fill="none" style="stroke: var(--cup2, #e8a900)" stroke-width="3.5" stroke-linecap="round" /><path d="M52 70h16v13H52ZM40 83h40l4 14H36ZM31 97h58v12a3 3 0 0 1-3 3H34a3 3 0 0 1-3-3Z" style="fill: var(--cup2, #e8a900)" stroke="#1b1446" stroke-width="5" stroke-linejoin="round" /><path d="M30 10h60v26c0 22-13 36-30 36S30 58 30 36Z" style="fill: var(--cup, #ffd21f)" stroke="#1b1446" stroke-width="5.5" stroke-linejoin="round" /><path d="M38 15h7v21c0 11 4 19 9 25h-5c-7-7-11-15-11-25Z" fill="#fff" opacity=".5" /><path d="m60 22 5 10 11 1.6-8 7.8 1.9 11L60 47.2l-9.9 5.2 1.9-11-8-7.8 11-1.6Z" fill="#fff" stroke="#1b1446" stroke-width="3" stroke-linejoin="round" /></symbol>
         <symbol id="i-trophy" viewBox="0 0 24 24"><path d="M6 2h12v2h4v3a5 5 0 0 1-4.6 5A6 6 0 0 1 13 15.9V19h4v3H7v-3h4v-3.1A6 6 0 0 1 6.6 12 5 5 0 0 1 2 7V4h4Zm-2 4v1a3 3 0 0 0 2 2.8V6Zm16 0h-2v3.8A3 3 0 0 0 20 7Z" /></symbol>
         <symbol id="i-star" viewBox="0 0 24 24"><path d="M12 2.6l2.9 5.9 6.5.9-4.7 4.6 1.1 6.5L12 17.4l-5.8 3.1 1.1-6.5L2.6 9.4l6.5-.9z" fill="currentColor" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round" /></symbol>
         <symbol id="i-tv" viewBox="0 0 24 24"><path fill-rule="evenodd" d="M3 4h18a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1Zm7 3.8v6.4l5.4-3.2Z" /><path d="M8 20h8v2H8Z" /></symbol>
@@ -74,7 +75,7 @@
       </div>
       <div class="m-band" aria-hidden="true"></div>
       <div class="m-top">
-        <button class="m-tro chip-st hidden" id="menuTro" aria-label="Trophies" title="Trophies"><span class="tc g"><i></i><b>0</b></span><span class="tc s"><i></i><b>0</b></span><span class="tc b"><i></i><b>0</b></span><span class="tt"><i></i><b>0</b></span></button>
+        <button class="m-tro chip-st hidden" id="menuTro" aria-label="Trophies" title="Trophies"><svg class="tro-ic" aria-hidden="true"><use href="#i-cup" /></svg><span class="tc g"><i></i><b>0</b></span><span class="tc s"><i></i><b>0</b></span><span class="tc b"><i></i><b>0</b></span><span class="tt"><i></i><b>0</b></span></button>
         <div class="m-best chip-st hidden" id="menuBestWrap" title="Best run"><svg><use href="#i-star" /></svg><b id="menuBest">0</b></div>
         <div class="m-lvl chip-st" id="menuLvlWrap" title="Level"><span class="lv-badge"><small>Lv</small><b id="menuLvl">1</b></span><i class="lv-mini"><em id="menuXp"></em></i></div>
         <div class="m-pts chip-st" title="Flakes"><svg><use href="#i-flake" /></svg><b id="menuPts">0</b></div>
@@ -85,10 +86,9 @@
         <section class="m-lb" id="lb" aria-label="Leaderboard">
           <div class="lb-tabs" role="tablist" aria-label="Leaderboard period">
             <svg class="lb-cup" aria-hidden="true"><use href="#i-trophy" /></svg>
-            <button role="tab" data-p="trophies" class="lb-tro" aria-selected="false" aria-label="Trophies" title="Trophies" hidden><svg aria-hidden="true"><use href="#i-trophy" /></svg></button>
-            <button role="tab" data-p="all" aria-selected="false">All time</button>
-            <button role="tab" data-p="week" aria-selected="false">Week</button>
             <button role="tab" data-p="day" aria-selected="true">Today</button>
+            <button role="tab" data-p="week" aria-selected="false">Week</button>
+            <button role="tab" data-p="all" aria-selected="false">All time</button>
           </div>
           <ol class="lb-list" id="lbList" role="tabpanel" aria-live="polite"></ol>
           <button class="lb-more" id="lbMore" aria-expanded="false">Show top 10</button>
@@ -146,6 +146,7 @@
       </div>
     </div>
 
+    <div id="replayTag" class="hidden" aria-hidden="true"><small><i></i>Best trick</small><b id="replayName"></b><em id="replayPts"></em></div>
     <div id="runEnd" class="hidden" role="dialog" aria-modal="true" aria-labelledby="runTitle">
       <div class="card e-card">
         <h2 class="e-title" id="runTitle">Finish!</h2>

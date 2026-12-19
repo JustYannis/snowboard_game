@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { rng } from '../util/noise';
 import { G } from '../config';
-import { Feature, Kicker, KickerSize, Pipe, Rollers, SurfTag, smooth } from './features';
+import { Feature, Kicker, KickerSize, Pipe, QuarterPipe, Rollers, SurfTag, smooth } from './features';
 
 export const HALF_W = 48; // befahrbare halbe Breite bis zum Randwall
 /** Seitlicher Abstand der Sessellift-Trasse (rechts neben der Piste). */
@@ -31,6 +31,8 @@ export interface TreeSpot { x: number; z: number; s: number; scale: number; rot:
 export interface Sign { x: number; z: number; label: string; kind: ModuleKind }
 /** Schneeflocke zum Einsammeln (Welt-Koordinaten) */
 export interface Flake { x: number; y: number; z: number; got: boolean }
+/** Fass zum Abtippen (7.1): hit > 0 = getroffen, dann fliegt es (v) und verschwindet; mesh setzt die Ansicht */
+export interface Barrel { x: number; y: number; z: number; hit: number; vx: number; vy: number; vz: number; mesh?: { position: { x: number; y: number; z: number }; rotation: { x: number; z: number }; visible: boolean } }
 
 /**
  * Ein Stück der Strecke (fester Längenbereich, lückenlos aneinander). Elemente gehören dem Stück, in dem
@@ -46,6 +48,10 @@ export interface Section {
   trees: TreeSpot[];
   signs: Sign[];
   flakes: Flake[];
+  /** Gondeln über Gaps (Welt-Koordinaten der Kabinen-Mitte, Seil quer über die Piste) */
+  gondolas: { x: number; y: number; z: number }[];
+  /** Fässer zum Abtippen */
+  barrels: Barrel[];
   /** größtes s, bis zu dem Elemente dieses Stücks reichen */
   reach: number;
 }
@@ -54,10 +60,13 @@ export interface Section {
 interface Rect { u0: number; u1: number; s0: number; s1: number }
 
 const BLOCK = 50; // Länge eines Strecken-Stücks
+/** Finale: Schanzen beginnen so weit vor dem Ziel (XXL ist ~90 m lang), davor bleibt die Anfahrt frei */
+const FINALE_LEN = 110, FINALE_RUN = 40;
 const START_FREE = 34; // bis hier nur Anfahrt
+const KICK_A_XL = 34;
 const APPROACH: Record<KickerSize, number> = { MINI: 8, S: 11, M: 15, L: 19, XL: 26, XXL: 32 };
 
-type ObKind = 'kS' | 'kM' | 'kL' | 'gap' | 'xl' | 'xxl' | 'rail' | 'kickbox' | 'pipe' | 'rollers' | 'line' | 'combo';
+type ObKind = 'kS' | 'kM' | 'kL' | 'gap' | 'xl' | 'xxl' | 'rail' | 'kickbox' | 'pipe' | 'quarter' | 'rollers' | 'line' | 'combo' | 'barrels';
 
 export class Course {
   seed: number;
@@ -71,13 +80,20 @@ export class Course {
   private live: Feature[] = [];
   private lastPipe = -999;
   private lastXXL = -999;
+  private lastQuarter = -999;
+  private lastGondola = -999;
+  /** nächstes Gap groß und mit Gondel (erzwungen, falls noch keine kam) */
+  private wantGondola = false;
 
   /** Ziellinie dieses Laufs (Upgrade "Longer runs" verschiebt sie nach hinten) */
   finish: number;
+  /** Beginn des Finales: eine Reihe XXL-Schanzen quer über die Piste, Landung vor dem Ziel */
+  finaleS: number;
 
   constructor(seed: number, finish = FINISH_S) {
     this.seed = seed;
     this.finish = finish;
+    this.finaleS = finish - FINALE_LEN;
     this.rand = rng(seed);
     this.ph = Array.from({ length: 8 }, () => this.rand() * TAU);
     // Übergang Start → Hang über das Gefälle (nicht über die Höhe) mischen, sonst entsteht ein steiler Buckel
@@ -261,7 +277,7 @@ export class Course {
 
   private free(rc: Rect) {
     if (rc.u0 < -HALF_W + 1 || rc.u1 > HALF_W - 1) return false;
-    if (rc.s1 > this.finish - 25) return false; // vor dem Ziel freie Bahn
+    if (rc.s1 > this.finaleS - FINALE_RUN) return false; // vor dem Finale freie Anfahrt
     for (const o of this.occ) if (rc.u0 < o.u1 && rc.u1 > o.u0 && rc.s0 < o.s1 && rc.s1 > o.s0) return false;
     return true;
   }
@@ -272,7 +288,7 @@ export class Course {
    */
   private makeSection(s0: number): Section {
     const r = this.rand;
-    const sec: Section = { id: this.nextId++, s0, s1: s0 + BLOCK, features: [], over: [], rails: [], trees: [], signs: [], flakes: [], reach: s0 + BLOCK };
+    const sec: Section = { id: this.nextId++, s0, s1: s0 + BLOCK, features: [], over: [], rails: [], trees: [], signs: [], flakes: [], gondolas: [], barrels: [], reach: s0 + BLOCK };
     // ragen ältere Elemente hier herein?
     this.live = this.live.filter((f) => f.s1 > s0);
     for (const f of this.live) sec.over.push(f);
@@ -286,16 +302,26 @@ export class Course {
       this.place(sec, 'rail', 14 + r() * 8, START_FREE + 6);
       this.place(sec, 'kS', -18 - r() * 8, START_FREE + 12);
     }
+    if (this.finaleS >= s0 && this.finaleS < s0 + BLOCK) this.placeFinale(sec);
     // Halfpipe und XXL zuerst versuchen, sonst finden die großen Brocken nie Platz
+    // erste Minute: die Halfpipe kommt sicher früh und fast in der Mitte
+    if (this.lastPipe < 0 && s0 >= 150) for (let i = 0; i < 14 && this.lastPipe < 0; i++) this.place(sec, 'pipe', (r() * 2 - 1) * (4 + i * 2), s0 + 4 + i * 3.2);
     if (s0 - this.lastPipe > 300 && s0 > 150 && r() < 0.55) for (let i = 0; i < 4; i++) if (this.place(sec, 'pipe', (r() * 2 - 1) * 26, s0 + r() * BLOCK * 0.6)) break;
     if (s0 - this.lastXXL > 380 && s0 > 300 && r() < 0.3 + d * 0.3) for (let i = 0; i < 3; i++) if (this.place(sec, 'xxl', (r() * 2 - 1) * 32, s0 + r() * BLOCK)) break;
-    const tries = 22 + Math.floor(d * 8);
+    // die Gondel sollte jeder einmal sehen: früh ein großes Gap erzwingen
+    if (this.lastGondola < 0 && s0 > 330 && s0 < 800) {
+      this.wantGondola = true;
+      for (let i = 0; i < 16 && this.lastGondola < 0; i++) this.place(sec, 'gap', (r() * 2 - 1) * 30, s0 + r() * BLOCK);
+      this.wantGondola = false;
+    }
+    const tries = 13 + Math.floor(d * 5);
     for (let i = 0; i < tries; i++) {
       const pipeOk = s0 - this.lastPipe > 300;
       const xxlOk = s0 - this.lastXXL > 300;
+      const qOk = s0 - this.lastQuarter > 180 && s0 > 260;
       const kind = this.pick<ObKind>([
         ['kS', 9 - d * 5], ['kM', 11], ['kL', 7 + d * 4], ['gap', 3 + d * 4], ['xl', 2 + d * 3], ['xxl', xxlOk ? 1.2 + d * 3 : 0],
-        ['rail', 15], ['kickbox', 4], ['pipe', pipeOk ? 4 + d * 2 : 0], ['rollers', 3], ['line', 4 + d * 2], ['combo', 5],
+        ['rail', 9], ['barrels', s0 > 120 ? 4 : 0], ['kickbox', 4], ['pipe', pipeOk ? 4 + d * 2 : 0], ['quarter', qOk ? 6 : 0], ['rollers', 3], ['line', 4 + d * 2], ['combo', 5],
       ]);
       const u = (r() * 2 - 1) * (HALF_W - 4);
       const s = s0 + r() * BLOCK;
@@ -339,6 +365,31 @@ export class Course {
     return sec;
   }
 
+  /** Big-Air-Finale: eine große, breite XXL-Schanze mitten auf der Piste. Die Landung endet vor dem Ziel. */
+  private placeFinale(sec: Section) {
+    let s = this.finaleS;
+    const WIDE = 14;
+    let k = new Kicker(0, s, 'XXL', this.slopeOver(s, s + 30), false, WIDE);
+    if (k.s1 > this.finish - 6) {
+      s -= k.s1 - (this.finish - 6);
+      k = new Kicker(0, s, 'XXL', this.slopeOver(s, s + 30), false, WIDE);
+    }
+    k.finale = true;
+    sec.features.push(k);
+    this.occ.push({ u0: k.u0, u1: k.u1, s0: s - APPROACH.XXL, s1: k.s1 + 4 });
+    this.flakesKicker(sec, k);
+    // Flocken-Trichter: zwei Linien von außen auf die Schanze zu, damit keiner sie verpasst
+    for (const side of [-1, 1]) {
+      for (let i = 0; i < 5; i++) {
+        const f = i / 4, ss = s - 44 + f * 34, u = side * (32 - f * 22);
+        const x = this.cx(ss) + u;
+        sec.flakes.push({ x, y: this.groundBase(x, ss) + 0.95, z: ss, got: false });
+      }
+    }
+    this.finaleS = s;
+    this.lastXXL = s;
+  }
+
   /** Versucht ein Element an (u, s) zu setzen (s = Beginn des Elements). */
   private place(sec: Section, kind: ObKind, u: number, s: number): boolean {
     const r = this.rand;
@@ -347,7 +398,7 @@ export class Course {
     const kicker = (size: KickerSize, uu: number, ss: number, gap = false) => new Kicker(uu, ss, size, this.slopeOver(ss, ss + 30), gap);
 
     if (kind === 'kS' || kind === 'kM' || kind === 'kL' || kind === 'gap' || kind === 'xl' || kind === 'xxl') {
-      const size: KickerSize = kind === 'kS' ? 'S' : kind === 'kM' ? 'M' : kind === 'kL' ? 'L' : kind === 'gap' ? (r() < 0.5 ? 'M' : 'L') : kind === 'xl' ? 'XL' : 'XXL';
+      const size: KickerSize = kind === 'kS' ? 'S' : kind === 'kM' ? 'M' : kind === 'kL' ? 'L' : kind === 'gap' ? (this.wantGondola || r() < 0.5 ? 'L' : 'M') : kind === 'xl' ? 'XL' : 'XXL';
       const gap = kind === 'gap' || (kind === 'xl' && r() < 0.35);
       const k = kicker(size, u, s, gap);
       const rc = box(k.u0, k.u1, s - APPROACH[size], k.s1 + 6);
@@ -360,7 +411,16 @@ export class Course {
         const label = size === 'XXL' ? 'XXL' : size === 'XL' ? (gap ? 'BIG GAP' : 'BIG AIR') : 'GAP';
         // Schild neben der Anfahrt, nicht darüber: sonst fährt die Kamera durch
         const sz = s - APPROACH[size] * 0.7, su = u > 0 ? k.u0 - 2.2 : k.u1 + 2.2;
-        sec.signs.push({ x: this.cx(sz) + su, z: sz, label, kind: 'bigair' });
+        // XL-Gap: ab und zu fährt eine Gondel neben der Flugbahn vorbei
+        const gondola = gap && (size === 'XL' || size === 'L') && s - this.lastGondola > 200 && (this.lastGondola < 0 || r() < 0.6);
+        sec.signs.push({ x: this.cx(sz) + su, z: sz, label: gondola ? 'GONDOLA GAP' : label, kind: 'bigair' });
+        if (gondola) {
+          this.lastGondola = s;
+          const lip = s + k.Lr, vn = k.design * Math.sin((KICK_A_XL * Math.PI) / 180);
+          const z = lip + k.airTime * 0.42 * k.design * 0.83;
+          const x = this.cx(z) + u + (u > 0 ? -1 : 1) * (k.w / 2 + 3.6);
+          sec.gondolas.push({ x, y: this.groundBase(this.cx(lip) + u, lip) + k.H + (vn * vn) / (2 * G) * 0.8, z });
+        }
       }
       return true;
     }
@@ -453,6 +513,36 @@ export class Course {
         side = -side;
       }
       this.lastPipe = s;
+      return true;
+    }
+    if (kind === 'quarter') {
+      // eine Wand, offen zur Pistenmitte: wer hinfährt, airt raus und kommt wieder rein
+      const side: 1 | -1 = u > 0 ? 1 : -1;
+      const p = new QuarterPipe(u, s, 60 + r() * 30, side);
+      const rc = box(p.u0, p.u1, s - 12, p.s1 + 6);
+      if (!this.free(rc)) return false;
+      this.occ.push(rc);
+      sec.features.push(p);
+      this.lastQuarter = s;
+      sec.signs.push({ x: this.cx(s - 6) + (side > 0 ? p.u0 - 2.2 : p.u1 + 2.2), z: s - 6, label: 'QUARTERPIPE', kind: 'pipe' });
+      let ss = s + 14;
+      for (; ss < p.s1 - 10; ss += 11) {
+        const x = this.cx(ss) + u + side * (p.fw / 2 + p.dTop - 0.4);
+        sec.flakes.push({ x, y: this.groundBase(x, ss) + p.Hc + 1.3, z: ss, got: false });
+      }
+      return true;
+    }
+    if (kind === 'barrels') {
+      // drei Fässer in einer leichten Zickzack-Reihe: im Sprung abtippen (Bonk) oder umfahren
+      const n = 3, step = 6.5, side = r() < 0.5 ? -1 : 1;
+      const rc = box(u - 2.6, u + 2.6, s - 10, s + n * step + 6);
+      if (!this.free(rc)) return false;
+      this.occ.push(rc);
+      for (let i = 0; i < n; i++) {
+        const ss = s + i * step, x = this.cx(ss) + u + (i % 2 ? side : -side) * 1.1;
+        sec.barrels.push({ x, y: this.groundBase(x, ss), z: ss, hit: 0, vx: 0, vy: 0, vz: 0 });
+      }
+      sec.signs.push({ x: this.cx(s - 8) + u + (u > 0 ? -4.5 : 4.5), z: s - 8, label: 'BARREL BONK', kind: 'rails' });
       return true;
     }
     if (kind === 'rollers') {
