@@ -19,6 +19,8 @@ export interface CamInput {
   dt: number;
   /** in der Halfpipe: Kamera folgt der Pipe statt der Fahrt von Wand zu Wand */
   pipe?: boolean;
+  /** Mitte der Pipe (seitlich zur Pistenmitte), solange man drin ist */
+  pipeU?: number;
   /** Kurvenstärke (Drehrate mal Tempo) für leichtes Neigen */
   turn?: number;
   /** vorhergesagte Flugzeit des aktuellen Sprungs */
@@ -38,6 +40,7 @@ export class CamRig {
   private height = 3.4;
   private bigK = 0;
   private pipeK = 0;
+  private pipeU = 0;
   private roll = 0;
   private dip = 0;
   private dipV = 0;
@@ -104,11 +107,16 @@ export class CamRig {
     const big = r.mode === 'air' ? Math.max(0, Math.min(1, ((r.airTotal ?? 0) - 0.9) / 1.4)) : 0;
     this.bigK += (big - this.bigK) * Math.min(1, dt * (big > this.bigK ? 2.5 : 1.2));
     this.pipeK += ((r.pipe ? 1 : 0) - this.pipeK) * Math.min(1, dt * 1.5);
-    const dist = 6.2 + k * 2.3 + (r.mode === 'air' ? 0.8 : 0) + this.bigK * 2.4 + this.pipeK * 1.8;
-    const wantH = 3.3 + k * 1.0 + (r.mode === 'air' ? 0.4 : 0) + this.bigK * 1.2 + this.pipeK * 1.5;
+    if (r.pipeU !== undefined) this.pipeU = r.pipeU;
+    // Hochformat sieht seitlich wenig: in der Pipe weiter zurück, höher und zur Pipe-Mitte hin,
+    // sonst sitzt die Kamera auf der Wand, auf der man fährt, und die Pipe wirkt dort abgeschnitten
+    const narrow = this.pipeK * Math.max(0, Math.min(1, (1.25 - c.aspect) / 0.6));
+    const dist = 6.2 + k * 2.3 + (r.mode === 'air' ? 0.8 : 0) + this.bigK * 2.4 + this.pipeK * 1.8 + narrow * 3.5;
+    const wantH = 3.3 + k * 1.0 + (r.mode === 'air' ? 0.4 : 0) + this.bigK * 1.2 + this.pipeK * 1.5 + narrow * 1.6;
     this.height += (wantH - this.height) * Math.min(1, dt * 2);
     const bx = -Math.sin(this.yaw), bz = -Math.cos(this.yaw);
     const want = new THREE.Vector3(r.pos.x + bx * dist, r.pos.y + this.height, r.pos.z + bz * dist);
+    if (narrow > 0.001) want.x += (this.course.cx(want.z) + this.pipeU - want.x) * 0.65 * narrow;
     // nicht in den Boden
     const gy = this.course.ground(want.x, want.z) + 1.4;
     if (want.y < gy) want.y = gy;
@@ -151,7 +159,7 @@ export class CamRig {
     this.roll += (rollT - this.roll) * Math.min(1, dt * 4);
     c.rotateZ(this.roll);
     this.punch = Math.max(0, this.punch - dt * 2);
-    const fov = 60 + k * 17 + this.punch * 8;
+    const fov = 60 + k * 17 + this.punch * 8 + narrow * 8;
     c.fov += (fov - c.fov) * Math.min(1, dt * 4);
     c.updateProjectionMatrix();
   }

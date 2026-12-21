@@ -1935,7 +1935,7 @@ export class Game {
     // Kamera, Licht, Himmel
     const fall = Math.atan2(this.course.cx(pos.z + 10) - this.course.cx(pos.z), 10);
     const pipeTag = ph.tag?.kind === 'pipe' || ph.tag?.kind === 'coping' || (ph.mode === 'air' && this.rider.tricks.plan?.kind === 'pipe');
-    if (!this.recap && !this.replay) this.camRig.update({ pos, vel: ph.vel, mode: ph.mode, speed: ph.speed, fallYaw: fall, hub: this.state === 'menu', dt: dtReal, pipe: !!pipeTag, turn: ph.mode === 'ground' ? ph.turnRate * ph.speed : 0, airTotal: ph.airTotal });
+    if (!this.recap && !this.replay) this.camRig.update({ pos, vel: ph.vel, mode: ph.mode, speed: ph.speed, fallYaw: fall, hub: this.state === 'menu', dt: dtReal, pipe: !!pipeTag, pipeU: ph.tag?.pc, turn: ph.mode === 'ground' ? ph.turnRate * ph.speed : 0, airTotal: ph.airTotal });
     this.sun.target.position.copy(pos);
     this.sun.position.copy(pos).addScaledVector(SUN_DIR, 70);
     this.sky.update(dtReal, this.camRig.cam.position);
@@ -2512,7 +2512,7 @@ export class Game {
     const p = root.position;
     const tag = rp.course.tag(p.x, p.z);
     const fall = Math.atan2(rp.course.cx(p.z + 10) - rp.course.cx(p.z), 10);
-    this.camRig.update({ pos: p, vel: v, mode: mode === 'air' ? 'air' : mode === 'grind' ? 'grind' : 'ground', speed, fallYaw: fall, hub: false, dt, pipe: tag?.kind === 'pipe' || tag?.kind === 'coping', turn: 0, airTotal: 0 });
+    this.camRig.update({ pos: p, vel: v, mode: mode === 'air' ? 'air' : mode === 'grind' ? 'grind' : 'ground', speed, fallYaw: fall, hub: false, dt, pipe: tag?.kind === 'pipe' || tag?.kind === 'coping', pipeU: tag?.pc, turn: 0, airTotal: 0 });
     ($('rpBar') as HTMLElement).style.width = `${((rp.el / rp.len) * 100).toFixed(1)}%`;
     if (rp.full) {
       const mm = (x: number) => `${Math.floor(x / 60)}:${String(Math.floor(x % 60)).padStart(2, '0')}`;
