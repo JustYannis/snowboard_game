@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { rng } from '../util/noise';
 import { G } from '../config';
-import { Feature, Kicker, KickerSize, Pipe, Rollers, SurfTag, smooth } from './features';
+import { Feature, Kicker, KickerSize, Pipe, PIPE_LAST_AIR, Rollers, SurfTag, smooth } from './features';
 
 export const HALF_W = 48; // befahrbare halbe Breite bis zum Randwall
 /** Seitlicher Abstand der Sessellift-Trasse (rechts neben der Piste). */
@@ -447,7 +447,7 @@ export class Course {
       sec.signs.push({ x: this.cx(s - 6) + (u > 0 ? p.u0 - 2.2 : p.u1 + 2.2), z: s - 6, label: 'HALFPIPE', kind: 'pipe' });
       // über den Kanten, abwechselnd links und rechts: wer hoch genug airt, sammelt sie
       let side = r() < 0.5 ? -1 : 1;
-      for (let ss = s + 12; ss < p.s1 - 8; ss += 9) {
+      for (let ss = s + 12; ss < p.s1 - PIPE_LAST_AIR + 6; ss += 9) {
         const x = this.cx(ss) + u + side * (p.fw / 2 + p.dTop - 0.4);
         sec.flakes.push({ x, y: this.groundBase(x, ss) + p.Hc + 1.3, z: ss, got: false });
         side = -side;

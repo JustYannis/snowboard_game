@@ -13,6 +13,8 @@ export interface SurfTag {
   size?: KickerSize;
   /** Coping: Seite nach außen (+1 rechts, -1 links) */
   out?: number;
+  /** Halfpipe: restliche Länge bis zum Ende (m) */
+  rem?: number;
   /** Rampe: Strecke s des Sweet Spots in der Landung */
   landS?: number;
   /** Halfpipe: Mitte (u) */
@@ -249,6 +251,8 @@ export class Kicker implements Feature {
 
 // ---------------------------------------------------------------- Halfpipe
 
+/** letzte Air: so weit vor dem Ende, dass man noch in der Pipe landet */
+export const PIPE_LAST_AIR = 26;
 export const PIPE_DIM = { fw: 11, R: 5.6, th: (80 * Math.PI) / 180 };
 
 export class Pipe implements Feature {
@@ -297,8 +301,12 @@ export class Pipe implements Feature {
     if (t < 0 || t > this.len) return null;
     const d = Math.abs(u - this.uc) - this.fw / 2;
     const f = this.fade(t);
-    if (f > 0.8 && d > this.dTop - 0.7 && d <= this.dTop + 0.08) return { kind: 'coping', out: Math.sign(u - this.uc), design: this.design, pc: this.uc, pf: f };
-    if (d < this.dTop) return { kind: 'pipe', design: this.design, pc: this.uc, pf: f };
+    // am Ende, wo die Wände schon flach sind, ist es keine Pipe mehr (sonst fährt sie unsichtbar weiter)
+    if (f < 0.2 && t > this.len / 2) return null;
+    const rem = this.len - t;
+    // Airs nur, solange man noch in der Pipe landet
+    if (f > 0.8 && rem > PIPE_LAST_AIR && d > this.dTop - 0.7 && d <= this.dTop + 0.08) return { kind: 'coping', out: Math.sign(u - this.uc), design: this.design, pc: this.uc, pf: f, rem };
+    if (d < this.dTop) return { kind: 'pipe', design: this.design, pc: this.uc, pf: f, rem };
     return null;
   }
 

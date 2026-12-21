@@ -338,3 +338,89 @@ export class GhostView {
     this.list = [];
   }
 }
+
+/** 7.3: eine Fahrlinie abspielen (Replay aus der Bestenliste): Stand und Tempo zu jeder Zeit, bestes Stück */
+export class GhostPlayer {
+  readonly n: number;
+  private dv: DataView;
+  private qa = new THREE.Quaternion();
+  private qb = new THREE.Quaternion();
+  private v0 = new THREE.Vector3();
+  private v1 = new THREE.Vector3();
+
+  private constructor(d: Decoded) {
+    this.n = d.n;
+    this.dv = d.dv;
+  }
+
+  static from(b64: string) {
+    const d = decode(b64);
+    return d ? new GhostPlayer(d) : null;
+  }
+
+  /** Länge in Sekunden */
+  get dur() {
+    return (this.n - 1) / GHOST_HZ;
+  }
+
+  /** z der letzten Aufnahme (etwa das Ziel) */
+  get lastZ() {
+    return this.dv.getFloat32((this.n - 1) * BYTES + 8, true);
+  }
+
+  mode(i: number): GhostMode {
+    i = Math.max(0, Math.min(this.n - 1, i));
+    return MODES[this.dv.getUint16(i * BYTES + 20, true)] ?? 'ride';
+  }
+
+  private at(i: number, out: THREE.Vector3) {
+    const a = Math.max(0, Math.min(this.n - 1, i)) * BYTES, dv = this.dv;
+    return out.set(dv.getFloat32(a, true), dv.getFloat32(a + 4, true), dv.getFloat32(a + 8, true));
+  }
+
+  /** Figur auf den Stand zur Zeit t setzen; gibt die Haltung zurück */
+  pose(t: number, root: THREE.Object3D): GhostMode {
+    const f = Math.max(0, Math.min(this.n - 1.001, t * GHOST_HZ));
+    const i = Math.floor(f), k = f - i, a = i * BYTES, b = a + BYTES, dv = this.dv;
+    root.position.copy(this.at(i, this.v0)).lerp(this.at(i + 1, this.v1), k);
+    this.qa.set(dv.getInt16(a + 12, true), dv.getInt16(a + 14, true), dv.getInt16(a + 16, true), dv.getInt16(a + 18, true)).normalize();
+    this.qb.set(dv.getInt16(b + 12, true), dv.getInt16(b + 14, true), dv.getInt16(b + 16, true), dv.getInt16(b + 18, true)).normalize();
+    root.quaternion.copy(this.qa).slerp(this.qb, k);
+    return this.mode(k < 0.5 ? i : i + 1);
+  }
+
+  /** Tempo (m/s) zur Zeit t */
+  vel(t: number, out: THREE.Vector3) {
+    const i = Math.round(t * GHOST_HZ);
+    return out.copy(this.at(i + 1, this.v1)).sub(this.at(i - 1, this.v0)).multiplyScalar(GHOST_HZ / 2);
+  }
+
+  /** Start des besten Stücks von len Sekunden: möglichst viel Luft und Grinds, kein Sturz */
+  highlight(len: number) {
+    const W = Math.round(len * GHOST_HZ);
+    if (this.n <= W + GHOST_HZ) return 0;
+    const val = (i: number) => {
+      const m = this.mode(i);
+      return m === 'air' ? 1 : m === 'grind' ? 1.2 : m === 'bail' ? -0.6 : 0;
+    };
+    // nicht ganz am Anfang (Startrampe) und nicht über das Ziel hinaus
+    const i0 = GHOST_HZ * 2, i1 = this.n - W - 1;
+    if (i1 <= i0) return Math.max(0, i1) / GHOST_HZ;
+    let sum = 0;
+    for (let i = i0; i < i0 + W; i++) sum += val(i);
+    let best = sum, at = i0;
+    for (let i = i0 + 1; i <= i1; i++) {
+      sum += val(i + W - 1) - val(i - 1);
+      // bei Gleichstand das frühere Stück: Schanzen am Anfang des Ausschnitts, Anlauf sichtbar
+      if (sum > best + 0.01) {
+        best = sum;
+        at = i;
+      }
+    }
+    // etwas Anlauf vor dem ersten Sprung im Ausschnitt
+    let first = at;
+    while (first < at + W && val(first) <= 0) first++;
+    const lead = Math.min(first - at, GHOST_HZ * 1.5);
+    return Math.min(i1, Math.max(i0, first - lead)) / GHOST_HZ;
+  }
+}

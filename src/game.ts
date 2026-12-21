@@ -4,7 +4,7 @@ import { BOARDS, CRATES, CRATE_MULTI, Crate, Skin, SKINS, Rarity, RARITIES, DUPL
 import { Course, HALF_W } from './world/course';
 import { RecapRec, Clip, RecapPose } from './recap';
 import { SIGS, SIG_FIRST, SIG_AGAIN, sigMatch, sigsAt, sigTodo, recipeHtml, SigTrick } from './sigs';
-import { levelOf, runXp, levelReward, Reward, rewardText, bumpMission, refillMissions, missionText, missionReward, Mission, MissionKind, dailyState, dailyIndex, DAILY, RUN_PRICES, courseLength, localDay, rookieNext, rookieAt, ROOKIE, ROOKIE_LEN, LADDER, LADDER_LEN, ladderAt, ladderNext, rewardShort, isGolden, streakBonus, trophyReward } from './progress';
+import { levelOf, runXp, levelReward, Reward, rewardText, bumpMission, refillMissions, missionText, missionReward, Mission, MissionKind, dailyState, dailyIndex, DAILY, RUN_PRICES, courseLength, runLength, FIRST_RUNS, localDay, rookieNext, rookieAt, ROOKIE, ROOKIE_LEN, LADDER, LADDER_LEN, ladderAt, ladderNext, rewardShort, isGolden, streakBonus, trophyReward } from './progress';
 import { DailyBox } from './ui/daily';
 import { TrophyBox } from './ui/trophybox';
 import { RunGoals, Goal, goalTier } from './goals';
@@ -27,8 +27,8 @@ import { Ads, BannerSize } from './ads';
 import { Funnel } from './funnel';
 import { Leaderboard, LbView, MeInfo, dayKey } from './leaderboard';
 import { bestOf, claimable, cleanLog, fmtLeft, logEntry, menuLine, parseLog, prevDay, rankLines, resetLeft, Tier, tierOf, TrophyEntry, unseen, utcYesterday } from './trophy';
-import { GhostRecorder, GhostView, GhostTrack } from './ghosts';
-import { LbPanel } from './ui/lbpanel';
+import { GhostRecorder, GhostView, GhostTrack, GhostPlayer } from './ghosts';
+import { LbPanel, ReplayRow } from './ui/lbpanel';
 
 const $ = (id: string) => document.getElementById(id)!;
 const fmt = (n: number) => Math.round(n).toLocaleString('en-US');
@@ -53,6 +53,8 @@ const grindPts = (t: number) => Math.round((50 + Math.min(t, 3) * 130) / 10) * 1
 
 /** Sekunden bis zum automatischen Ride again */
 const AUTO_AGAIN = 6;
+/** 7.3: so lang ist ein Replay aus der Bestenliste (Sekunden) */
+const REPLAY_LEN = 12;
 /** nach einer Anmeldung mitten im Spiel so lange warten (ms), bis die Plattform den Stand des Kontos sicher geladen hat (sie braucht höchstens 10 s) */
 const AUTH_WAIT = 12_000;
 /** so lange nach dem Erscheinen der Ergebnis-Karte zählt ein neu aufgesetzter Finger noch nicht (Sekunden; die Karte springt 0,42 s lang auf) */
@@ -143,6 +145,13 @@ export class Game {
   } | null = null;
   /** Clips für den Recap, der im nächsten Bild startet (erst wird der Hintergrund als Standbild festgehalten) */
   private recapPend: Clip[] | null = null;
+  /** 7.3: Replay aus der Bestenliste (nur im Menü): bestes Stück einer Fahrlinie im Fenster */
+  private replay: { pl: GhostPlayer; t: number; t0: number; len: number; course: Course; rig: RiderRig; row: ReplayRow; done: boolean } | null = null;
+  private replayPend: ReplayRow | null = null;
+  private readyDone: () => void = () => {};
+  private readyP = new Promise<void>((z) => (this.readyDone = z));
+  private rpRig: RiderRig | null = null;
+  private rpV = new THREE.Vector3();
   private rcQa = new THREE.Quaternion();
   private rcQb = new THREE.Quaternion();
   private rcV = new THREE.Vector3();
@@ -351,6 +360,18 @@ export class Game {
       this.persist();
       this.audio.click();
     });
+    // 7.3: Replays in der Bestenliste (Today)
+    this.lbPanel.replays = async () => (!this.courseKey || !this.ready ? [] : DEMO_GHOSTS ? await demoGhosts() : [...(await this.lb.replays(this.courseKey))].map(([pub, g]) => ({ pub, ...g })));
+    this.lbPanel.onReplay = (r) => this.openReplay(r);
+    $('rpClose').addEventListener('click', () => {
+      this.audio.click();
+      this.closeReplay();
+    });
+    $('rpAgain').addEventListener('click', () => this.againReplay());
+    // Klick neben das Fenster schließt es
+    $('lbReplay').addEventListener('click', (e) => {
+      if (e.target === e.currentTarget) this.closeReplay();
+    });
     $('ghostsBtn').addEventListener('click', () => {
       this.save.ghostsOff = !this.save.ghostsOff;
       $('ghostsBtn').setAttribute('aria-checked', String(!this.save.ghostsOff));
@@ -375,6 +396,10 @@ export class Game {
     window.addEventListener('keydown', (e) => {
       if ((e.key === 'Escape' || e.key === 'p') && this.state === 'ride' && !this.fading && !this.finished) this.setPaused(!this.paused);
       if (this.endShown) this.endKey(e);
+      if (this.replay || this.replayPend) {
+        if (e.key === 'Escape') this.closeReplay();
+        return;
+      }
       if ((e.key === 'Enter' || e.key === ' ') && this.state === 'menu' && this.ready && !this.menu.busy && !this.daily.open && !this.tro.open && !this.ads.adBusy && !(e.target instanceof HTMLButtonElement)) {
         e.preventDefault();
         this.startRide();
@@ -540,6 +565,8 @@ export class Game {
     this.ghosts.set(tracks);
     this.hud.setGhostDots(this.ghosts.dots);
     if (this.save.ghostsOff) return;
+    // 7.3: die Fahrlinien (bis 250 KB) erst nach dem Laden holen: beim Start zählt jedes Byte fürs Menü
+    if (!this.ready) await this.readyP;
     const others = DEMO_GHOSTS ? await demoGhosts() : await this.lb.ghosts(key);
     if (key !== this.courseKey || !others.length || this.save.ghostsOff) return;
     // Pokale am Namensschild (7.0) erst nach dem ersten Lauf: Lauf 1 bleibt wie 6.2.3
@@ -609,6 +636,9 @@ export class Game {
     await Promise.race([this.shaderJob, new Promise((z) => setTimeout(z, 3000))]);
     this.shadersReady = true;
     this.ready = true;
+    this.readyDone();
+    // 7.3: Replays in der Bestenliste erst jetzt (die Fahrlinien sollen das Laden nicht bremsen)
+    setTimeout(() => this.lbPanel.rescan(), 1200);
     this.ads.loadingStop();
     this.menu.setReady(true);
     // allererster Start: kein Menü, gleich an den Start; ein Tipp oder eine Taste fährt los
@@ -1860,10 +1890,12 @@ export class Game {
     const inp = this.finished ? { steer: 0, pop: false, brake: true } : { steer, pop: this.popReq, brake: false };
     this.popReq = false;
     if (this.recap && this.state !== 'ride') this.stopRecap();
+    if (this.replay && this.state !== 'menu') this.closeReplay();
     if (this.recap) this.tickRecap(dtReal);
     else this.rider.update(dt, inp, this.state === 'ride' ? 'ride' : 'menu');
-    // im Recap steht die Figur (und alles um sie herum) an der Stelle des Clips
-    const pos = this.recap ? this.rider.rig.root.position : this.rider.pos;
+    if (this.replay) this.tickReplay(dtReal);
+    // im Recap steht die Figur (und alles um sie herum) an der Stelle des Clips; im Replay die des anderen Fahrers
+    const pos = this.replay ? this.replay.rig.root.position : this.recap ? this.rider.rig.root.position : this.rider.pos;
     this.view.update(pos.z, 2, dtReal);
     // Aufnahme für den Recap (auch kurz nach dem Ziel, damit ein letzter Sprung ganz drauf ist)
     if (this.state === 'ride' && !this.recap && !this.introHold && (!this.finished || this.finishT < 1.2)) {
@@ -1900,7 +1932,7 @@ export class Game {
     // Kamera, Licht, Himmel
     const fall = Math.atan2(this.course.cx(pos.z + 10) - this.course.cx(pos.z), 10);
     const pipeTag = ph.tag?.kind === 'pipe' || ph.tag?.kind === 'coping' || (ph.mode === 'air' && this.rider.tricks.plan?.kind === 'pipe');
-    if (!this.recap) this.camRig.update({ pos, vel: ph.vel, mode: ph.mode, speed: ph.speed, fallYaw: fall, hub: this.state === 'menu', dt: dtReal, pipe: !!pipeTag, turn: ph.mode === 'ground' ? ph.turnRate * ph.speed : 0, airTotal: ph.airTotal });
+    if (!this.recap && !this.replay) this.camRig.update({ pos, vel: ph.vel, mode: ph.mode, speed: ph.speed, fallYaw: fall, hub: this.state === 'menu', dt: dtReal, pipe: !!pipeTag, turn: ph.mode === 'ground' ? ph.turnRate * ph.speed : 0, airTotal: ph.airTotal });
     this.sun.target.position.copy(pos);
     this.sun.position.copy(pos).addScaledVector(SUN_DIR, 70);
     this.sky.update(dtReal, this.camRig.cam.position);
@@ -1912,9 +1944,11 @@ export class Game {
     const blurK = this.state === 'ride' ? Math.max(0, Math.min(1, (ph.speed - 15) / 14)) * 0.85 + (1 - this.timeScale) * 0.4 + (ph.boosting ? 0.3 : 0) : 0;
     if ((window as unknown as { __noRender?: boolean }).__noRender) {
       /* Tests ohne Bild */
-    } else if (this.recap) this.renderRecap();
+    } else if (this.replay) this.renderRecap($('rpCanvas') as HTMLCanvasElement);
+    else if (this.recap) this.renderRecap();
     else {
       this.blur.render(this.scene, this.camRig.cam, blurK, this.flash * 0.25);
+      if (this.replayPend) this.startReplay(this.replayPend);
       // Recap: dieses Bild (Ziel) wird zum ruhigen Hintergrund, ab dem nächsten läuft das Video im Fenster
       if (this.recapPend) {
         const clips = this.recapPend;
@@ -2319,8 +2353,8 @@ export class Game {
   }
 
   /** ein Bild Recap: nur das kleine Fenster wird gezeichnet (unten links im großen Bild) und hinüberkopiert */
-  private renderRecap() {
-    const cv = $('rcCanvas') as HTMLCanvasElement;
+  private renderRecap(cv = $('rcCanvas') as HTMLCanvasElement) {
+    const ring = cv.id === 'rcCanvas';
     const r = cv.getBoundingClientRect();
     if (r.width < 4 || r.height < 4) return;
     const R = this.renderer;
@@ -2331,7 +2365,7 @@ export class Game {
       cv.width = w;
       cv.height = h;
       // Ring um das Fenster (Attribute statt CSS-Geometrie, das kann nicht jeder Browser)
-      for (const el of $('rcBox').querySelectorAll('.rc-ring rect')) {
+      if (ring) for (const el of $('rcBox').querySelectorAll('.rc-ring rect')) {
         el.setAttribute('x', '3');
         el.setAttribute('y', '3');
         el.setAttribute('width', String(Math.max(1, r.width - 6)));
@@ -2351,6 +2385,115 @@ export class Game {
     R.setScissorTest(false);
     R.setViewport(0, 0, size.x, size.y);
     cv.getContext('2d')!.drawImage(gl, 0, gl.height - h, w, h, 0, 0, w, h);
+  }
+
+  /** 7.3: Replay öffnen (Klick in der Bestenliste); gezeichnet wird ab dem nächsten Bild, nach dem Standbild */
+  openReplay(r: ReplayRow) {
+    if (this.state !== 'menu' || !this.ready || this.replay || this.replayPend || this.menu.busy || this.ads.adBusy) return;
+    this.audio.click();
+    this.replayPend = r;
+  }
+
+  private startReplay(r: ReplayRow) {
+    this.replayPend = null;
+    const pl = GhostPlayer.from(r.data);
+    if (!pl || pl.dur < 3) {
+      this.notice('Replay not available');
+      return;
+    }
+    // Standbild vom Menü als Hintergrund (direkt nach dem Zeichnen, sonst ist der Puffer leer)
+    const gl = this.renderer.domElement;
+    const st = $('rpStill') as HTMLCanvasElement;
+    st.width = Math.max(2, Math.round(gl.width / 2));
+    st.height = Math.max(2, Math.round(gl.height / 2));
+    st.getContext('2d')!.drawImage(gl, 0, 0, st.width, st.height);
+    // Strecke wie bei diesem Fahrer: gleiche Tagesstrecke, Länge nach seinem Ziel (nur das Ende hängt davon ab)
+    const lens = [...FIRST_RUNS, ...RUN_PRICES.map((_, i) => runLength(i)), runLength(RUN_PRICES.length)].sort((a, b) => a - b);
+    const finish = lens.find((l) => l >= pl.lastZ - 4) ?? Math.max(this.course.finish, Math.ceil(pl.lastZ));
+    const course = new Course(this.course.seed, finish);
+    this.view.reset(course);
+    this.camRig.setCourse(course);
+    const rig = (this.rpRig ??= new RiderRig());
+    const col = r.me ? 0xff2e88 : [0xffd21f, 0xdfe7f1, 0xf0a868][r.rank - 1] ?? 0x21d4fd;
+    rig.setOutfit({ kind: 'outfit', id: '', name: '', rarity: 'common', jacket: col, pants: 0x1d2440, helmet: col, goggles: 0x1d2440, trim: 0xffffff });
+    this.scene.add(rig.root);
+    this.rider.rig.root.visible = false;
+    this.trail.clear();
+    const len = Math.min(REPLAY_LEN, pl.dur - 0.2);
+    const t0 = pl.highlight(len);
+    pl.pose(t0, rig.root);
+    const z = rig.root.position.z;
+    let guard = 0;
+    while (!this.view.ready(z) && guard++ < 60) this.view.update(z, 6);
+    this.replay = { pl, t: 0, t0, len, course, rig, row: r, done: false };
+    // Kopf: Platz, Name, Punkte
+    const rk = $('rpRank');
+    rk.textContent = String(r.rank);
+    rk.className = r.rank <= 3 ? 'r' + r.rank : '';
+    $('rpName').textContent = r.me ? `${r.name} (you)` : r.name;
+    $('rpScore').textContent = fmt(r.score);
+    $('rpAgain').classList.add('hidden');
+    ($('rpBar') as HTMLElement).style.width = '0%';
+    $('lbReplay').classList.remove('hidden');
+    $('menu').inert = true;
+    $('rpClose').focus({ preventScroll: true });
+  }
+
+  /** ein Bild Replay: Figur nach der Linie, Kamera wie im Lauf */
+  private tickReplay(dt: number) {
+    const rp = this.replay!;
+    if (!rp.done) rp.t = Math.min(rp.len, rp.t + dt);
+    const t = rp.t0 + rp.t;
+    const root = rp.rig.root;
+    const mode = rp.pl.pose(t, root);
+    const v = rp.pl.vel(t, this.rpV);
+    const speed = v.length();
+    rp.rig.update(dt, { mode, grab: null, grabW: 0, charge: 0, lean: 0, speed });
+    const p = root.position;
+    const tag = rp.course.tag(p.x, p.z);
+    const fall = Math.atan2(rp.course.cx(p.z + 10) - rp.course.cx(p.z), 10);
+    this.camRig.update({ pos: p, vel: v, mode: mode === 'air' ? 'air' : mode === 'grind' ? 'grind' : 'ground', speed, fallYaw: fall, hub: false, dt, pipe: tag?.kind === 'pipe' || tag?.kind === 'coping', turn: 0, airTotal: 0 });
+    ($('rpBar') as HTMLElement).style.width = `${((rp.t / rp.len) * 100).toFixed(1)}%`;
+    if (!rp.done && rp.t >= rp.len) {
+      rp.done = true;
+      $('rpAgain').classList.remove('hidden');
+    }
+  }
+
+  private againReplay() {
+    const rp = this.replay;
+    if (!rp) return;
+    this.audio.click();
+    // von vorn: die Strecke hinter uns ist schon abgebaut, also neu
+    rp.course = new Course(rp.course.seed, rp.course.finish);
+    this.view.reset(rp.course);
+    this.camRig.setCourse(rp.course);
+    rp.t = 0;
+    rp.done = false;
+    rp.pl.pose(rp.t0, rp.rig.root);
+    const z = rp.rig.root.position.z;
+    let guard = 0;
+    while (!this.view.ready(z) && guard++ < 60) this.view.update(z, 6);
+    $('rpAgain').classList.add('hidden');
+  }
+
+  closeReplay() {
+    this.replayPend = null;
+    $('lbReplay').classList.add('hidden');
+    $('menu').inert = false;
+    const rp = this.replay;
+    if (!rp) return;
+    this.replay = null;
+    this.scene.remove(rp.rig.root);
+    this.rider.rig.root.visible = true;
+    const cam = this.camRig.cam;
+    cam.aspect = innerWidth / innerHeight;
+    cam.updateProjectionMatrix();
+    this.view.reset(this.course);
+    this.camRig.setCourse(this.course);
+    this.trail.clear();
+    let guard = 0;
+    while (!this.view.ready(this.rider.pos.z) && guard++ < 80) this.view.update(this.rider.pos.z, 6);
   }
 
   private stopRecap() {

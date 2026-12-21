@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import { G, SUBSTEP, BoardTier } from '../config';
 import { Course, Rail, railClosest, railPoint } from '../world/course';
-import { PIPE_DIM, SurfTag } from '../world/features';
+import { PIPE_DIM, PIPE_LAST_AIR, SurfTag } from '../world/features';
 
 /** so lange nach dem Verlassen der Schanzenfläche gilt man noch als "an der Kante" (s) */
 const RAMP_GRACE = 0.15;
@@ -342,7 +342,14 @@ export class RiderPhysics {
         // Tempo quer über den Querschnitt (in der Fläche); aufwärts, wenn es zur Kante zeigt
         const vt = this.vel.dot(pT);
         const upward = vt * Math.sign(u) > 0;
-        const direct = clamp((Math.abs(vt) / Math.max(sp, 0.1) - 0.22) / 0.28, 0, 1) * pf;
+        // kurz vor dem Ende keine Airs mehr: nicht über die Kante schieben, sondern drin halten
+        const ending = tag!.rem !== undefined && tag!.rem < PIPE_LAST_AIR + 2;
+        const direct = ending ? 0 : clamp((Math.abs(vt) / Math.max(sp, 0.1) - 0.22) / 0.28, 0, 1) * pf;
+        if (ending && upward) {
+          const top = (R * (1 - Math.cos(th)) - (R - Math.sqrt(R * R - dw * dw))) * (tag!.pf ?? 1) - 0.7;
+          const vmax = Math.sqrt(2 * G * Math.max(0, top));
+          if (Math.abs(vt) > vmax) this.vel.addScaledVector(pT, -Math.sign(vt) * (Math.abs(vt) - vmax) * Math.min(1, dt * 10));
+        }
         if (upward && Math.abs(vt) > 2.5 && direct > 0) {
           const hh = R - Math.sqrt(R * R - dw * dw);
           const exit = PIPE_TUNE.exit;
@@ -360,7 +367,9 @@ export class RiderPhysics {
         // jede Air trägt ein Stück die Pipe hinunter (auch wer gerade die Wand hochfährt)
         const along = Math.max(this.vel.dot(pA), PIPE_TUNE.air);
         // Höhe der Air begrenzt: gleichmäßige, faire Airs (sonst landet man nach zu hohen Airs hart auf der Rundung)
-        const up = Math.min(PIPE_TUNE.up, tmpV.copy(this.vel).addScaledVector(pA, -this.vel.dot(pA)).length());
+        let up = Math.min(PIPE_TUNE.up, tmpV.copy(this.vel).addScaledVector(pA, -this.vel.dot(pA)).length());
+        // nicht über das Pipe-Ende hinaus fliegen: Flugzeit so, dass man vor dem Auslauf landet
+        if (tag.rem !== undefined) up = Math.min(up, Math.max(4, ((tag.rem - 8) * G) / (2 * along)));
         this.vel.copy(pA).multiplyScalar(along).addScaledVector(pN, up).addScaledVector(pL, -out * PIPE_TUNE.inward);
         this.launch('pipe', false, false, 1);
         return;

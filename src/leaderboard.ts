@@ -306,7 +306,22 @@ export class Leaderboard {
   /** schon geladene Fahrlinien dieser Strecke, solange sie frisch sind; sonst null (dann ghosts() fragen) */
   ghostsNow(course: string) {
     const m = this.ghostMemo;
-    return m && m.course === course && Date.now() - m.at < 180000 ? this.ranked(course, m.list) : null;
+    return m && m.course === course && Date.now() - m.at < 180000 ? this.ranked(course, this.others(m.list)) : null;
+  }
+
+  /** ohne die eigene Linie, höchstens 10 (die Mitfahrer im Lauf) */
+  private others<T extends { pub: string }>(list: T[]) {
+    return list.filter((g) => !this.st.pub || g.pub !== this.st.pub).slice(0, 10);
+  }
+
+  /** 7.3: alle geladenen Fahrlinien der Strecke (auch die eigene) für die Replays in der Bestenliste, nach pub */
+  async replays(course: string): Promise<Map<string, { name: string; score: number; data: string }>> {
+    const m = this.ghostMemo;
+    if (!(m && m.course === course && Date.now() - m.at < 180000)) await this.ghosts(course);
+    const out = new Map<string, { name: string; score: number; data: string }>();
+    const list = this.ghostMemo && this.ghostMemo.course === course ? this.ghostMemo.list : [];
+    for (const g of list) if (g.pub && !out.has(g.pub)) out.set(g.pub, { name: g.name, score: g.score, data: g.data });
+    return out;
   }
 
   /** die besten Fahrlinien anderer Spieler auf dieser Tagesstrecke (ohne die eigene), mit ihrem Platz in der Tagesliste */
@@ -315,6 +330,20 @@ export class Leaderboard {
     // nicht vor jedem Lauf alles neu laden: höchstens alle 3 Minuten je Strecke
     const now = this.ghostsNow(course);
     if (now) return now;
+    // 7.3: läuft die Abfrage schon (Ghosts und Replays fragen gleichzeitig), auf dieselbe warten
+    if (this.ghostJob && this.ghostJob.course === course) return this.ghostJob.job;
+    const job = this.loadGhosts(course);
+    this.ghostJob = { course, job };
+    try {
+      return await job;
+    } finally {
+      if (this.ghostJob?.job === job) this.ghostJob = null;
+    }
+  }
+
+  private ghostJob: { course: string; job: Promise<GhostInfo[]> } | null = null;
+
+  private async loadGhosts(course: string): Promise<GhostInfo[]> {
     try {
       const ctl = new AbortController();
       const to = setTimeout(() => ctl.abort(), 8000);
@@ -332,11 +361,9 @@ export class Leaderboard {
         order: i + 1,
         tr: trOf(g.tr),
       }));
-      const list = rankAll(day, all)
-        .filter((g) => !this.st.pub || g.pub !== this.st.pub)
-        .slice(0, 10);
+      const list = rankAll(day, all);
       this.ghostMemo = { course, at: Date.now(), list };
-      return this.ranked(course, list);
+      return this.ranked(course, this.others(list));
     } catch {
       return [];
     }
