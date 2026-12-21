@@ -1794,3 +1794,20 @@ body.ad-menu .m-ver { display: none; }
 .e-card.rc-tight .e-ups li.sig i { display: none; }
 .e-card.rc-tight .e-ups li > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .e-card.rc-tight .e-ups b { font-size: 11px; padding: 3px 6px 4px; }
+
+/* 7.2.2: Ergebnis-Karte nur mit dem Wichtigsten: Replay, Punkte, Platz, XP, eine Neuigkeit, Knöpfe */
+#runEnd .e-trick, #runEnd .e-miss, #runEnd .e-next, #runEnd .goal-list { display: none; }
+.e-ups li:nth-child(n + 2) { display: none; }
+.e-ups li { justify-content: center; }
+.e-ladder:not(.hit) { display: none; }
+.e-near > :nth-child(n + 2) { display: none; }
+.e-card:has(.e-rank:not(.hidden)) .e-near .goal { display: none; }
+.e-card.rc-tight .e-ups { display: flex; }
+@media (max-height: 520px) {
+  .e-card:has(.e-ladder:not(.hit)) .e-prog { grid-column: 1 / -1; }
+  .e-prog .e-ups { display: flex; flex-direction: column; }
+}
+/* sehr schmale Knopf-Reihe (320er Handy): ohne Serien-Pille, damit "Ride again" ganz lesbar ist */
+@container (max-width: 290px) { #runAgainBtn small { display: none; } }
+/* kleine Handys quer mit Leiter daneben: XP-Balken ohne Zahl, damit er sichtbar bleibt */
+@media (max-height: 520px) and (max-width: 699px) { .e-card:has(.e-ladder.hit) .e-xp .x-gain { display: none; } }

@@ -2224,7 +2224,7 @@ export class Game {
     again.style.setProperty('--auto', '0');
     again.classList.add('auto');
     $('runEnd').classList.remove('hidden');
-    this.prepRecap(ups.length > 0 ? (newSig ? 2 : 1) : 0);
+    this.prepRecap(ups.length > 0 ? 1 : 0);
     this.countUp($('runTotal'), 0, total, Math.min(1.4, 0.5 + total / 20000));
     $('runNext').innerHTML = '';
     if (best) this.ads.happytime();
@@ -2255,7 +2255,9 @@ export class Game {
     const el = document.createElement('span');
     el.className = 'streak';
     el.innerHTML = html;
-    $('runNear').prepend(el);
+    // nur die erste Zeile ist zu sehen: knapp verpasst > Serie > nächstes Ziel
+    const near = $('runNear');
+    near.insertBefore(el, near.querySelector('.goal'));
   }
 
   // ---------------------------------------------------------------- Recap (7.2)
@@ -2587,7 +2589,8 @@ export class Game {
         const nl = document.createElement('li');
         nl.className = 'sig new';
         nl.innerHTML = `<b>New trick</b><span>${sig.name}</span><i>${recipeHtml(sig)}</i>`;
-        ups$.appendChild(nl);
+        // neuer Trick vor der Level-Belohnung: das Level steht schon im Abzeichen, auf der Karte ist nur eine Zeile
+        ups$.prepend(nl);
       }
     };
     if (!ups.length) addReward();
@@ -2644,7 +2647,8 @@ export class Game {
         return `<span class="ld-node ${c}" style="left:${pct(x.run)}%"><i>${c.startsWith('got') ? '<svg aria-hidden="true"><use href="#i-check"/></svg>' : x.run}</i><small>${ico(x.r)}${rewardShort(x.r)}</small></span>`;
       })
       .join('');
-    el.className = 'e-ladder' + (road ? ' road' : '') + (!next && !hit ? ' done' : '');
+    // 7.2.2: auf der Karte nur, wenn dieser Lauf eine Stufe holt (sonst ist die Karte zu voll)
+    el.className = 'e-ladder' + (road ? ' road' : '') + (!next && !hit ? ' done' : '') + (hit ? ' hit' : '');
     el.innerHTML = `<div class="ld-top"><b>${road ? 'Rookie road' : "Today's ladder"}</b><span>${msg}</span></div>
       <div class="ld-track"><div class="ld-bar"><em style="transform:scaleX(${pct(n - 1) / 100})"></em></div>${nodes}<span class="ld-you" style="left:${pct(n)}%"></span></div>`;
     const fill = el.querySelector('.ld-bar em') as HTMLElement;
