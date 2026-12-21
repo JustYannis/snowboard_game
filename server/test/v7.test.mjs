@@ -288,7 +288,21 @@ async function fresh() {
   const gBefore = ownedTr(G.pid);
   await run({ pid: G.pid, cg: A.cg }, D3, '02:00:00', 2000, { badToken: true }); // falscher Nachweis: kein Übertrag
   eq((await call('GET', `/me?pub=${pubs[G.pid]}`, { now: at(D3, '02:00:10') })).j.tr, gBefore, 'falscher Nachweis: Pokale bleiben beim Gast');
+  const pre = Object.fromEntries((await sql(`SELECT pid, runs, best_all FROM players WHERE pid IN ('${G.pid}', 'cg:u1')`)).map((r) => [r.pid, r]));
   const login = await run({ pid: G.pid, cg: A.cg }, D3, '02:01:00', 77000);
+  { // 7.3: Bestwerte, Läufe und Ghosts des Gasts gehen aufs Konto, die Gast-Zeile verschwindet aus den Listen
+    const m = model[D3]; m.delete(G.pid);
+    const rows = Object.fromEntries((await sql(`SELECT pid, runs, best_all, best_week, best_day FROM players WHERE pid IN ('${G.pid}', 'cg:u1')`)).map((r) => [r.pid, r]));
+    eq(rows[G.pid], { pid: G.pid, runs: 0, best_all: 0, best_week: 0, best_day: 0 }, 'Merge: Gast-Zeile geleert');
+    ok(rows['cg:u1'].best_all === Math.max(pre['cg:u1'].best_all, pre[G.pid].best_all, 77000) && rows['cg:u1'].runs === pre['cg:u1'].runs + pre[G.pid].runs + 1, 'Merge: Konto hat Bestwert und Läufe', { pre, rows });
+    for (const per of ['day', 'week', 'all']) {
+      const t = await call('GET', `/top?period=${per}`, { now: at(D3, '02:01:30') });
+      const pubsIn = JSON.stringify(t.j);
+      ok(!pubsIn.includes(pubs[G.pid]) && pubsIn.split(pubs['cg:u1']).length === 2, `Merge: ${per}-Liste ohne Gast, Konto einmal`, t.j);
+    }
+    eq(await sql(`SELECT COUNT(*) AS n FROM ghosts WHERE pid = '${G.pid}'`), [{ n: 0 }], 'Merge: Ghosts des Gasts verschoben');
+    ok((await sql(`SELECT pub, name FROM ghosts WHERE pid = 'cg:u1'`)).every((g) => g.pub === pubs['cg:u1'] && g.name === 'TestAcc'), 'Merge: Ghosts mit pub und Name des Kontos');
+  }
   for (const o of owned) if (o.pid === G.pid && !owned.some((x) => x.pid === 'cg:u1' && x.day === o.day)) o.pid = 'cg:u1';
   eq(login.j.tr, ownedTr('cg:u1'), '/submit liefert tr nach dem Übertrag');
   const meA = await call('GET', `/me?pub=${pubs['cg:u1']}`, { now: at(D3, '02:02:00') });

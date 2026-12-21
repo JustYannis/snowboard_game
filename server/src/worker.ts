@@ -696,6 +696,41 @@ async function submit(req: Request, env: Env, now: number) {
       console.error('move', e);
     }
   }
+  // 7.3: Gast meldet sich an: seine Bestwerte (Tag, Woche, Allzeit), Läufe und Fahrlinien gehen aufs Konto, die Gast-Zeile
+  // verschwindet aus den Listen (Bestwerte 0; spielt das Gerät später wieder als Gast, zählt nur das Neue). Sonst stand
+  // derselbe Spieler zweimal in der Bestenliste. Wie bei den Pokalen: nur mit geprüftem Konto, nicht für versteckte Gäste.
+  if (cg && typeof body.pid === 'string' && GUEST_RE.test(body.pid) && body.pid !== pid) {
+    try {
+      const g = await env.DB.prepare('SELECT 1 AS x FROM players WHERE pid = ?1 AND flag = 0 AND (best_all > 0 OR runs > 0)')
+        .bind(body.pid)
+        .first<{ x: number }>();
+      if (g) {
+        await env.DB.batch([
+          // im SET gelten die alten Werte der Konto-Zeile (day_secs vor best_day)
+          env.DB.prepare(
+            `UPDATE players AS a SET
+               best_all = MAX(a.best_all, g.best_all),
+               best_week = CASE WHEN g.week = a.week THEN MAX(a.best_week, g.best_week) ELSE a.best_week END,
+               day_secs = CASE WHEN g.day = a.day AND g.best_day > a.best_day THEN g.day_secs ELSE a.day_secs END,
+               best_day = CASE WHEN g.day = a.day THEN MAX(a.best_day, g.best_day) ELSE a.best_day END,
+               runs = a.runs + g.runs,
+               first_ts = CASE WHEN g.first_ts > 0 AND (a.first_ts = 0 OR g.first_ts < a.first_ts) THEN g.first_ts ELSE a.first_ts END
+             FROM players AS g WHERE a.pid = ?2 AND g.pid = ?1 AND g.flag = 0`,
+          ).bind(body.pid, pid),
+          env.DB.prepare('UPDATE players SET best_all = 0, best_week = 0, best_day = 0, day_secs = 0, runs = 0 WHERE pid = ?1 AND flag = 0').bind(body.pid),
+          // Fahrlinien: je Strecke bleibt die bessere, und sie gehört jetzt dem Konto
+          env.DB.prepare(
+            `DELETE FROM ghosts WHERE pid = ?2 AND EXISTS (SELECT 1 FROM ghosts g WHERE g.pid = ?1 AND g.course = ghosts.course AND g.score > ghosts.score)`,
+          ).bind(body.pid, pid),
+          env.DB.prepare(`DELETE FROM ghosts WHERE pid = ?1 AND EXISTS (SELECT 1 FROM ghosts a WHERE a.pid = ?2 AND a.course = ghosts.course)`).bind(body.pid, pid),
+          env.DB.prepare('UPDATE ghosts SET pid = ?2, pub = ?3, name = ?4 WHERE pid = ?1').bind(body.pid, pid, pub, name),
+        ]);
+        cutsMemo.delete(dy);
+      }
+    } catch (e) {
+      console.error('merge', e);
+    }
+  }
   const t = await env.DB.prepare('SELECT g AS tr_g, s AS tr_s, b AS tr_b FROM trophy_totals WHERE pid = ?1')
     .bind(pid)
     .first<{ tr_g: number; tr_s: number; tr_b: number }>()
