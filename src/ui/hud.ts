@@ -111,6 +111,17 @@ export class Hud {
     setTimeout(() => el.remove(), 1100);
   }
 
+  /** 7.2: Signature-Trick gestanden (erstes Mal groß, danach klein) */
+  sigCall(name: string, flakes: number, first: boolean) {
+    this.root.querySelector('.sig-call')?.remove();
+    const el = document.createElement('div');
+    el.className = 'sig-call' + (first ? ' first' : '');
+    el.innerHTML = `${first ? '<small>New trick landed!</small>' : ''}<b></b><em>+${fmt(flakes)} flakes</em>`;
+    el.querySelector('b')!.textContent = name;
+    this.root.appendChild(el);
+    setTimeout(() => el.remove(), first ? 2200 : 1500);
+  }
+
   /** Name der Welt kurz oben einblenden, wenn ein Lauf losgeht */
   worldCall(name: string) {
     this.root.querySelector('.world-call')?.remove();

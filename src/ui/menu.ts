@@ -6,6 +6,7 @@ import { skinThumb } from '../rider/boardart';
 import { levelOf, levelReward, rewardText, missionText, missionReward, missionProgress, RUN_PRICES, RUN_STEP, RUN_SECS, MISSION_XP } from '../progress';
 import { TrophyEntry, TIER_NAME, Tier, dayLabel } from '../trophy';
 import type { LbView } from '../leaderboard';
+import { SIGS, SIG_FIRST, SIG_AGAIN, recipeHtml } from '../sigs';
 
 const $ = (id: string) => document.getElementById(id)!;
 const fmt = (n: number) => Math.round(n).toLocaleString('en-US');
@@ -530,7 +531,27 @@ export class Menu {
     const note = document.createElement('p');
     note.className = 'panel-note';
     note.textContent = 'Missions count across all your runs. Finish one and a harder one takes its place. Every run earns XP, and each new level gives a reward.';
-    this.body.appendChild(note);
+    this.body.appendChild(note);    // 7.2: Signature-Tricks (schalten mit dem Level frei)
+    const h = document.createElement('h3');
+    h.className = 'sig-head';
+    h.textContent = 'Signature tricks';
+    this.body.appendChild(h);
+    const book = document.createElement('ol');
+    book.className = 'sig-book';
+    for (const t of SIGS) {
+      const open = lv.level >= t.level;
+      const done = s.sigs.includes(t.id);
+      const li = document.createElement('li');
+      li.className = open ? (done ? 'done' : 'open') : 'locked';
+      li.innerHTML = `<span class="sb-name"></span>${open ? `<span class="sb-keys">${recipeHtml(t)}</span>` : ''}<span class="sb-st">${!open ? `Level ${t.level}` : done ? `✓ +${SIG_AGAIN}` : `+${SIG_FIRST}`}</span>`;
+      li.querySelector('.sb-name')!.textContent = t.name;
+      book.appendChild(li);
+    }
+    this.body.appendChild(book);
+    const n2 = document.createElement('p');
+    n2.className = 'panel-note';
+    n2.textContent = `Land one in a single jump for flakes: +${SIG_FIRST} the first time, then +${SIG_AGAIN} once per run. Arrows are the moves in the air (← or → both spin).`;
+    this.body.appendChild(n2);
   }
 
   private renderCrates(s: SaveData) {

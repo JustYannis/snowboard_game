@@ -200,6 +200,20 @@ export const ROOKIE_LEN = 10;
 export const rookieNext = (runs: number) => ROOKIE.find((x) => x.run > runs) ?? null;
 export const rookieAt = (runs: number) => ROOKIE.find((x) => x.run === runs) ?? null;
 
+// ---------------------------------------------------------------- Tages-Leiter (7.2)
+
+/** nach der Rookie Road: jeden Tag neu, Belohnung nach dem 3., 6. und 10. Lauf des Tages */
+export const LADDER: { run: number; r: Reward }[] = [
+  { run: 3, r: { kind: 'points', n: 1000 } },
+  { run: 6, r: { kind: 'points', n: 3000 } },
+  { run: 10, r: crate('c_basic') },
+];
+export const LADDER_LEN = 10;
+export const ladderAt = (runs: number) => LADDER.find((x) => x.run === runs) ?? null;
+export const ladderNext = (runs: number) => LADDER.find((x) => x.run > runs) ?? null;
+/** kurz für die Leiter: +1K, +1.5K, Kiste */
+export const rewardShort = (r: Reward) => (r.kind === 'crate' ? r.name.replace(' Crate', '') : '+' + (r.n >= 1000 ? +(r.n / 1000).toFixed(1) + 'K' : r.n));
+
 // ---------------------------------------------------------------- Bonusläufe
 
 /** Jeder vierte Lauf ist ein Golden Run: alle Flocken des Laufs noch einmal obendrauf */

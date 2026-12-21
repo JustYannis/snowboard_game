@@ -196,9 +196,14 @@ export class TrickRunner {
   }
 
   /** Auswertung bei der Landung. */
-  finish(impact: number, onLandingZone: boolean): TrickResult {
+  finish(impact: number, onLandingZone: boolean, assist = false): TrickResult {
     const plan = this.plan!;
     const l = this.launch!;
+    // 7.2: erste Minute des allerersten Laufs: nicht fertig gedrehte Tricks werden sauber zu Ende gedreht
+    if (assist) {
+      this.spin = this.spinT;
+      this.flip = this.flipT;
+    }
     const restSpin = Math.abs(this.spinT - this.spin);
     const restFlip = Math.abs(this.flipT - this.flip);
     const T = Math.min(this.t, plan.T + 0.2);

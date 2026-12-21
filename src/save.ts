@@ -69,6 +69,8 @@ export interface SaveData {
   trophyPub: string;
   /** die letzten 30 Pokale, neueste zuerst: "YYYY-MM-DD:Stufe:Platz" */
   trophyLog: string[];
+  /** 7.2: Signature-Tricks, die schon einmal gestanden wurden (ids aus sigs.ts) */
+  sigs: string[];
 }
 
 // Web-Fassung (Artefakt) kann per .env.production einen eigenen Spielstand bekommen; CrazyGames bleibt bei v1
@@ -313,11 +315,16 @@ export function accountsHere(): string[] {
  * vereinigt (bei gleichem Tag gilt der gewählte Stand), Kennung nur, wenn der gewählte keine hat. Sonst nichts.
  * Nur bei gleicher Herkunft (sid): ein fremder Stand kann einem anderen Spieler gehören, dann gilt allein der Server (/me).
  */
+const cleanSigs = (a: unknown[]) => [...new Set(a.filter((v): v is string => typeof v === 'string' && /^[a-z0-9]{2,8}$/.test(v)))].slice(0, 32);
+
 function mergeTrophies(to: SaveData, from: SaveData) {
   const n = [0, 1, 2].map((i) => Math.max(to.trophies[i] || 0, from.trophies[i] || 0));
   if (n.some((v, i) => v !== to.trophies[i])) to.trophies = n;
   if (from.trophySeen > to.trophySeen) to.trophySeen = from.trophySeen;
   if (!to.trophyPub && from.trophyPub) to.trophyPub = from.trophyPub;
+  // 7.2: gestandene Signature-Tricks gehen nicht verloren
+  const sg = cleanSigs([...to.sigs, ...from.sigs]);
+  if (sg.length !== to.sigs.length) to.sigs = sg;
   if (from.trophyLog.length) {
     const log = cleanLog([...to.trophyLog, ...from.trophyLog]);
     if (log.join() !== to.trophyLog.join()) to.trophyLog = log;
@@ -390,6 +397,7 @@ export const DEFAULT_SAVE: SaveData = {
   trophySeen: '',
   trophyPub: '',
   trophyLog: [],
+  sigs: [],
 };
 
 const newSid = () => Math.random().toString(36).slice(2, 12);
@@ -449,6 +457,7 @@ export function parseSave(raw: string | null): SaveData {
     out.trophySeen = cleanDay(out.trophySeen);
     if (!PUB_RE.test(out.trophyPub)) out.trophyPub = '';
     out.trophyLog = cleanLog(out.trophyLog);
+    out.sigs = cleanSigs(out.sigs);
     return out;
   } catch {
     return out;

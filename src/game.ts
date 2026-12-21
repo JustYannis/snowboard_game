@@ -2,7 +2,9 @@
 import * as THREE from 'three';
 import { BOARDS, CRATES, CRATE_MULTI, Crate, Skin, SKINS, Rarity, RARITIES, DUPLICATE_REFUND, STARTER, skinById, BoardSkin, OutfitSkin, TrailSkin } from './config';
 import { Course, HALF_W } from './world/course';
-import { levelOf, runXp, levelReward, Reward, rewardText, bumpMission, refillMissions, missionText, missionReward, Mission, MissionKind, dailyState, dailyIndex, DAILY, RUN_PRICES, courseLength, localDay, rookieNext, rookieAt, isGolden, streakBonus, trophyReward } from './progress';
+import { RecapRec, Clip, RecapPose } from './recap';
+import { SIGS, SIG_FIRST, SIG_AGAIN, sigMatch, sigsAt, sigTodo, recipeHtml, SigTrick } from './sigs';
+import { levelOf, runXp, levelReward, Reward, rewardText, bumpMission, refillMissions, missionText, missionReward, Mission, MissionKind, dailyState, dailyIndex, DAILY, RUN_PRICES, courseLength, localDay, rookieNext, rookieAt, ROOKIE, ROOKIE_LEN, LADDER, LADDER_LEN, ladderAt, ladderNext, rewardShort, isGolden, streakBonus, trophyReward } from './progress';
 import { DailyBox } from './ui/daily';
 import { TrophyBox } from './ui/trophybox';
 import { RunGoals, Goal, goalTier } from './goals';
@@ -59,10 +61,6 @@ const END_TAP_WAIT = 0.45;
 const END_KEY_WAIT = 1;
 /** Fahrtasten (wie in input.ts): wer sie beim Zieleinlauf noch hält oder gleich nachdrückt, will nicht anhalten */
 const RIDE_KEYS = new Set(['arrowleft', 'arrowright', 'arrowup', 'arrowdown', 'a', 'd', 'q', 'w', 's', 'z']);
-/** Abfahrten pro Tag für den Tages-Bonus */
-const RUN_GOAL = 5;
-/** 5 Abfahrten am Tag: Flocken-Bonus (bis 5.4 eine Kiste) */
-const TODAY_BONUS = 2000;
 
 export class Game {
   renderer: THREE.WebGLRenderer;
@@ -121,6 +119,35 @@ export class Game {
   private rodeOn = '';
   /** Läufe in dieser Sitzung (für Werbepause und Tagesbonus-Hinweis) */
   private sessionRuns = 0;
+  /** 7.2: Signature-Tricks in diesem Lauf (je einer bringt nur einmal pro Lauf Flocken) */
+  private sigRun = new Set<string>();
+  private sigFlakes = 0;
+  /** 7.2: Aufnahme für den Recap und der laufende Recap */
+  private rec = new RecapRec();
+  private recAir = 0;
+  private recap: {
+    clips: Clip[];
+    dur: number[];
+    i: number;
+    u: number;
+    hold: number;
+    course: Course;
+    landed: boolean;
+    shake: number;
+    a0: number;
+    fov: number;
+    rate: number;
+    pts: number;
+    look: THREE.Vector3;
+    camFix: THREE.Vector3;
+  } | null = null;
+  /** Clips für den Recap, der im nächsten Bild startet (erst wird der Hintergrund als Standbild festgehalten) */
+  private recapPend: Clip[] | null = null;
+  private rcQa = new THREE.Quaternion();
+  private rcQb = new THREE.Quaternion();
+  private rcV = new THREE.Vector3();
+  private rcV2 = new THREE.Vector2();
+  private rcW = new THREE.Vector3();
   /** Läufe direkt hintereinander (Ride again); "Menu" setzt zurück */
   private chain = 0;
   /** Countdown bis zum automatischen "Ride again" (Sekunden), < 0 = aus */
@@ -1267,6 +1294,7 @@ export class Game {
     this.hud.worldCall(PALETTES[this.palette].name);
     this.ghostT = 0;
     this.ghostRec.reset();
+    this.rec.reset();
     this.hud.setGhostDots(this.ghosts.dots);
     // neuer Lauf: Statistik und drei Ziele
     this.run = { pts: 0, goalPts: 0, bestTrick: '', bestTrickPts: 0, bestCombo: 0, topSpeed: 0, bails: 0, t: 0, flakes: 0, tricks: 0 };
@@ -1282,6 +1310,8 @@ export class Game {
     this.goals = new RunGoals(goalTier(this.save.goalsDone), Math.random);
     this.xpAtStart = this.save.xp;
     this.runMissions = [];
+    this.sigRun.clear();
+    this.sigFlakes = 0;
     this.goals.onDone = (g) => this.onGoal(g);
     this.hud.setScore(0, false, true);
     this.hud.setProgress(0);
@@ -1305,8 +1335,13 @@ export class Game {
     } else if (this.save.runs === 1 || this.save.runs === 2) {
       // Lauf 2 und 3: doppelte XP ankündigen
       this.hud.showHint('2× XP this run!', 3);
-    } else if (this.save.todayDay === localDay() && this.save.todayRuns === RUN_GOAL - 1) {
-      this.hud.showHint(`Finish this run for <b>+${fmt(TODAY_BONUS)}</b> flakes!`, 3.5);
+    } else if (this.save.runs >= ROOKIE_LEN && (this.save.todayDay === localDay() ? ladderAt(this.save.todayRuns + 1) : null)) {
+      const r = ladderAt(this.save.todayRuns + 1)!.r;
+      this.hud.showHint(`Finish this run for ${r.kind === 'crate' ? `a free <b>${r.name}</b>` : `<b>+${fmt(r.n)}</b> flakes`}!`, 3.5);
+    } else {
+      // 7.2: freigeschalteter, noch nie gestandener Signature-Trick
+      const sg = this.save.runs >= 3 ? sigTodo(levelOf(this.save.xp).level, this.save.sigs) : null;
+      if (sg) this.hud.showHint(`Try <b>${sg.name}</b> ${recipeHtml(sg)} in one jump · <b>+${SIG_FIRST}</b>`, 4);
     }
   }
 
@@ -1343,6 +1378,7 @@ export class Game {
       // hinter der Blende: eine An- oder Abmeldung während der Fahrt jetzt abgleichen
       this.relink();
       // jeder Lauf in der nächsten Welt
+      this.stopRecap();
       this.applyPalette((this.palette + 1) % PALETTES.length);
       this.rebuildCourse();
       refillMissions(this.save);
@@ -1392,12 +1428,13 @@ export class Game {
     };
     ph.onSlam = () => {
       this.audio.bonk();
+      if (this.firstMinute()) return this.saveRider();
       this.doBail('Slammed');
     };
     ph.onBonk = () => {
       this.log({ ev: 'bonk' });
       this.audio.bonk();
-      if (ph.speed > 7 && ph.bailT <= 0) {
+      if (ph.speed > 7 && ph.bailT <= 0 && !this.firstMinute()) {
         this.doBail('Tree!');
         return;
       }
@@ -1470,6 +1507,7 @@ export class Game {
     if (this.rider.phys.rail) this.lastRailName = this.rider.phys.rail.name;
     this.rider.onLaunched(Math.random);
     this.rider.tricks.start(l, Math.random);
+    this.recAir = this.rec.t;
     this.lastSize = l.size;
     this.input.air = true;
     // auf der Schanze gewischt: gilt jetzt
@@ -1563,7 +1601,8 @@ export class Game {
 
   private onLand(l: Landing) {
     const tr = this.rider.tricks;
-    const res = tr.plan ? tr.finish(l.impact, l.onLandingZone) : null;
+    const assist = this.firstMinute();
+    const res = tr.plan ? tr.finish(l.impact, l.onLandingZone, assist) : null;
     this.input.air = false;
     this.input.landed();
     this.hud.setLive('');
@@ -1572,7 +1611,7 @@ export class Game {
     // Board quer oder Salto nicht fertig: Sturz (quer nur, wenn man selbst gedreht hat)
     const le = this.rider.landingError();
     const err = Math.max(le.tilt, tr.usedSpin ? le.yaw : 0);
-    if (res && !res.bail && err > 0.95) {
+    if (res && !res.bail && err > 0.95 && !assist) {
       res.bail = true;
       res.bailReason = 'Under-rotated';
       res.points = 0;
@@ -1609,6 +1648,8 @@ export class Game {
     if (res.small) return;
     const trick = res.degrees > 0 || res.flips > 0 || res.grabbed;
     this.addTrick(res.name, res.points, { perfect: res.perfect, big: res.degrees >= 720 || res.flips >= 2 || tr.launch?.big === true, small: !trick });
+    if (trick && this.state === 'ride' && !this.finished) this.sigLand(res);
+    if (trick && res.points > 0 && this.rec.t - this.recAir < 6) this.rec.events.push({ t0: this.recAir, t1: this.rec.t, pts: res.points, name: res.name });
     // saubere Landung: Schub nach vorn, Blitz, Konfetti-Schnee
     if (res.perfect) {
       if (this.fireT <= 0) this.addHype(trick ? 0.06 : 0.02);
@@ -1620,6 +1661,21 @@ export class Game {
       this.spray.emit(p, new THREE.Vector3(ph.vel.x * 0.15, 4, ph.vel.z * 0.15), 6, trick ? 26 : 10, 0.8, 0x7cc4ff, 0.8);
       if (res.points > 600) this.rider.rig.celebrate = 0.55;
     }
+  }
+
+  /** 7.2: freigeschalteter Signature-Trick gestanden: Flocken (nicht für die Bestenliste) und ein goldener Ruf */
+  private sigLand(r: { degrees: number; flips: number; grabbed: boolean }) {
+    const s = sigMatch(levelOf(this.save.xp).level, r);
+    if (!s || this.sigRun.has(s.id)) return;
+    this.sigRun.add(s.id);
+    const first = !this.save.sigs.includes(s.id);
+    const n = first ? SIG_FIRST : SIG_AGAIN;
+    if (first) this.save.sigs.push(s.id);
+    this.save.points += n;
+    this.sigFlakes += n;
+    this.hud.sigCall(s.name, n, first);
+    if (first) this.audio.goal();
+    this.log({ ev: 'sig', id: s.id, first });
   }
 
   private addTrick(name: string, pts: number, o: { perfect?: boolean; big?: boolean; sketchy?: boolean; small?: boolean } = {}) {
@@ -1688,7 +1744,23 @@ export class Game {
     return Math.round(Math.max(1, Math.min(MULT_MAX, 1 + (n - 1) * MULT_STEP)) * 10) / 10;
   }
 
+  /** 7.2: die erste Minute des allerersten Laufs kann man nicht verlieren (kein Sturz, Tricks werden zu Ende gedreht) */
+  private firstMinute() {
+    return this.save.runs === 0 && this.state === 'ride' && !this.finished && this.run.t < 60;
+  }
+
+  /** statt Sturz: kurz wackeln, etwas Tempo weg */
+  private saveRider() {
+    this.camRig.shake = 0.6;
+    this.rider.rig.wobble = 1;
+    this.rider.phys.vel.multiplyScalar(0.85);
+  }
+
   private doBail(reason: string) {
+    if (this.state === 'ride' && !this.finished) {
+      const air = this.rec.t - this.recAir;
+      this.rec.events.push({ t0: air < 4 ? this.recAir : this.rec.t - 0.9, t1: this.rec.t, pts: 0, name: 'Wipeout!', bail: true });
+    }
     this.rider.bail();
     this.input.air = false;
     this.input.landed();
@@ -1782,9 +1854,18 @@ export class Game {
     if (this.state === 'ride' && !this.finished && Math.abs(steer) < 0.05) steer = this.laneAssist();
     const inp = this.finished ? { steer: 0, pop: false, brake: true } : { steer, pop: this.popReq, brake: false };
     this.popReq = false;
-    this.rider.update(dt, inp, this.state === 'ride' ? 'ride' : 'menu');
-    const pos = this.rider.pos;
+    if (this.recap && this.state !== 'ride') this.stopRecap();
+    if (this.recap) this.tickRecap(dtReal);
+    else this.rider.update(dt, inp, this.state === 'ride' ? 'ride' : 'menu');
+    // im Recap steht die Figur (und alles um sie herum) an der Stelle des Clips
+    const pos = this.recap ? this.rider.rig.root.position : this.rider.pos;
     this.view.update(pos.z, 2, dtReal);
+    // Aufnahme für den Recap (auch kurz nach dem Ziel, damit ein letzter Sprung ganz drauf ist)
+    if (this.state === 'ride' && !this.recap && !this.introHold && (!this.finished || this.finishT < 1.2)) {
+      const tr = this.rider.tricks;
+      const rm = ph.bailT > 0.3 ? 'bail' : ph.mode === 'air' ? 'air' : ph.mode === 'grind' ? 'grind' : 'ride';
+      this.rec.sample(dt, this.rider.rig.root, { mode: rm, grab: tr.plan?.grab ?? null, grabW: tr.grabWeight(), charge: ph.charge, lean: this.rider.lean, speed: ph.speed });
+    }
 
     // Fahrgeräusche nur während der Fahrt (sonst liefen Schnee und Grind im Menü weiter)
     if (this.state !== 'ride' || this.paused) this.audio.quietRide();
@@ -1814,17 +1895,28 @@ export class Game {
     // Kamera, Licht, Himmel
     const fall = Math.atan2(this.course.cx(pos.z + 10) - this.course.cx(pos.z), 10);
     const pipeTag = ph.tag?.kind === 'pipe' || ph.tag?.kind === 'coping' || (ph.mode === 'air' && this.rider.tricks.plan?.kind === 'pipe');
-    this.camRig.update({ pos, vel: ph.vel, mode: ph.mode, speed: ph.speed, fallYaw: fall, hub: this.state === 'menu', dt: dtReal, pipe: !!pipeTag, turn: ph.mode === 'ground' ? ph.turnRate * ph.speed : 0, airTotal: ph.airTotal });
+    if (!this.recap) this.camRig.update({ pos, vel: ph.vel, mode: ph.mode, speed: ph.speed, fallYaw: fall, hub: this.state === 'menu', dt: dtReal, pipe: !!pipeTag, turn: ph.mode === 'ground' ? ph.turnRate * ph.speed : 0, airTotal: ph.airTotal });
     this.sun.target.position.copy(pos);
     this.sun.position.copy(pos).addScaledVector(SUN_DIR, 70);
     this.sky.update(dtReal, this.camRig.cam.position);
     this.spray.update(dt, pos);
     this.trail.update(pos);
-    this.streaks.update(dtReal, this.state === 'ride' ? ph.speed + (ph.boosting ? 8 : 0) : 0);
+    this.streaks.update(dtReal, this.recap ? this.recap.rate * 14 : this.state === 'ride' ? ph.speed + (ph.boosting ? 8 : 0) : 0);
     this.hud.update(dtReal);
     this.flash = Math.max(0, this.flash - dtReal * 3);
     const blurK = this.state === 'ride' ? Math.max(0, Math.min(1, (ph.speed - 15) / 14)) * 0.85 + (1 - this.timeScale) * 0.4 + (ph.boosting ? 0.3 : 0) : 0;
-    if (!(window as unknown as { __noRender?: boolean }).__noRender) this.blur.render(this.scene, this.camRig.cam, blurK, this.flash * 0.25);
+    if ((window as unknown as { __noRender?: boolean }).__noRender) {
+      /* Tests ohne Bild */
+    } else if (this.recap) this.renderRecap();
+    else {
+      this.blur.render(this.scene, this.camRig.cam, blurK, this.flash * 0.25);
+      // Recap: dieses Bild (Ziel) wird zum ruhigen Hintergrund, ab dem nächsten läuft das Video im Fenster
+      if (this.recapPend) {
+        const clips = this.recapPend;
+        this.recapPend = null;
+        if (this.state === 'ride' && this.endShown) this.startRecap(clips);
+      }
+    }
     this.trackFps(dtRaw);
   }
 
@@ -1892,7 +1984,9 @@ export class Game {
       // automatisch weiterfahren, solange niemand den Endbildschirm anfasst
       if (this.endShown && !this.fading && this.autoT >= 0 && !document.hidden && !this.adOpen()) {
         this.autoT -= dtReal;
-        $('runAgainBtn').style.setProperty('--auto', String(Math.min(1, 1 - this.autoT / AUTO_AGAIN)));
+        const k = Math.min(1, 1 - this.autoT / AUTO_AGAIN);
+        $('runAgainBtn').style.setProperty('--auto', String(k));
+        if (this.recap) $('rcRing').style.strokeDashoffset = String(100 - k * 100);
         if (this.autoT <= 0) {
           this.stopAuto();
           this.rideAgain();
@@ -2026,9 +2120,11 @@ export class Game {
       this.save.todayDay = today;
       this.save.todayRuns = 0;
     }
-    const runsToday = ++this.save.todayRuns;
-    const todayGift = runsToday === RUN_GOAL;
-    if (todayGift) this.save.points += TODAY_BONUS;
+    // 7.2: Tages-Leiter (3/6/10) erst nach der Rookie Road, damit es keine doppelten Belohnungen gibt
+    const onRoad = this.save.runs <= ROOKIE_LEN;
+    const runsToday = onRoad ? this.save.todayRuns : ++this.save.todayRuns;
+    const lad = onRoad ? null : ladderAt(runsToday);
+    if (lad) this.grant(lad.r);
     // Golden Run und Serie: Bonus-Flocken aufs Konto (der Wert für die Bestenliste bleibt gleich)
     const sessionRun = ++this.sessionRuns;
     const golden = isGolden(this.save.runs);
@@ -2043,31 +2139,23 @@ export class Game {
     this.persist();
     // 5.5: Ergebnis-Bildschirm aufgeräumt. Höchstens eine Belohnungszeile, die wichtigste zuerst.
     let reward: [string, string, string] | null = null;
-    if (rookie) reward = ['rookie', `Run ${this.save.runs}`, rewardText(rookie.r) + (rookie.r.kind === 'crate' ? ' · open it in Crates' : '')];
-    else if (ups.length) {
+    // (Rookie Road und Tages-Leiter zeigt die Leiter darunter)
+    if (ups.length) {
       const u = ups[ups.length - 1];
       reward = ['', `Level ${u.level}`, rewardText(u.reward) + (u.reward.kind === 'crate' ? ' · open it in Crates' : '')];
     } else if (goldBonus > 0) reward = ['gold', 'Golden run', `+${fmt(goldBonus + streakPts)} bonus flakes`];
-    else if (todayGift) reward = ['today got', `${RUN_GOAL} runs today`, `+${fmt(TODAY_BONUS)} flakes`];
-    this.showXp(before, after, this.save.xp - this.xpAtStart, ups, xpBoost, reward);
-    // zweite Zeile: das Tagesziel, solange es läuft (wichtig fürs Weiterfahren)
-    if (runsToday < RUN_GOAL) {
-      const li = document.createElement('li');
-      li.className = 'today';
-      li.innerHTML = `<b>Today ${runsToday}/${RUN_GOAL}</b><span>${RUN_GOAL - runsToday} more: +${fmt(TODAY_BONUS)} flakes</span>`;
-      $('runToday').replaceChildren(li);
-    } else if (todayGift && reward && reward[0] !== 'today got') {
-      const li = document.createElement('li');
-      li.className = 'today got';
-      li.innerHTML = `<b>${RUN_GOAL} runs today</b><span>+${fmt(TODAY_BONUS)} flakes</span>`;
-      $('runToday').replaceChildren(li);
-    } else $('runToday').replaceChildren();
+    else if (this.sigFlakes > 0) reward = ['sig', this.sigRun.size > 1 ? 'Signatures' : SIGS.find((x) => this.sigRun.has(x.id))!.name, `+${fmt(this.sigFlakes)} flakes`];
+    // 7.2: neues Level schaltet einen Signature-Trick frei
+    const newSig = ups.map((u) => sigsAt(u.level)[0]).filter(Boolean).pop() ?? null;
+    this.showXp(before, after, this.save.xp - this.xpAtStart, ups, xpBoost, reward, newSig);
+    // Leiter: Rookie Road (Lauf 1-10), danach jeden Tag 3/6/10
+    this.renderLadder(onRoad, onRoad ? this.save.runs : runsToday, onRoad ? rookie : lad);
     $('runRookie').classList.add('hidden');
     if (rookie) {
       this.audio.goal();
       this.log({ ev: 'rookie', run: rookie.run });
     }
-    if (todayGift) this.log({ ev: 'todayGoal' });
+    if (lad) this.log({ ev: 'ladder', run: runsToday });
     this.showMissions();
     // knapp verpasst: eigener Rekord und der nächste Platz heute
     const near = $('runNear');
@@ -2078,9 +2166,7 @@ export class Game {
     // Ziel für den nächsten Lauf: immer eine konkrete Zahl, die knapp über dem Erreichten liegt
     const goal = this.save.bestRun > total ? this.save.bestRun : Math.ceil((total * 1.15 + 1) / 500) * 500;
     const goldNext = isGolden(this.save.runs + 1);
-    const rkNext = rookieNext(this.save.runs);
-    if (rkNext && rkNext.run === this.save.runs + 1) this.goalLine(`Next run: <b>${rewardText(rkNext.r)}</b>`);
-    else this.goalLine(`Next run: beat <b>${fmt(goal)}</b>${goldNext ? ' · <b class="gold">Golden run</b>' : ''}`);
+    this.goalLine(`Next run: beat <b>${fmt(goal)}</b>${goldNext ? ' · <b class="gold">Golden run</b>' : ''}`);
     const ghost = this.ghostRec.encode();
     if (ghost) saveOwnGhost(this.courseKey, total, ghost);
     // 7.0: Zone vor diesem Lauf merken (aus der zuletzt geladenen Tagesliste, ohne Anfrage): zeigt die Karte gleich eine
@@ -2133,6 +2219,7 @@ export class Game {
     again.style.setProperty('--auto', '0');
     again.classList.add('auto');
     $('runEnd').classList.remove('hidden');
+    this.prepRecap(ups.length > 0 ? (newSig ? 2 : 1) : 0);
     this.countUp($('runTotal'), 0, total, Math.min(1.4, 0.5 + total / 20000));
     $('runNext').innerHTML = '';
     if (best) this.ads.happytime();
@@ -2166,9 +2253,234 @@ export class Game {
     $('runNear').prepend(el);
   }
 
+  // ---------------------------------------------------------------- Recap (7.2)
+
+  /**
+   * Recap vorbereiten (beim Erscheinen der Karte): Video-Fenster in die Karte setzen, wenn es Clips gibt und die Karte
+   * dann noch ganz auf den Bildschirm passt (extra: Platz für Belohnungen, die erst gleich erscheinen).
+   */
+  private prepRecap(extra: number) {
+    const box = $('rcBox'), card = box.parentElement!, host = $('runEnd');
+    box.classList.add('hidden');
+    card.classList.remove('has-rc');
+    if ((window as unknown as { __noRender?: boolean }).__noRender || this.quality === 0) return;
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const clips = this.rec.pick();
+    if (!clips.length) return;
+    box.classList.remove('hidden', 'no-auto', 'cut');
+    card.classList.add('has-rc');
+    $('rcRing').style.strokeDashoffset = '100';
+    const cs = getComputedStyle(host);
+    const room = host.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom);
+    // Platz-Plakette und Belohnungs-Zeilen kommen erst nach dem Messen dazu
+    const later = (innerHeight > 520 ? 60 : 0) + extra * 34;
+    const narrow = innerHeight <= 520 && card.clientWidth < 600;
+    // neben dem Inhalt (PC, quer) macht das Fenster die Karte nicht höher; nur oben drüber (hochkant) muss es passen
+    const inFlow = getComputedStyle(box).position !== 'absolute';
+    if ((inFlow && card.offsetHeight + later > room) || narrow) {
+      box.classList.add('hidden');
+      card.classList.remove('has-rc');
+      return;
+    }
+    this.recapPend = clips;
+  }
+
+  /** Recap der besten Sprünge starten: eigene Kopie der Strecke (die echte ist hinter dem Fahrer schon abgebaut) */
+  private startRecap(clips: Clip[]) {
+    // Standbild vom Ziel als Hintergrund (direkt nach dem Zeichnen, sonst ist der Puffer leer)
+    const gl = this.renderer.domElement;
+    const st = $('rcStill') as HTMLCanvasElement;
+    st.width = Math.max(2, Math.round(gl.width / 2));
+    st.height = Math.max(2, Math.round(gl.height / 2));
+    st.getContext('2d')!.drawImage(gl, 0, 0, st.width, st.height);
+    st.classList.remove('hidden');
+    // alles muss fertig sein, bevor "Ride again" von selbst startet
+    const budget = AUTO_AGAIN - 1;
+    let dur = clips.map((c) => Math.max(1.1, Math.min(2.3, (c.b - c.a) * 0.9)));
+    const sum = dur.reduce((x, y) => x + y, 0);
+    if (sum > budget) dur = dur.map((d) => (d * budget) / sum);
+    const course = new Course(this.course.seed, this.course.finish);
+    this.view.reset(course);
+    this.recap = { clips, dur, i: -1, u: 0, hold: 0, course, landed: false, shake: 0, a0: 0, fov: 52, rate: 1, pts: 0, look: new THREE.Vector3(), camFix: new THREE.Vector3() };
+    this.cutTo(0);
+  }
+
+  /** ein Bild Recap: nur das kleine Fenster wird gezeichnet (unten links im großen Bild) und hinüberkopiert */
+  private renderRecap() {
+    const cv = $('rcCanvas') as HTMLCanvasElement;
+    const r = cv.getBoundingClientRect();
+    if (r.width < 4 || r.height < 4) return;
+    const R = this.renderer;
+    const pr = R.getPixelRatio();
+    const gl = R.domElement;
+    const w = Math.min(gl.width, Math.round(r.width * pr)), h = Math.min(gl.height, Math.round(r.height * pr));
+    if (cv.width !== w || cv.height !== h) {
+      cv.width = w;
+      cv.height = h;
+      // Ring um das Fenster (Attribute statt CSS-Geometrie, das kann nicht jeder Browser)
+      for (const el of $('rcBox').querySelectorAll('.rc-ring rect')) {
+        el.setAttribute('x', '3');
+        el.setAttribute('y', '3');
+        el.setAttribute('width', String(Math.max(1, r.width - 6)));
+        el.setAttribute('height', String(Math.max(1, r.height - 6)));
+        el.setAttribute('rx', '15');
+      }
+    }
+    const cam = this.camRig.cam;
+    cam.aspect = w / h;
+    cam.updateProjectionMatrix();
+    const size = R.getSize(this.rcV2);
+    R.setRenderTarget(null);
+    R.setScissorTest(true);
+    R.setViewport(0, 0, w / pr, h / pr);
+    R.setScissor(0, 0, w / pr, h / pr);
+    R.render(this.scene, cam);
+    R.setScissorTest(false);
+    R.setViewport(0, 0, size.x, size.y);
+    cv.getContext('2d')!.drawImage(gl, 0, gl.height - h, w, h, 0, 0, w, h);
+  }
+
+  private stopRecap() {
+    this.recapPend = null;
+    $('rcBox').classList.add('hidden');
+    $('rcBox').parentElement!.classList.remove('has-rc');
+    $('rcStill').classList.add('hidden');
+    if (!this.recap) return;
+    this.recap = null;
+    const cam = this.camRig.cam;
+    cam.aspect = innerWidth / innerHeight;
+    cam.updateProjectionMatrix();
+  }
+
+  /** harter Schnitt auf Clip i: Welt dort aufbauen (hinter dem weißen Blitz), Kamera wählen, Titel einknallen */
+  private cutTo(i: number) {
+    const rc = this.recap!;
+    if (i >= rc.clips.length) i = 0;
+    // zurück zum ersten Clip: die Kopie der Strecke ist hinter uns schon abgebaut, also neu
+    if (i === 0 && rc.i >= 0) {
+      rc.course = new Course(this.course.seed, this.course.finish);
+      this.view.reset(rc.course);
+    }
+    rc.i = i;
+    rc.u = 0;
+    rc.hold = 0;
+    rc.landed = false;
+    const c = rc.clips[i];
+    const root = this.rider.rig.root;
+    // Landestelle und Richtung (für die feste Kamera)
+    this.rec.pose(c.t1, root, this.rcQa, this.rcQb);
+    const land = this.rcW.copy(root.position);
+    const dir = this.rec.vel(c.t1, this.rcV).setY(0);
+    if (dir.lengthSq() < 0.01) dir.set(0, 0, 1);
+    dir.normalize();
+    const side = Math.random() < 0.5 ? 1 : -1;
+    rc.camFix.set(land.x + dir.z * 4.6 * side + dir.x * 3, 0, land.z - dir.x * 4.6 * side + dir.z * 3);
+    rc.camFix.y = rc.course.ground(rc.camFix.x, rc.camFix.z) + 0.9;
+    rc.a0 = Math.atan2(-dir.x, -dir.z) + side * 1.2;
+    this.rec.pose(c.a, root, this.rcQa, this.rcQb);
+    const z = root.position.z;
+    let guard = 0;
+    while (!this.view.ready(z) && guard++ < 40) this.view.update(z, 6);
+    rc.look.copy(root.position);
+    rc.fov = 58;
+    // Titel und Zähler
+    const box = $('rcBox');
+    box.classList.toggle('bail', !!c.bail);
+    $('rcN').textContent = rc.clips.length > 1 ? `${i + 1}/${rc.clips.length}` : '';
+    $('rcName').textContent = c.name;
+    $('rcPts').textContent = c.bail ? '' : '+0';
+    rc.pts = -1;
+    box.classList.remove('cut');
+    void box.offsetWidth;
+    box.classList.add('cut');
+    this.audio.whoosh();
+  }
+
+  /** ein Bild Recap: Zeitrampe (schnell rein, Zeitlupe in der Luft, schnell raus), Kamera je nach Clip */
+  private tickRecap(dt: number) {
+    const rc = this.recap!;
+    if (rc.u >= 1) {
+      rc.hold += dt;
+      const last = rc.i === rc.clips.length - 1;
+      // nach dem letzten Clip: stehen bleiben, bis "Ride again" startet; ohne Countdown von vorn
+      if (!last && rc.hold > 0.02) this.cutTo(rc.i + 1);
+      else if (last && this.autoT < 0 && rc.hold > 0.9) this.cutTo(0);
+    }
+    const c = rc.clips[rc.i];
+    const D = rc.dur[rc.i];
+    const A = 0.75, TAU = Math.PI * 2;
+    if (rc.u < 1) rc.u = Math.min(1, rc.u + dt / D);
+    const u = rc.u;
+    const f = u + (A * Math.sin(TAU * u)) / TAU;
+    rc.rate = rc.u >= 1 ? 0 : ((1 + A * Math.cos(TAU * u)) * (c.b - c.a)) / D;
+    const t = c.a + (c.b - c.a) * f;
+    const root = this.rider.rig.root;
+    const pose: RecapPose = this.rec.pose(t, root, this.rcQa, this.rcQb);
+    this.rider.rig.update(dt * Math.min(1.6, Math.max(0.15, rc.rate)), pose);
+    const p = root.position;
+    // Landung im Clip: Stoß, Schnee, Bild-Ruck
+    if (!rc.landed && t >= c.t1) {
+      rc.landed = true;
+      rc.shake = c.bail ? 1 : 0.7;
+      rc.fov += 10;
+      const v = this.rec.vel(t, this.rcV);
+      this.spray.emit(p, new THREE.Vector3(v.x * 0.2, 3.5, v.z * 0.2), 5, c.bail ? 30 : 22, 1.1);
+      if (c.bail) this.audio.bail();
+      else this.audio.land(0.8);
+    }
+    // Punkte zählen bis zur Landung hoch
+    if (!c.bail) {
+      const k = Math.min(1, (t - c.a) / Math.max(0.2, c.t1 - c.a));
+      const n = Math.round((c.pts * k) / 10) * 10;
+      if (n !== rc.pts) {
+        rc.pts = n;
+        $('rcPts').textContent = '+' + fmt(n);
+      }
+    }
+    // Kamera
+    const cam = this.camRig.cam;
+    const want = this.rcW;
+    const dir = this.rec.vel(t, this.rcV).setY(0);
+    if (dir.lengthSq() < 0.01) dir.set(0, 0, 1);
+    dir.normalize();
+    const first = u < 0.001 && rc.hold === 0;
+    let base = 52;
+    if (c.cam === 0) {
+      // Kreisfahrt um den Fahrer
+      const a = rc.a0 + u * 1.3 + rc.hold * 0.25;
+      const d = cam.aspect < 1 ? 9.5 : 6.8;
+      want.set(p.x + Math.sin(a) * d, p.y + 1.7, p.z + Math.cos(a) * d);
+    } else if (c.cam === 1) {
+      // feste Kamera neben der Landung: der Fahrer fliegt durchs Bild
+      want.copy(rc.camFix);
+      // wie eine TV-Kamera: weit weg eng gezoomt, der Fahrer bleibt etwa gleich groß
+      base = Math.max(20, Math.min(58, (2 * Math.atan(3.4 / Math.max(1, want.distanceTo(p))) * 180) / Math.PI));
+    } else {
+      // dicht hinterher
+      want.set(p.x - dir.x * 5.2 + dir.z * 1.3, p.y + 2.3, p.z - dir.z * 5.2 - dir.x * 1.3);
+      base = 60;
+    }
+    const gy = rc.course.ground(want.x, want.z) + 1;
+    if (want.y < gy) want.y = gy;
+    if (first || c.cam !== 2) cam.position.copy(want);
+    else cam.position.lerp(want, Math.min(1, dt * 12));
+    if (rc.shake > 0) {
+      const s = rc.shake * 0.22;
+      cam.position.x += (Math.random() - 0.5) * s;
+      cam.position.y += (Math.random() - 0.5) * s;
+      rc.shake = Math.max(0, rc.shake - dt * 3.5);
+    }
+    rc.look.lerp(this.rcV.copy(p).setY(p.y + 0.5), first ? 1 : Math.min(1, dt * 16));
+    cam.lookAt(rc.look);
+    rc.fov += (base - rc.fov) * Math.min(1, dt * 5);
+    cam.fov = rc.fov;
+    cam.updateProjectionMatrix();
+  }
+
   /** Countdown fürs automatische Weiterfahren abbrechen */
   private stopAuto() {
     this.autoT = -1;
+    $('rcBox').classList.add('no-auto');
     $('runAgainBtn').classList.remove('auto');
   }
 
@@ -2230,7 +2542,7 @@ export class Game {
   }
 
   /** XP-Leiste auf dem Ergebnis-Bildschirm, mit Level-Aufstieg und Belohnung */
-  private showXp(before: { level: number; into: number; need: number }, after: { level: number; into: number; need: number }, gain: number, ups: { level: number; reward: Reward }[], boost = false, reward: [string, string, string] | null = null) {
+  private showXp(before: { level: number; into: number; need: number }, after: { level: number; into: number; need: number }, gain: number, ups: { level: number; reward: Reward }[], boost = false, reward: [string, string, string] | null = null, sig: SigTrick | null = null) {
     const el = $('runXp');
     const lvl = el.querySelector('.x-lvl') as HTMLElement;
     const fill = el.querySelector('.x-bar em') as HTMLElement;
@@ -2250,6 +2562,12 @@ export class Game {
       li.querySelector('b')!.textContent = reward[1];
       li.querySelector('span')!.textContent = reward[2];
       ups$.appendChild(li);
+      if (sig) {
+        const nl = document.createElement('li');
+        nl.className = 'sig new';
+        nl.innerHTML = `<b>New trick</b><span>${sig.name}</span><i>${recipeHtml(sig)}</i>`;
+        ups$.appendChild(nl);
+      }
     };
     if (!ups.length) addReward();
     const toEnd = () => {
@@ -2272,6 +2590,49 @@ export class Game {
         }, 650);
       } else toEnd();
     }, 450);
+  }
+
+  /**
+   * 7.2: Leiter auf der Ergebnis-Karte. Knoten für jede Belohnung, der Balken füllt sich vom letzten Stand bis heute,
+   * ein gerade erreichter Knoten leuchtet auf.
+   */
+  private renderLadder(road: boolean, n: number, hit: { run: number; r: Reward } | null) {
+    const st = road ? ROOKIE : LADDER;
+    const len = road ? ROOKIE_LEN : LADDER_LEN;
+    const next = st.find((x) => x.run > n) ?? null;
+    const el = $('runToday');
+    // Knoten gleichmäßig verteilt (sonst kleben 2 und 3 auf der Rookie Road aneinander), dazwischen linear
+    const pct = (k: number) => {
+      k = Math.max(0, Math.min(k, len));
+      let r0 = 0;
+      for (let i = 0; i < st.length; i++) {
+        const r1 = st[i].run;
+        if (k <= r1) return ((i + (k - r0) / (r1 - r0)) / st.length) * 100;
+        r0 = r1;
+      }
+      return 100;
+    };
+    const ico = (r: Reward) => (r.kind === 'crate' ? '<svg aria-hidden="true"><use href="#i-crate"/></svg>' : '');
+    let msg: string;
+    if (hit) msg = `<b class="got">${rewardText(hit.r)}</b>${hit.r.kind === 'crate' ? ' · open it in Crates' : ''}`;
+    else if (next) msg = `${next.run - n} more: <b>${rewardText(next.r)}</b>`;
+    else msg = road ? 'Done!' : 'All done · new one tomorrow';
+    const nodes = st
+      .map((x) => {
+        const c = x.run < n || (x.run === n && !hit) ? 'got' : x.run === n ? 'got hit' : x === next ? 'next' : '';
+        return `<span class="ld-node ${c}" style="left:${pct(x.run)}%"><i>${c.startsWith('got') ? '<svg aria-hidden="true"><use href="#i-check"/></svg>' : x.run}</i><small>${ico(x.r)}${rewardShort(x.r)}</small></span>`;
+      })
+      .join('');
+    el.className = 'e-ladder' + (road ? ' road' : '') + (!next && !hit ? ' done' : '');
+    el.innerHTML = `<div class="ld-top"><b>${road ? 'Rookie road' : "Today's ladder"}</b><span>${msg}</span></div>
+      <div class="ld-track"><div class="ld-bar"><em style="transform:scaleX(${pct(n - 1) / 100})"></em></div>${nodes}<span class="ld-you" style="left:${pct(n)}%"></span></div>`;
+    const fill = el.querySelector('.ld-bar em') as HTMLElement;
+    const you = el.querySelector('.ld-you') as HTMLElement;
+    you.style.left = pct(n - 1) + '%';
+    setTimeout(() => {
+      fill.style.transform = `scaleX(${pct(n) / 100})`;
+      you.style.left = pct(n) + '%';
+    }, 500);
   }
 
   /** Missionen, die in diesem Lauf fertig wurden */
