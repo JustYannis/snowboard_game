@@ -1220,7 +1220,7 @@ body[data-combo="4"] #hud::after { opacity: 1; box-shadow: inset 0 0 90px 14px r
 .ld-top > b { font: 400 14px/1 var(--display); color: var(--ink); text-transform: uppercase; white-space: nowrap; }
 .ld-top span { text-align: right; min-width: 0; }
 .ld-top span b { color: var(--ink); }
-.ld-top span b.got { color: #fff; background: var(--pink); padding: 2px 7px; border-radius: 99px; animation: reveal-in 0.4s 0.9s both cubic-bezier(0.2, 1.5, 0.4, 1); }
+.ld-top span b.got { color: #fff; background: var(--pink); padding: 2px 7px; white-space: nowrap; display: inline-block; border-radius: 99px; animation: reveal-in 0.4s 0.9s both cubic-bezier(0.2, 1.5, 0.4, 1); }
 .ld-track { position: relative; height: 46px; margin: 4px 24px 0 10px; }
 .ld-bar { position: absolute; left: 0; right: 0; top: 11px; height: 8px; border-radius: 99px; background: rgba(27, 20, 70, 0.14); overflow: hidden; }
 .ld-bar em { position: absolute; inset: 0; background: linear-gradient(90deg, #12b5e0, #7cc4ff); border-radius: inherit; transform-origin: left; transition: transform 0.7s cubic-bezier(0.3, 0.9, 0.3, 1); }
@@ -1707,7 +1707,7 @@ body.ad-menu .m-ver { display: none; }
 #rcStill { position: fixed; inset: 0; width: 100%; height: 100%; z-index: 0; filter: brightness(0.82) saturate(0.9) blur(3px); transform: scale(1.04); pointer-events: none; }
 #rcStill.hidden { display: none; }
 #runEnd .e-card { position: relative; z-index: 1; }
-.e-recap { position: relative; order: -1; flex: none; width: 100%; aspect-ratio: 2.2 / 1; border-radius: 18px; overflow: hidden; background: var(--ink); box-shadow: inset 0 0 0 3px var(--ink); }
+.e-recap { position: relative; order: -1; flex: none; width: 100%; aspect-ratio: 1.9 / 1; border-radius: 18px; overflow: hidden; background: var(--ink); box-shadow: inset 0 0 0 3px var(--ink); }
 .e-recap.hidden { display: none; }
 .e-recap canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
 .rc-flash { position: absolute; inset: 0; background: #fff; opacity: 0; pointer-events: none; }
@@ -1756,3 +1756,41 @@ body.ad-menu .m-ver { display: none; }
 }
 @media (max-height: 520px) { .e-ups li.sig i { display: none; } .e-ups li.sig span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } }
 @media (min-height: 521px) and (max-height: 600px) and (max-width: 520px) { .e-trick { display: none; } .e-ladder { padding-top: 6px; } }
+
+/* 7.2.1: Knöpfe überall in einer Reihe: Menu schmal links, Ride again breit rechts (Daumen) */
+.e-card .e-btns { flex-direction: row; align-items: stretch; gap: 10px; }
+.e-card .e-btns .b-play { order: 2; flex: 1; width: auto; min-width: 0; white-space: nowrap; }
+.e-card .e-btns .b-sec { order: 1; flex: none; width: 31%; height: auto; }
+/* 7.2.1: hochkant mit Recap: Karte straffen, damit das Video auch auf kleinen Handys Platz hat */
+.e-card.rc-tight { gap: 6px; padding-top: 12px; padding-bottom: 12px; }
+.e-card.rc-tight .e-title { font-size: 38px; -webkit-text-stroke-width: 7px; text-shadow: 0 4px 0 var(--ink); }
+.e-card.rc-tight .e-score b { font-size: 42px; text-shadow: 0 4px 0 var(--ink); }
+.e-card.rc-tight .e-score svg { width: 28px; height: 28px; }
+.e-card.rc-tight .e-trick { display: none; }
+.e-card.rc-tight .b-ad.big { height: 50px; margin-top: 0; }
+.e-card.rc-tight .b-ad.big b { font-size: 20px; }
+.e-card.rc-tight .e-btns { margin-top: 0; }
+.e-card.rc-tight .e-btns .b-play { height: 58px; }
+/* 7.2.1: kleine Handys quer: schmaleres Hochkant-Video */
+@media (max-height: 520px) and (max-width: 699px) {
+  .e-card.has-rc { padding-left: 144px; }
+  .e-card.has-rc .e-recap { left: 10px; top: 10px; bottom: 10px; width: 124px; border-radius: 14px; }
+  .e-card.has-rc .rc-tag { left: 8px; right: 8px; bottom: 7px; }
+  .e-card.has-rc .rc-tag b { font-size: 15px; -webkit-text-stroke-width: 4px; }
+  .e-card.has-rc .rc-tag em { font-size: 14px; -webkit-text-stroke-width: 4px; }
+  .e-card.has-rc .rc-rec { left: 7px; top: 7px; font-size: 9px; padding: 2px 6px 3px 5px; }
+}
+/* 7.2.1: Serien-Bonus als kleine Pille im Knopf, damit "Ride again" auch schmal ganz lesbar bleibt */
+#runAgainBtn { gap: 8px; padding: 0 8px; }
+#runAgainBtn small { flex: none; padding: 3px 7px 4px; border-radius: 99px; background: var(--ink); color: var(--yellow); font: 400 0.56em/1 var(--display); letter-spacing: 0.02em; }
+#runAgainBtn span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.e-card .e-btns { container-type: inline-size; }
+.e-card .e-btns .b-sec { width: 27%; }
+@media (min-height: 521px) { .e-card .e-btns #runAgainBtn { font-size: 26px; font-size: clamp(20px, 7.6cqw, 32px); } }
+/* hochkant mit Recap: Belohnungen nebeneinander statt untereinander */
+.e-card.rc-tight .e-ups { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.e-card.rc-tight .e-ups li:only-child { grid-column: 1 / -1; }
+.e-card.rc-tight .e-ups li { padding: 5px 8px; font-size: 12.5px; gap: 6px; min-width: 0; }
+.e-card.rc-tight .e-ups li.sig i { display: none; }
+.e-card.rc-tight .e-ups li > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.e-card.rc-tight .e-ups b { font-size: 11px; padding: 3px 6px 4px; }

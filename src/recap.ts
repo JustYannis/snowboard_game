@@ -27,6 +27,10 @@ export interface RecapEvent {
   pts: number;
   name: string;
   bail?: boolean;
+  /** Sprung ohne Trick (nur gezeigt, wenn es zu wenig Tricks gibt) */
+  air?: boolean;
+  /** kein Sprung: schnellste Stelle des Laufs (km/h), wenn es gar nichts anderes gibt */
+  kmh?: number;
 }
 
 export interface Clip extends RecapEvent {
@@ -109,15 +113,33 @@ export class RecapRec {
   pick(): Clip[] {
     const end = this.dur - 0.1;
     const ok = this.events.filter((e) => e.t1 + 0.3 < end && e.t0 > 0.2);
-    const tricks = ok.filter((e) => !e.bail && e.pts > 0).sort((a, b) => b.pts - a.pts);
+    const tricks = ok.filter((e) => !e.bail && !e.air && e.pts > 0).sort((a, b) => b.pts - a.pts);
     const out: RecapEvent[] = tricks.slice(0, 3);
+    // wenig Tricks (neue Spieler springen meist nur): die weitesten Sprünge auffüllen
+    if (out.length < 3) {
+      const airs = ok.filter((e) => e.air).sort((a, b) => b.t1 - b.t0 - (a.t1 - a.t0));
+      out.push(...airs.slice(0, 3 - out.length));
+    }
     if (out.length < 2) {
       const bail = ok.filter((e) => e.bail).pop();
       if (bail) out.push(bail);
     }
+    // gar nichts: die schnellste Stelle des Laufs
+    if (!out.length && end > 4) {
+      let best = 0, bi = -1;
+      for (let i = REC_HZ * 2; i < Math.floor((end - 1) * REC_HZ); i++) {
+        const v = this.buf[i * F + 12];
+        if (v > best) (best = v), (bi = i);
+      }
+      if (bi > 0) {
+        const t = bi / REC_HZ;
+        out.push({ t0: t - 0.6, t1: t + 0.6, pts: 0, name: 'Full speed', kmh: Math.round(best * 3.6) });
+      }
+    }
     out.sort((a, b) => a.t0 - b.t0);
     let cam = Math.floor(Math.random() * 3);
     return out.map((e) => {
+      if (e.kmh) return { ...e, a: e.t0 - 0.8, b: Math.min(end, e.t1 + 0.6), cam: 2 };
       const air = e.t1 - e.t0;
       // lange Flüge: der Anfang fällt weg, damit der Clip kurz bleibt
       const a = Math.max(e.t0 - 0.3, e.t1 - Math.min(air, 1.7) - 0.25);

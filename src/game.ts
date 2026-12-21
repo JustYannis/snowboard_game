@@ -1643,13 +1643,18 @@ export class Game {
       ph.vel.multiplyScalar(l.impact > IMPACT_HARD ? 0.82 : 0.9);
       this.audio.bail();
       if (res.points > 0) this.addTrick(res.name, res.points, { sketchy: true });
+      if (res.points > 0 && (res.degrees > 0 || res.flips > 0 || res.grabbed) && this.rec.t - this.recAir < 6) this.rec.events.push({ t0: this.recAir, t1: this.rec.t, pts: res.points, name: res.name });
       return;
     }
     if (res.small) return;
     const trick = res.degrees > 0 || res.flips > 0 || res.grabbed;
     this.addTrick(res.name, res.points, { perfect: res.perfect, big: res.degrees >= 720 || res.flips >= 2 || tr.launch?.big === true, small: !trick });
     if (trick && this.state === 'ride' && !this.finished) this.sigLand(res);
-    if (trick && res.points > 0 && this.rec.t - this.recAir < 6) this.rec.events.push({ t0: this.recAir, t1: this.rec.t, pts: res.points, name: res.name });
+    if (this.rec.t - this.recAir < 6) {
+      if (trick && res.points > 0) this.rec.events.push({ t0: this.recAir, t1: this.rec.t, pts: res.points, name: res.name });
+      // auch ein Sprung ohne Trick kommt in den Recap, wenn er lang genug war (neue Spieler springen meist nur)
+      else if (!trick && tr.t >= 0.55) this.rec.events.push({ t0: this.recAir, t1: this.rec.t, pts: res.points, name: tr.t >= 1.6 ? 'Huge Air' : 'Big Air', air: true });
+    }
     // saubere Landung: Schub nach vorn, Blitz, Konfetti-Schnee
     if (res.perfect) {
       if (this.fireT <= 0) this.addHype(trick ? 0.06 : 0.02);
@@ -2211,7 +2216,7 @@ export class Game {
     again.disabled = false;
     // Serie: nächster Lauf direkt hinterher gibt mehr Flocken (höchstens ×1,5)
     const nextMult = 1 + streakBonus(this.chain + 1);
-    again.textContent = `Ride again ×${nextMult.toFixed(1)}`;
+    again.innerHTML = `<span>Ride again</span><small>×${nextMult.toFixed(1)}</small>`;
     if (streakPts > 0) this.streakLine(`Streak <b>×${(1 + streak).toFixed(1)}</b> · +${fmt(streakPts)} flakes`);
     this.autoT = AUTO_AGAIN;
     this.endAt = performance.now();
@@ -2261,27 +2266,33 @@ export class Game {
    */
   private prepRecap(extra: number) {
     const box = $('rcBox'), card = box.parentElement!, host = $('runEnd');
-    box.classList.add('hidden');
-    card.classList.remove('has-rc');
-    if ((window as unknown as { __noRender?: boolean }).__noRender || this.quality === 0) return;
+    const hide = () => {
+      box.classList.add('hidden');
+      card.classList.remove('has-rc', 'rc-tight');
+      box.style.height = '';
+    };
+    hide();
+    if ((window as unknown as { __noRender?: boolean }).__noRender) return;
     if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
     const clips = this.rec.pick();
     if (!clips.length) return;
     box.classList.remove('hidden', 'no-auto', 'cut');
     card.classList.add('has-rc');
     $('rcRing').style.strokeDashoffset = '100';
-    const cs = getComputedStyle(host);
-    const room = host.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom);
-    // Platz-Plakette und Belohnungs-Zeilen kommen erst nach dem Messen dazu
-    const later = (innerHeight > 520 ? 60 : 0) + extra * 34;
-    const narrow = innerHeight <= 520 && card.clientWidth < 600;
-    // neben dem Inhalt (PC, quer) macht das Fenster die Karte nicht höher; nur oben drüber (hochkant) muss es passen
-    const inFlow = getComputedStyle(box).position !== 'absolute';
-    if ((inFlow && card.offsetHeight + later > room) || narrow) {
-      box.classList.add('hidden');
-      card.classList.remove('has-rc');
-      return;
-    }
+    // neben dem Inhalt (PC, quer) macht das Fenster die Karte nicht höher; oben drüber (hochkant) muss es passen:
+    // erst die Karte straffen, dann das Fenster flacher machen, nur wenn gar kein Platz ist, ohne Recap
+    if (getComputedStyle(box).position !== 'absolute') {
+      const cs = getComputedStyle(host);
+      const room = host.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom);
+      // Platz-Plakette und Belohnungs-Zeilen kommen erst nach dem Messen dazu
+      const later = () => (innerHeight > 520 ? 58 : 0) + (card.classList.contains('rc-tight') ? Math.ceil(extra / 2) : extra) * 34;
+      const free = () => room - later() - (card.offsetHeight - box.offsetHeight);
+      const want = box.offsetHeight;
+      if (free() < want) card.classList.add('rc-tight');
+      const h = Math.floor(Math.min(want, free()));
+      if (h < 84) return hide();
+      box.style.height = h + 'px';
+    } else if (card.clientWidth < 460) return hide();
     this.recapPend = clips;
   }
 
@@ -2323,7 +2334,7 @@ export class Game {
         el.setAttribute('y', '3');
         el.setAttribute('width', String(Math.max(1, r.width - 6)));
         el.setAttribute('height', String(Math.max(1, r.height - 6)));
-        el.setAttribute('rx', '15');
+        el.setAttribute('rx', String(Math.max(4, parseFloat(getComputedStyle($('rcBox')).borderTopLeftRadius) - 3)));
       }
     }
     const cam = this.camRig.cam;
@@ -2388,7 +2399,7 @@ export class Game {
     box.classList.toggle('bail', !!c.bail);
     $('rcN').textContent = rc.clips.length > 1 ? `${i + 1}/${rc.clips.length}` : '';
     $('rcName').textContent = c.name;
-    $('rcPts').textContent = c.bail ? '' : '+0';
+    $('rcPts').textContent = c.bail ? '' : c.kmh ? `${c.kmh} km/h` : c.air ? `${(c.t1 - c.t0).toFixed(1)}s air` : '+0';
     rc.pts = -1;
     box.classList.remove('cut');
     void box.offsetWidth;
@@ -2419,7 +2430,7 @@ export class Game {
     this.rider.rig.update(dt * Math.min(1.6, Math.max(0.15, rc.rate)), pose);
     const p = root.position;
     // Landung im Clip: Stoß, Schnee, Bild-Ruck
-    if (!rc.landed && t >= c.t1) {
+    if (!rc.landed && t >= c.t1 && !c.kmh) {
       rc.landed = true;
       rc.shake = c.bail ? 1 : 0.7;
       rc.fov += 10;
@@ -2429,7 +2440,7 @@ export class Game {
       else this.audio.land(0.8);
     }
     // Punkte zählen bis zur Landung hoch
-    if (!c.bail) {
+    if (!c.bail && !c.kmh && !c.air) {
       const k = Math.min(1, (t - c.a) / Math.max(0.2, c.t1 - c.a));
       const n = Math.round((c.pts * k) / 10) * 10;
       if (n !== rc.pts) {
@@ -2448,16 +2459,16 @@ export class Game {
     if (c.cam === 0) {
       // Kreisfahrt um den Fahrer
       const a = rc.a0 + u * 1.3 + rc.hold * 0.25;
-      const d = cam.aspect < 1 ? 9.5 : 6.8;
+      const d = cam.aspect < 1 ? 8.5 : 5.8;
       want.set(p.x + Math.sin(a) * d, p.y + 1.7, p.z + Math.cos(a) * d);
     } else if (c.cam === 1) {
       // feste Kamera neben der Landung: der Fahrer fliegt durchs Bild
       want.copy(rc.camFix);
       // wie eine TV-Kamera: weit weg eng gezoomt, der Fahrer bleibt etwa gleich groß
-      base = Math.max(20, Math.min(58, (2 * Math.atan(3.4 / Math.max(1, want.distanceTo(p))) * 180) / Math.PI));
+      base = Math.max(18, Math.min(58, (2 * Math.atan(2.9 / Math.max(1, want.distanceTo(p))) * 180) / Math.PI));
     } else {
       // dicht hinterher
-      want.set(p.x - dir.x * 5.2 + dir.z * 1.3, p.y + 2.3, p.z - dir.z * 5.2 - dir.x * 1.3);
+      want.set(p.x - dir.x * 4.4 + dir.z * 1.2, p.y + 2, p.z - dir.z * 4.4 - dir.x * 1.2);
       base = 60;
     }
     const gy = rc.course.ground(want.x, want.z) + 1;
@@ -2519,6 +2530,7 @@ export class Game {
         this.zoneTop = l.tier;
       }
       this.funnel?.hit('trophy_shown');
+      requestAnimationFrame(() => this.refitRecap());
       return;
     }
     if (el.classList.contains('tro')) {
@@ -2533,6 +2545,15 @@ export class Game {
     el.innerHTML = `<span class="rk-pos"><small>#</small>${rank}</span><span class="rk-txt"><em>${rank === 1 ? 'You lead today!' : 'Today'}</em><span>${sub}</span></span>`;
     el.classList.toggle('first', rank === 1);
     el.classList.remove('hidden');
+    requestAnimationFrame(() => this.refitRecap());
+  }
+
+  /** kam nachträglich etwas in die Karte (Platz-Plakette) und sie passt hochkant nicht mehr: Recap-Fenster flacher */
+  private refitRecap() {
+    const box = $('rcBox'), host = $('runEnd');
+    if (box.classList.contains('hidden') || getComputedStyle(box).position === 'absolute') return;
+    const over = host.scrollHeight - host.clientHeight;
+    if (over > 0) box.style.height = Math.max(80, box.offsetHeight - over - 2) + 'px';
   }
 
   private nearLine(html: string) {
