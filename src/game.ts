@@ -53,8 +53,8 @@ const grindPts = (t: number) => Math.round((50 + Math.min(t, 3) * 130) / 10) * 1
 
 /** Sekunden bis zum automatischen Ride again */
 const AUTO_AGAIN = 6;
-/** 7.3: so lang ist ein Replay aus der Bestenliste (Sekunden) */
-const REPLAY_LEN = 12;
+/** 7.3.1: so lang sind die Highlights eines Replays aus der Bestenliste höchstens (Sekunden) */
+const REPLAY_LEN = 15;
 /** nach einer Anmeldung mitten im Spiel so lange warten (ms), bis die Plattform den Stand des Kontos sicher geladen hat (sie braucht höchstens 10 s) */
 const AUTH_WAIT = 12_000;
 /** so lange nach dem Erscheinen der Ergebnis-Karte zählt ein neu aufgesetzter Finger noch nicht (Sekunden; die Karte springt 0,42 s lang auf) */
@@ -146,7 +146,7 @@ export class Game {
   /** Clips für den Recap, der im nächsten Bild startet (erst wird der Hintergrund als Standbild festgehalten) */
   private recapPend: Clip[] | null = null;
   /** 7.3: Replay aus der Bestenliste (nur im Menü): bestes Stück einer Fahrlinie im Fenster */
-  private replay: { pl: GhostPlayer; t: number; t0: number; len: number; course: Course; rig: RiderRig; row: ReplayRow; done: boolean } | null = null;
+  private replay: { pl: GhostPlayer; clips: [number, number][]; ci: number; ct: number; el: number; len: number; full: boolean; course: Course; rig: RiderRig; row: ReplayRow; done: boolean } | null = null;
   private replayPend: ReplayRow | null = null;
   private readyDone: () => void = () => {};
   private readyP = new Promise<void>((z) => (this.readyDone = z));
@@ -368,6 +368,8 @@ export class Game {
       this.closeReplay();
     });
     $('rpAgain').addEventListener('click', () => this.againReplay());
+    $('rpHi').addEventListener('click', () => this.replayMode(false));
+    $('rpFull').addEventListener('click', () => this.replayMode(true));
     // Klick neben das Fenster schließt es
     $('lbReplay').addEventListener('click', (e) => {
       if (e.target === e.currentTarget) this.closeReplay();
@@ -1905,7 +1907,8 @@ export class Game {
     }
 
     // Fahrgeräusche nur während der Fahrt (sonst liefen Schnee und Grind im Menü weiter)
-    if (this.state !== 'ride' || this.paused) this.audio.quietRide();
+    // 7.3.1: auch auf der Ergebnis-Karte kein Fahrtwind mehr (der Fahrer rollt dahinter nur noch aus)
+    if (this.state !== 'ride' || this.paused || this.endShown) this.audio.quietRide();
     if (this.state === 'ride') {
       if (!this.finished && !this.introHold) {
         this.ghostT += dt;
@@ -2061,7 +2064,7 @@ export class Game {
     if (tierUp) this.audio.comboTier(tierUp);
     this.hud.setSpeed(ph.speed, ph.boosting);
     if (ph.mode === 'air') this.hud.setLive(this.rider.tricks.liveName());
-    this.audio.ride(ph.speed, ph.turnRate, grounded, ph.mode === 'grind', 1 - this.timeScale);
+    if (!this.endShown) this.audio.ride(ph.speed, ph.turnRate, grounded, ph.mode === 'grind', 1 - this.timeScale);
 
     // Hinweis in der ersten Halfpipe
     if (!this.tut.pipe && ph.tag?.kind === 'pipe' && (ph.tag.pf ?? 0) > 0.5 && this.save.pipeAirs < 3) {
@@ -2306,6 +2309,7 @@ export class Game {
       box.classList.add('hidden');
       card.classList.remove('has-rc', 'rc-tight');
       box.style.height = '';
+      box.style.maxWidth = '';
     };
     hide();
     if ((window as unknown as { __noRender?: boolean }).__noRender) return;
@@ -2328,6 +2332,8 @@ export class Game {
       const h = Math.floor(Math.min(want, free()));
       if (h < 84) return hide();
       box.style.height = h + 'px';
+      // 7.3.1: Video oben über die Karte (PC, Laptop): nicht flacher als etwa 2,3 : 1, dann lieber schmaler und mittig
+      if (card.clientWidth > 460 && innerWidth > innerHeight) box.style.maxWidth = Math.round(h * 2.3) + 'px';
     } else if (card.clientWidth < 460) return hide();
     this.recapPend = clips;
   }
@@ -2419,31 +2425,85 @@ export class Game {
     this.scene.add(rig.root);
     this.rider.rig.root.visible = false;
     this.trail.clear();
-    const len = Math.min(REPLAY_LEN, pl.dur - 0.2);
-    const t0 = pl.highlight(len);
-    pl.pose(t0, rig.root);
-    const z = rig.root.position.z;
-    let guard = 0;
-    while (!this.view.ready(z) && guard++ < 60) this.view.update(z, 6);
-    this.replay = { pl, t: 0, t0, len, course, rig, row: r, done: false };
+    this.replay = { pl, clips: [], ci: 0, ct: 0, el: 0, len: 0, full: false, course, rig, row: r, done: false };
+    this.replayMode(false, true);
     // Kopf: Platz, Name, Punkte
     const rk = $('rpRank');
     rk.textContent = String(r.rank);
     rk.className = r.rank <= 3 ? 'r' + r.rank : '';
     $('rpName').textContent = r.me ? `${r.name} (you)` : r.name;
     $('rpScore').textContent = fmt(r.score);
-    $('rpAgain').classList.add('hidden');
-    ($('rpBar') as HTMLElement).style.width = '0%';
     $('lbReplay').classList.remove('hidden');
     $('menu').inert = true;
     $('rpClose').focus({ preventScroll: true });
   }
 
+  /** 7.3.1: Highlights (bester Zusammenschnitt) oder ganzer Lauf; startet von vorn */
+  private replayMode(full: boolean, first = false) {
+    const rp = this.replay;
+    if (!rp || (!first && rp.full === full)) return;
+    if (!first) this.audio.click();
+    rp.full = full;
+    rp.clips = full ? [[0, Math.max(0.5, rp.pl.dur - 0.05)]] : rp.pl.highlights(REPLAY_LEN, 4);
+    rp.len = rp.clips.reduce((n, [a, b]) => n + b - a, 0);
+    $('rpHi').setAttribute('aria-pressed', String(!full));
+    $('rpFull').setAttribute('aria-pressed', String(full));
+    this.restartReplay(!first);
+  }
+
+  /** Replay von vorn (neue Kopie der Strecke, wenn sie hinter uns schon abgebaut ist) */
+  private restartReplay(fresh: boolean) {
+    const rp = this.replay!;
+    if (fresh) {
+      rp.course = new Course(rp.course.seed, rp.course.finish);
+      this.view.reset(rp.course);
+      this.camRig.setCourse(rp.course);
+    }
+    rp.el = 0;
+    rp.done = false;
+    $('rpAgain').classList.add('hidden');
+    ($('rpBar') as HTMLElement).style.width = '0%';
+    this.replayClip(0);
+  }
+
+  /** zum Anfang von Clip i springen: Strecke dort aufbauen, Kamera neu, kurzer Blitz beim Schnitt */
+  private replayClip(i: number) {
+    const rp = this.replay!;
+    rp.ci = i;
+    rp.ct = 0;
+    rp.pl.pose(rp.clips[i][0], rp.rig.root);
+    const z = rp.rig.root.position.z;
+    let guard = 0;
+    while (!this.view.ready(z) && guard++ < 80) this.view.update(z, 6);
+    this.camRig.snap();
+    this.trail.clear();
+    const fr = $('rpCanvas').parentElement!;
+    fr.classList.remove('cut');
+    if (i > 0) {
+      void fr.offsetWidth;
+      fr.classList.add('cut');
+    }
+    $('rpTag').textContent = rp.full || rp.clips.length < 2 ? '' : `${i + 1} / ${rp.clips.length}`;
+  }
+
   /** ein Bild Replay: Figur nach der Linie, Kamera wie im Lauf */
   private tickReplay(dt: number) {
     const rp = this.replay!;
-    if (!rp.done) rp.t = Math.min(rp.len, rp.t + dt);
-    const t = rp.t0 + rp.t;
+    if (!rp.done) {
+      rp.ct += dt;
+      rp.el = Math.min(rp.len, rp.el + dt);
+      const [a, b] = rp.clips[rp.ci];
+      if (a + rp.ct >= b) {
+        if (rp.ci + 1 < rp.clips.length) this.replayClip(rp.ci + 1);
+        else {
+          rp.ct = b - a;
+          rp.el = rp.len;
+          rp.done = true;
+          $('rpAgain').classList.remove('hidden');
+        }
+      }
+    }
+    const t = rp.clips[rp.ci][0] + rp.ct;
     const root = rp.rig.root;
     const mode = rp.pl.pose(t, root);
     const v = rp.pl.vel(t, this.rpV);
@@ -2453,28 +2513,17 @@ export class Game {
     const tag = rp.course.tag(p.x, p.z);
     const fall = Math.atan2(rp.course.cx(p.z + 10) - rp.course.cx(p.z), 10);
     this.camRig.update({ pos: p, vel: v, mode: mode === 'air' ? 'air' : mode === 'grind' ? 'grind' : 'ground', speed, fallYaw: fall, hub: false, dt, pipe: tag?.kind === 'pipe' || tag?.kind === 'coping', turn: 0, airTotal: 0 });
-    ($('rpBar') as HTMLElement).style.width = `${((rp.t / rp.len) * 100).toFixed(1)}%`;
-    if (!rp.done && rp.t >= rp.len) {
-      rp.done = true;
-      $('rpAgain').classList.remove('hidden');
+    ($('rpBar') as HTMLElement).style.width = `${((rp.el / rp.len) * 100).toFixed(1)}%`;
+    if (rp.full) {
+      const mm = (x: number) => `${Math.floor(x / 60)}:${String(Math.floor(x % 60)).padStart(2, '0')}`;
+      $('rpTag').textContent = `${mm(t)} / ${mm(rp.pl.dur)}`;
     }
   }
 
   private againReplay() {
-    const rp = this.replay;
-    if (!rp) return;
+    if (!this.replay) return;
     this.audio.click();
-    // von vorn: die Strecke hinter uns ist schon abgebaut, also neu
-    rp.course = new Course(rp.course.seed, rp.course.finish);
-    this.view.reset(rp.course);
-    this.camRig.setCourse(rp.course);
-    rp.t = 0;
-    rp.done = false;
-    rp.pl.pose(rp.t0, rp.rig.root);
-    const z = rp.rig.root.position.z;
-    let guard = 0;
-    while (!this.view.ready(z) && guard++ < 60) this.view.update(z, 6);
-    $('rpAgain').classList.add('hidden');
+    this.restartReplay(true);
   }
 
   closeReplay() {
@@ -2698,7 +2747,11 @@ export class Game {
     const box = $('rcBox'), host = $('runEnd');
     if (box.classList.contains('hidden') || getComputedStyle(box).position === 'absolute') return;
     const over = host.scrollHeight - host.clientHeight;
-    if (over > 0) box.style.height = Math.max(80, box.offsetHeight - over - 2) + 'px';
+    if (over > 0) {
+      const h = Math.max(80, box.offsetHeight - over - 2);
+      box.style.height = h + 'px';
+      if (box.style.maxWidth) box.style.maxWidth = Math.round(h * 2.3) + 'px';
+    }
   }
 
   private nearLine(html: string) {

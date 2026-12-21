@@ -1844,7 +1844,7 @@ body.ad-menu .m-ver { display: none; }
 .rp-x:active { transform: translateY(2px); box-shadow: 0 1px 0 var(--ink); }
 .rp-frame { position: relative; width: 100%; aspect-ratio: 16 / 9; border-radius: 16px; overflow: hidden; background: var(--ink); }
 #rpCanvas { display: block; width: 100%; height: 100%; }
-.rp-tag { position: absolute; left: 10px; top: 10px; padding: 5px 10px; border-radius: 99px; background: rgba(27, 20, 70, 0.6); color: #fff; font: 800 13px/1 var(--body); pointer-events: none; }
+.rp-tag { position: absolute; right: 10px; top: 10px; font-variant-numeric: tabular-nums; padding: 5px 10px; border-radius: 99px; background: rgba(27, 20, 70, 0.6); color: #fff; font: 800 13px/1 var(--body); pointer-events: none; }
 .rp-bar { position: absolute; left: 0; right: 0; bottom: 0; height: 6px; background: rgba(27, 20, 70, 0.5); }
 .rp-bar > i { display: block; height: 100%; width: 0; background: var(--yellow); }
 .rp-again { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); display: flex; align-items: center; gap: 8px; padding: 12px 20px; border-radius: 99px; border: 4px solid var(--ink); background: var(--yellow); color: var(--ink); font: 400 22px/1 var(--display); cursor: pointer; box-shadow: 0 5px 0 var(--ink); }
@@ -1881,6 +1881,66 @@ body.ad-menu .m-ver { display: none; }
   .rp-head > em { font-size: 28px; }
   .rp-head > i { min-width: 40px; height: 36px; font-size: 22px; }
   .rp-x { width: 48px; height: 48px; }
-  .rp-tag { font-size: 16px; padding: 7px 14px; left: 14px; top: 14px; }
+  .rp-tag { font-size: 16px; padding: 7px 14px; right: 14px; top: 14px; }
+  .rp-mode { left: 14px; top: 14px; }
+  .rp-mode button { font-size: 16px; padding: 8px 16px; }
   .rp-again { font-size: 28px; padding: 16px 28px; }
 }
+
+/* 7.3.1: PC, Laptop und Tablet quer (auch das kleine CrazyGames-Fenster): Video oben über die ganze Karte,
+   darunter Punkte und XP, alle Knöpfe in einer Reihe. Handys quer (niedriger als 440 px) behalten das Video links. */
+@media (min-width: 700px) and (min-height: 440px) and (min-aspect-ratio: 5/4) {
+  #runEnd .e-card.has-rc { width: min(700px, 100%); padding: 14px 16px 16px; display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); column-gap: 10px; row-gap: 0; align-items: center; justify-items: center; }
+  #runEnd .e-card.has-rc > * { grid-column: 1 / -1; margin: 0; }
+  #runEnd .e-card.has-rc .e-recap { position: relative; inset: auto; left: auto; top: auto; bottom: auto; grid-row: 1; width: 100%; aspect-ratio: 16 / 9; }
+  #runEnd .e-card.has-rc .rc-tag b { font-size: 30px; -webkit-text-stroke-width: 7px; white-space: nowrap; }
+  #runEnd .e-card.has-rc .rc-tag em { font-size: 25px; -webkit-text-stroke-width: 6px; }
+  #runEnd .e-card.has-rc .rc-rec { font-size: 12px; padding: 4px 10px 5px 8px; left: 12px; top: 12px; }
+  #runEnd .e-card.has-rc .e-title { grid-row: 2; grid-column: 1 / 7; justify-self: end; margin-top: 10px; font-size: 38px; -webkit-text-stroke-width: 7px; text-shadow: 0 4px 0 var(--ink); }
+  #runEnd .e-card.has-rc .e-score { grid-row: 2; grid-column: 7 / -1; justify-self: start; margin-top: 10px; }
+  #runEnd .e-card.has-rc .e-score b { font-size: 42px; text-shadow: 0 4px 0 var(--ink); }
+  #runEnd .e-card.has-rc .e-score svg { width: 28px; height: 28px; }
+  #runEnd .e-card.has-rc:has(.e-rank:not(.hidden)) .e-title { grid-column: 1 / 4; }
+  #runEnd .e-card.has-rc:has(.e-rank:not(.hidden)) .e-score { grid-column: 4 / 8; justify-self: center; }
+  #runEnd .e-card.has-rc .e-rank { grid-row: 2; grid-column: 8 / -1; justify-self: end; max-width: 100%; min-width: 0; margin-top: 10px; padding: 4px 12px 4px 4px; gap: 8px; }
+  #runEnd .e-card.has-rc .e-rank .rk-pos { height: 38px; min-width: 46px; font-size: 26px; }
+  #runEnd .e-card.has-rc .e-near { grid-row: 3; margin-top: 2px; }
+  #runEnd .e-card.has-rc .e-prog { grid-row: 4; width: 100%; margin-top: 8px; }
+  #runEnd .e-card.has-rc .e-ladder { grid-row: 5; width: 100%; margin-top: 8px; }
+  #runEnd .e-card.has-rc .e-btns { display: contents; }
+  #runEnd .e-card.has-rc :is(#doubleBtn, #runTopBtn, #runAgainBtn) { grid-row: 6; width: 100%; height: 56px; margin: 12px 0 0; box-shadow: 0 5px 0 var(--ink); }
+  #runEnd .e-card.has-rc #doubleBtn { grid-column: 1 / 6; justify-self: stretch; }
+  #runEnd .e-card.has-rc #doubleBtn b { font-size: 19px; }
+  #runEnd .e-card.has-rc #runTopBtn { grid-column: 6 / 8; font-size: 20px; }
+  #runEnd .e-card.has-rc #runAgainBtn { grid-column: 8 / -1; font-size: 26px; }
+  #runEnd .e-card.has-rc:has(#doubleBtn.hidden) #runTopBtn { grid-column: 1 / 5; }
+  #runEnd .e-card.has-rc:has(#doubleBtn.hidden) #runAgainBtn { grid-column: 5 / -1; }
+}
+/* große Bildschirme: alles etwas größer */
+@media (min-width: 1300px) and (min-height: 780px) and (min-aspect-ratio: 5/4) {
+  #runEnd .e-card.has-rc { width: min(860px, 100%); padding: 18px 20px 20px; }
+  #runEnd .e-card.has-rc .e-title { font-size: 46px; }
+  #runEnd .e-card.has-rc .e-score b { font-size: 52px; }
+  #runEnd .e-card.has-rc :is(#doubleBtn, #runTopBtn, #runAgainBtn) { height: 66px; margin-top: 16px; }
+  #runEnd .e-card.has-rc #runAgainBtn { font-size: 32px; }
+  #runEnd .e-card.has-rc #runTopBtn { font-size: 24px; }
+}
+@media (min-width: 700px) and (min-height: 440px) and (min-aspect-ratio: 5/4) {
+  #runEnd .e-card.has-rc .e-prog { display: flex; flex-direction: column; align-items: stretch; gap: 6px; }
+  #runEnd .e-card.has-rc .e-xp { width: 100%; }
+}
+@media (min-width: 1700px) and (min-height: 950px) and (min-aspect-ratio: 5/4) {
+  #runEnd .e-card.has-rc { width: min(1000px, 100%); }
+}
+
+/* 7.3.1: Replay: Highlights (Zusammenschnitt) oder ganzer Lauf */
+.rp-mode { position: absolute; left: 10px; top: 10px; display: flex; padding: 3px; gap: 2px; border-radius: 99px; background: rgba(27, 20, 70, 0.62); }
+.rp-mode button { border: 0; border-radius: 99px; padding: 6px 12px; background: transparent; color: #fff; font: 800 13px/1 var(--body); cursor: pointer; }
+.rp-mode button[aria-pressed='true'] { background: var(--yellow); color: var(--ink); }
+.rp-mode button:focus-visible { outline: 3px solid #fff; outline-offset: 1px; }
+.rp-tag:empty { display: none; }
+.rp-flash { position: absolute; inset: 0; background: #fff; opacity: 0; pointer-events: none; }
+.rp-frame.cut .rp-flash { animation: rc-flash 0.3s ease-out; }
+@media (max-height: 520px) { .rp-mode { left: 6px; top: 6px; } .rp-mode button { padding: 5px 9px; font-size: 11.5px; } .rp-tag { right: 6px; top: 6px; font-size: 11.5px; padding: 4px 8px; } }
+@media (prefers-reduced-motion: reduce) { .rp-frame.cut .rp-flash { animation: none; } }
+@media (min-width: 700px) and (min-height: 440px) and (min-aspect-ratio: 5/4) { #runEnd .e-card.has-rc .e-rank .rk-txt span { font-size: 13px; white-space: nowrap; } }

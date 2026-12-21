@@ -395,6 +395,69 @@ export class GhostPlayer {
     return out.copy(this.at(i + 1, this.v1)).sub(this.at(i - 1, this.v0)).multiplyScalar(GHOST_HZ / 2);
   }
 
+  /** Drehung zwischen zwei Aufnahmen (Grad) */
+  private turn(i: number) {
+    const a = i * BYTES, b = a - BYTES, dv = this.dv;
+    this.qa.set(dv.getInt16(a + 12, true), dv.getInt16(a + 14, true), dv.getInt16(a + 16, true), dv.getInt16(a + 18, true)).normalize();
+    this.qb.set(dv.getInt16(b + 12, true), dv.getInt16(b + 14, true), dv.getInt16(b + 16, true), dv.getInt16(b + 18, true)).normalize();
+    return (this.qa.angleTo(this.qb) * 180) / Math.PI;
+  }
+
+  /**
+   * 7.3.1: Highlights: die besten Sprünge und Grinds (Flugzeit, Drehung), je mit etwas Anlauf und Landung,
+   * zusammen höchstens maxTotal Sekunden, in der Reihenfolge des Laufs. Ohne Sprünge: das beste Stück.
+   */
+  highlights(maxTotal = 15, maxN = 4): [number, number][] {
+    const segs: { a: number; b: number; v: number }[] = [];
+    for (let i = 0; i < this.n; ) {
+      const m = this.mode(i);
+      if (m !== 'air' && m !== 'grind') {
+        i++;
+        continue;
+      }
+      let j = i, rot = 0;
+      while (j < this.n && this.mode(j) === m) {
+        if (j > i) rot += this.turn(j);
+        j++;
+      }
+      const T = (j - i) / GHOST_HZ;
+      // gestürzt kurz nach der Landung: zählt kaum
+      let bail = false;
+      for (let k = j; k < Math.min(this.n, j + GHOST_HZ * 0.6); k++) if (this.mode(k) === 'bail') bail = true;
+      const v = (m === 'air' ? T + rot / 540 : T * 1.4 + 0.3) * (bail ? 0.25 : 1);
+      if (T >= 0.4) segs.push({ a: i / GHOST_HZ, b: j / GHOST_HZ, v });
+      i = j;
+    }
+    const PRE = 1.1, POST = 0.9, end = this.dur;
+    const pick: [number, number][] = [];
+    let total = 0;
+    for (const s of segs.sort((x, y) => y.v - x.v)) {
+      if (pick.length >= maxN) break;
+      const a = Math.max(0, s.a - PRE), b = Math.min(end, s.b + POST);
+      // überlappt oder fast: an einen schon gewählten Clip anhängen
+      const near = pick.find(([pa, pb]) => a < pb + 0.6 && b > pa - 0.6);
+      const add = near ? Math.max(0, Math.max(b, near[1]) - Math.min(a, near[0]) - (near[1] - near[0])) : b - a;
+      if (total + add > maxTotal) continue;
+      total += add;
+      if (near) {
+        near[0] = Math.min(a, near[0]);
+        near[1] = Math.max(b, near[1]);
+      } else pick.push([a, b]);
+    }
+    if (!pick.length) {
+      const len = Math.min(12, end - 0.2), t0 = this.highlight(len);
+      return [[t0, t0 + len]];
+    }
+    // nach Zeit ordnen; was sich (nach dem Zusammenlegen) überlappt, wird ein Clip
+    const out: [number, number][] = [];
+    for (const c of pick.sort((x, y) => x[0] - y[0])) {
+      const last = out[out.length - 1];
+      if (last && c[0] < last[1] + 0.6) last[1] = Math.max(last[1], c[1]);
+      else out.push([c[0], c[1]]);
+    }
+    return out;
+  }
+
   /** Start des besten Stücks von len Sekunden: möglichst viel Luft und Grinds, kein Sturz */
   highlight(len: number) {
     const W = Math.round(len * GHOST_HZ);
