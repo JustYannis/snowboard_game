@@ -2987,7 +2987,7 @@ export class Game {
     const t0 = performance.now();
     let lastTick = 0;
     const step = (now: number) => {
-      const k = Math.min(1, (now - t0) / (secs * 1000));
+      const k = Math.max(0, Math.min(1, (now - t0) / (secs * 1000)));
       const e = 1 - Math.pow(1 - k, 3);
       el.textContent = fmt(from + (to - from) * e);
       if (now - lastTick > 55 && k < 1) {
