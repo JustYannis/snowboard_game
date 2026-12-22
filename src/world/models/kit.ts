@@ -76,7 +76,20 @@ export function face(g0: Geo, fn: (f: FaceInfo) => number, jit = 0.02, glow = 0,
 }
 
 /** einfarbig (mit kleinem Unterschied je Fläche) */
-export const solid = (g: Geo, hex: number, jit = 0.02) => face(g, () => hex, jit);
+export function solid(g0: Geo, hex: number, jit = 0.02): Geo {
+  const g = raw(g0), p = g.attributes.position.array as Float32Array, n = p.length / 3, c = lin(hex);
+  const col = new Float32Array(n * 3);
+  for (let i = 0, q = 0; i < n; i += 3, q += 9) {
+    const h = Math.sin(i * 12.9898 + ((p[q] + p[q + 3] + p[q + 6]) / 3) * 7.1 + ((p[q + 2] + p[q + 5] + p[q + 8]) / 3) * 3.3) * 43758.5453;
+    const j = 1 + ((h - Math.floor(h)) - 0.5) * 2 * jit, r = c[0] * j, gr = c[1] * j, b = c[2] * j;
+    for (let k = 0; k < 9; k += 3) {
+      col[q + k] = r; col[q + k + 1] = gr; col[q + k + 2] = b;
+    }
+  }
+  g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  g.setAttribute('fx', new THREE.BufferAttribute(new Float32Array(n * 2), 2));
+  return g;
+}
 /** leuchtend: k 0..1 = Fenster/Laternen (abends), 2 = LED (immer) */
 export const lit = (g: Geo, hex: number, k = 1) => face(g, () => hex, 0, k);
 /** senkrechter Verlauf je Eckpunkt, z. B. unten dunkler: wirkt wie Schatten am Boden */
@@ -144,6 +157,37 @@ export function join(parts: Geo[]): Geo {
   return g;
 }
 
+/**
+ * Vorlage für den gefasten Quader: je Eckpunkt Vorzeichen x, y, z und auf welcher Fläche (0 = x, 1 = y, 2 = z) er liegt,
+ * schon richtig herum gedreht. So ist jeder Quader nur noch eine Multiplikation.
+ */
+const BEVEL = (() => {
+  const out: number[] = [];
+  type P4 = [number, number, number, number];
+  const xyz = (p: P4): V3 => [p[0] * (p[3] === 0 ? 1 : 0.8), p[1] * (p[3] === 1 ? 1 : 0.8), p[2] * (p[3] === 2 ? 1 : 0.8)];
+  const P = (sx: number, sy: number, sz: number, a: number): P4 => [sx, sy, sz, a];
+  const tri = (pa: P4, pb: P4, pe: P4) => {
+    const a = xyz(pa), b = xyz(pb), e = xyz(pe);
+    const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2], vx = e[0] - a[0], vy = e[1] - a[1], vz = e[2] - a[2];
+    const s = (uy * vz - uz * vy) * (a[0] + b[0] + e[0]) + (uz * vx - ux * vz) * (a[1] + b[1] + e[1]) + (ux * vy - uy * vx) * (a[2] + b[2] + e[2]);
+    if (s < 0) out.push(...pa, ...pe, ...pb);
+    else out.push(...pa, ...pb, ...pe);
+  };
+  const quad = (a: P4, b: P4, e: P4, f: P4) => { tri(a, b, e); tri(a, e, f); };
+  for (const s of [-1, 1]) {
+    quad(P(s, -1, -1, 0), P(s, 1, -1, 0), P(s, 1, 1, 0), P(s, -1, 1, 0));
+    quad(P(-1, s, -1, 1), P(1, s, -1, 1), P(1, s, 1, 1), P(-1, s, 1, 1));
+    quad(P(-1, -1, s, 2), P(1, -1, s, 2), P(1, 1, s, 2), P(-1, 1, s, 2));
+  }
+  for (const a of [-1, 1]) for (const b of [-1, 1]) {
+    quad(P(a, b, -1, 0), P(a, b, 1, 0), P(a, b, 1, 1), P(a, b, -1, 1));
+    quad(P(a, -1, b, 0), P(a, 1, b, 0), P(a, 1, b, 2), P(a, -1, b, 2));
+    quad(P(-1, a, b, 1), P(1, a, b, 1), P(1, a, b, 2), P(-1, a, b, 2));
+    for (const e of [-1, 1]) tri(P(a, b, e, 0), P(a, b, e, 1), P(a, b, e, 2));
+  }
+  return Int8Array.from(out);
+})();
+
 const UNIT = new THREE.BoxGeometry(1, 1, 1).toNonIndexed().attributes.position.array as Float32Array;
 /** Quader mit gefasten Kanten (c = Fase): die Kanten fangen Licht, wirkt sofort hochwertiger als ein nackter Würfel */
 export function cbox(w: number, h: number, d: number, c = 0.05): Geo {
@@ -156,50 +200,42 @@ export function cbox(w: number, h: number, d: number, c = 0.05): Geo {
     }
     return new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(a, 3)) as Geo;
   }
-  // je Ecke drei Punkte: auf der x-, y- und z-Fläche
-  const P = (sx: number, sy: number, sz: number, a: number): V3 => [sx * (a === 0 ? X : X - c), sy * (a === 1 ? Y : Y - c), sz * (a === 2 ? Z : Z - c)];
-  const pos: number[] = [];
-  const tri = (a: V3, b: V3, e: V3) => {
-    const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2], vx = e[0] - a[0], vy = e[1] - a[1], vz = e[2] - a[2];
-    const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
-    const mx = a[0] + b[0] + e[0], my = a[1] + b[1] + e[1], mz = a[2] + b[2] + e[2];
-    if (nx * mx + ny * my + nz * mz < 0) pos.push(...a, ...e, ...b);
-    else pos.push(...a, ...b, ...e);
-  };
-  const quad = (a: V3, b: V3, e: V3, f: V3) => { tri(a, b, e); tri(a, e, f); };
-  for (const s of [-1, 1]) {
-    quad(P(s, -1, -1, 0), P(s, 1, -1, 0), P(s, 1, 1, 0), P(s, -1, 1, 0));
-    quad(P(-1, s, -1, 1), P(1, s, -1, 1), P(1, s, 1, 1), P(-1, s, 1, 1));
-    quad(P(-1, -1, s, 2), P(1, -1, s, 2), P(1, 1, s, 2), P(-1, 1, s, 2));
+  const n = BEVEL.length / 4, a = new Float32Array(n * 3);
+  for (let i = 0, q = 0; i < a.length; i += 3, q += 4) {
+    const f = BEVEL[q + 3];
+    a[i] = BEVEL[q] * (f === 0 ? X : X - c); a[i + 1] = BEVEL[q + 1] * (f === 1 ? Y : Y - c); a[i + 2] = BEVEL[q + 2] * (f === 2 ? Z : Z - c);
   }
-  for (const a of [-1, 1]) for (const b of [-1, 1]) {
-    quad(P(a, b, -1, 0), P(a, b, 1, 0), P(a, b, 1, 1), P(a, b, -1, 1));
-    quad(P(a, -1, b, 0), P(a, 1, b, 0), P(a, 1, b, 2), P(a, -1, b, 2));
-    quad(P(-1, a, b, 1), P(1, a, b, 1), P(1, a, b, 2), P(-1, a, b, 2));
-    for (const e of [-1, 1]) tri(P(a, b, e, 0), P(a, b, e, 1), P(a, b, e, 2));
-  }
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-  return g;
+  return new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(a, 3)) as Geo;
 }
 
 /** Quader (gefast) an eine Stelle: x, z = Mitte, y = Unterkante */
 export const box = (w: number, h: number, d: number, x: number, y: number, z: number, hex: number, c = 0.04, ry = 0, rz = 0, rx = 0) =>
   solid(at(cbox(w, h, d, c), x, y + h / 2, z, rx, ry, rz), hex);
 
-const vz = new THREE.Vector3(0, 0, 1);
+const vz = new THREE.Vector3(0, 0, 1), bd = new THREE.Vector3(), bq = new THREE.Quaternion(), bm = new THREE.Matrix4();
+/** Stangen-Vorlagen je Seitenzahl: Radius 1, Länge 1 entlang z */
+const RODS = new Map<number, Float32Array>();
 /** Balken (eckig) oder Stange (n ≥ 5 Seiten) von a nach b */
 export function bar(a: V3, b: V3, w: number, hex: number, n = 4, h = w): Geo {
-  const va = new THREE.Vector3(...a), vb = new THREE.Vector3(...b), d = vb.clone().sub(va), L = d.length();
-  let g: Geo;
-  if (n === 4) g = cbox(w, h, L, Math.min(w, h) * 0.18);
+  bd.set(b[0] - a[0], b[1] - a[1], b[2] - a[2]);
+  const L = bd.length();
+  let p: Float32Array;
+  if (n === 4) p = cbox(w, h, L, Math.min(w, h) * 0.18).attributes.position.array as Float32Array;
   else {
-    g = new THREE.CylinderGeometry(w / 2, w / 2, L, n);
-    g.rotateX(Math.PI / 2);
+    let u = RODS.get(n);
+    if (!u) RODS.set(n, (u = new THREE.CylinderGeometry(1, 1, 1, n).rotateX(Math.PI / 2).toNonIndexed().attributes.position.array as Float32Array));
+    p = new Float32Array(u.length);
+    for (let i = 0; i < u.length; i += 3) {
+      p[i] = (u[i] * w) / 2; p[i + 1] = (u[i + 1] * w) / 2; p[i + 2] = u[i + 2] * L;
+    }
   }
-  g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(vz, d.normalize()));
-  g.translate((va.x + vb.x) / 2, (va.y + vb.y) / 2, (va.z + vb.z) / 2);
-  return solid(g, hex);
+  const e = bm.makeRotationFromQuaternion(bq.setFromUnitVectors(vz, bd.normalize())).elements;
+  const mx = (a[0] + b[0]) / 2, my = (a[1] + b[1]) / 2, mz = (a[2] + b[2]) / 2;
+  for (let i = 0; i < p.length; i += 3) {
+    const x = p[i], y = p[i + 1], z = p[i + 2];
+    p[i] = e[0] * x + e[4] * y + e[8] * z + mx; p[i + 1] = e[1] * x + e[5] * y + e[9] * z + my; p[i + 2] = e[2] * x + e[6] * y + e[10] * z + mz;
+  }
+  return solid(new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(p, 3)) as Geo, hex);
 }
 
 /** Rohr entlang von Punkten (Lichterkette, Seil, Geländer) */

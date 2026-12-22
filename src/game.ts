@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { BOARDS, CRATES, CRATE_MULTI, Crate, Skin, SKINS, Rarity, RARITIES, DUPLICATE_REFUND, STARTER, skinById, BoardSkin, OutfitSkin, TrailSkin } from './config';
 import { Course } from './world/course';
 import { STADIUM_LEN } from './world/zones';
+import { worldU } from './world/models/mat';
 import { RecapRec, Clip, RecapPose } from './recap';
 import { SIGS, SIG_FIRST, SIG_AGAIN, sigMatch, sigsAt, sigTodo, recipeHtml, SigTrick } from './sigs';
 import { levelOf, runXp, levelReward, Reward, rewardText, bumpMission, refillMissions, missionText, missionReward, Mission, MissionKind, dailyState, dailyIndex, DAILY, RUN_PRICES, courseLength, runLength, FIRST_RUNS, localDay, rookieNext, rookieAt, ROOKIE, ROOKIE_LEN, LADDER, LADDER_LEN, ladderAt, ladderNext, rewardShort, isGolden, streakBonus, trophyReward } from './progress';
@@ -251,6 +252,7 @@ export class Game {
     this.camRig = new CamRig(this.course);
     this.scene.add(this.camRig.cam);
     this.view.cam = this.camRig.cam.position;
+    worldU.uCam.value = this.camRig.cam.position;
     this.spray = new Spray(this.scene);
     this.trail = new Trail(this.scene);
     this.streaks = new Streaks(this.camRig.cam);
@@ -1956,6 +1958,7 @@ export class Game {
     // Kamera, Licht, Himmel
     const fall = Math.atan2(this.course.cx(pos.z + 10) - this.course.cx(pos.z), 10);
     const pipeTag = ph.tag?.kind === 'pipe' || ph.tag?.kind === 'coping' || (ph.mode === 'air' && this.rider.tricks.plan?.kind === 'pipe');
+    if (!this.recap && !this.replay) worldU.uRid.value.copy(pos);
     if (!this.recap && !this.replay) this.camRig.update({ pos, vel: ph.vel, mode: ph.mode, speed: ph.speed, fallYaw: fall, hub: this.state === 'menu', dt: dtReal, pipe: !!pipeTag, pipeU: ph.tag?.pc, turn: ph.mode === 'ground' ? ph.turnRate * ph.speed : 0, airTotal: ph.airTotal });
     this.sun.target.position.copy(pos);
     this.sun.position.copy(pos).addScaledVector(SUN_DIR, 70);
@@ -2534,6 +2537,7 @@ export class Game {
     const p = root.position;
     const tag = rp.course.tag(p.x, p.z);
     const fall = Math.atan2(rp.course.cx(p.z + 10) - rp.course.cx(p.z), 10);
+    worldU.uRid.value.copy(p);
     this.camRig.update({ pos: p, vel: v, mode: mode === 'air' ? 'air' : mode === 'grind' ? 'grind' : 'ground', speed, fallYaw: fall, hub: false, dt, pipe: tag?.kind === 'pipe' || tag?.kind === 'coping', pipeU: tag?.pc, turn: 0, airTotal: 0 });
     ($('rpBar') as HTMLElement).style.width = `${((rp.el / rp.len) * 100).toFixed(1)}%`;
     if (rp.full) {
@@ -2665,6 +2669,7 @@ export class Game {
       }
     }
     // Kamera
+    worldU.uRid.value.copy(p);
     const cam = this.camRig.cam;
     const want = this.rcW;
     const dir = this.rec.vel(t, this.rcV).setY(0);

@@ -125,7 +125,6 @@ function drawBanner() {
   });
   bannerTex.needsUpdate = true;
 }
-drawBanner();
 
 // Zielbanner: "FINISH" mit Schachbrett-Enden, wird über die ganze Pistenbreite wiederholt
 const finishCanvas = document.createElement('canvas');
@@ -158,7 +157,6 @@ function drawFinish() {
   ctx.fillText('FINISH', W / 2, H / 2 - 2);
   finishTex.needsUpdate = true;
 }
-drawFinish();
 
 // Ziellinie im Schnee
 const lineCanvas = document.createElement('canvas');
@@ -203,7 +201,6 @@ function drawLed() {
   }
   ledTex.needsUpdate = true;
 }
-drawLed();
 
 /** Schrift am Stadion-Tor */
 const gateCanvas = document.createElement('canvas');
@@ -226,7 +223,6 @@ function drawGate() {
   ctx.fillText('THE FINALE', 512, 68);
   gateTex.needsUpdate = true;
 }
-drawGate();
 
 /** Videowand hinter dem Ziel: Punkte in Echtzeit */
 const wallCanvas = document.createElement('canvas');
@@ -256,7 +252,6 @@ function drawWall(score: number) {
   ctx.fillText(s, 256, 172);
   wallTex.needsUpdate = true;
 }
-drawWall(0);
 
 export class WorldView {
   group = new THREE.Group();
@@ -266,11 +261,13 @@ export class WorldView {
   private terrainMat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
   private featMat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -4 });
   private field = new PropField();
-  private signTex = new Map<string, THREE.Texture>();
+  private signTex = new Map<string, { tex: THREE.CanvasTexture; cv: HTMLCanvasElement; kind: ModuleKind }>();
   private hub: THREE.Group;
   private arena: THREE.Group | null = null;
   /** Bauschritte des Stadions: einer pro Bild */
   private jobs: (() => void)[] = [];
+  /** Teile außerhalb des Bildes: erst nach dem Laden, eines pro Bild */
+  private lazy: (() => void)[] = [];
   private crowd: { im: THREE.InstancedMesh; s: number; n: number; geo: [THREE.BufferGeometry, THREE.BufferGeometry] }[] = [];
   private cones: THREE.InstancedMesh | null = null;
   private chairs: THREE.InstancedMesh;
@@ -381,7 +378,7 @@ export class WorldView {
     this.feats.clear();
     this.secObjs.clear();
     this.tops.clear();
-    this.jobs.length = 0;
+    this.jobs.length = this.lazy.length = 0;
     this.work = null;
     if (this.arena) this.disposeGroup(this.arena);
     this.arena = this.cones = null;
@@ -467,7 +464,9 @@ export class WorldView {
       if (j) j();
       else if ((this.idle || dt > 0) && (this.warmT -= dt || 1 / 60) <= 0) {
         this.warmT = this.idle ? 0.03 : 0.2;
-        this.field.prewarm();
+        const l = this.lazy.shift();
+        if (l) l();
+        else this.field.prewarm();
       }
     }
   }
@@ -804,12 +803,22 @@ export class WorldView {
   }
 
   private signTexture(label: string, kind: ModuleKind) {
-    let tex = this.signTex.get(label);
-    if (tex) return tex;
+    const have = this.signTex.get(label);
+    if (have) return have.tex;
     const cv = document.createElement('canvas');
     cv.width = 512;
     cv.height = 124;
+    this.drawSign(cv, label, kind);
+    const tex = new THREE.CanvasTexture(cv);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.anisotropy = 4;
+    this.signTex.set(label, { tex, cv, kind });
+    return tex;
+  }
+
+  private drawSign(cv: HTMLCanvasElement, label: string, kind: ModuleKind) {
     const ctx = cv.getContext('2d')!;
+    ctx.clearRect(0, 0, 512, 124);
     // Pistenschild: weißer Rand, navy Fläche, Schwierigkeits-Symbol links
     ctx.fillStyle = '#ffffff';
     ctx.beginPath();
@@ -854,11 +863,6 @@ export class WorldView {
     ctx.textBaseline = 'middle';
     ctx.fillStyle = '#ffffff';
     ctx.fillText(label, 118, 64);
-    tex = new THREE.CanvasTexture(cv);
-    tex.colorSpace = THREE.SRGBColorSpace;
-    tex.anisotropy = 4;
-    this.signTex.set(label, tex);
-    return tex;
   }
 
   /** Nach dem Laden der Schrift die Schilder neu zeichnen. */
@@ -868,10 +872,10 @@ export class WorldView {
     drawLed();
     drawGate();
     drawWall(this.wallShown);
-    for (const t of this.signTex.values()) t.dispose();
-    this.signTex.clear();
-    for (const g of this.secObjs.values()) this.disposeGroup(g);
-    this.secObjs.clear();
+    for (const [label, s] of this.signTex) {
+      this.drawSign(s.cv, label, s.kind);
+      s.tex.needsUpdate = true;
+    }
   }
 
   // ---------------------------------------------------------------- Stadion
@@ -1034,22 +1038,28 @@ export class WorldView {
     g.add(banner);
     // Beachflags, Shop, Boards, Kisten, Feuerschale, Gipfelzeichen, Wegweiser
     ([[-19, -4, C.pink, C.white], [-22.5, -7, C.cyan, C.navy], [19, -4, C.yellow, C.navy], [22.5, -7, C.pink, C.white]] as const).forEach(([x, z, a, b]) => put(HUB.beachFlag(a, b), x, z, x > 0 ? 0.3 : Math.PI - 0.3));
-    put([HUB.proShop()], -18, -25, 0.35, 0.05);
-    put(HUB.boardRack(), -11.2, -20.5, 0.3);
     put(HUB.crate(2.2, 0x4aa8ff), 15, -22, 0.3);
     put(HUB.crate(1.8, C.orange), 17.7, -21.3, -0.2);
     put(HUB.crate(1.55, C.yellow), 16.1, -21.8, 0.7, 2.2);
     put(HUB.firepit(), 11.5, -11.5);
-    put(HUB.summitMast(), -33, -8, 0.4);
     put([signpost()], -12.5, 0.5, 0.2);
     // Bergstation und Seile
     const wh = this.towerTop(-1, new THREE.Vector3());
     for (const q of station(WHEEL_H, 1)) p.push(at(q, wh.x, wh.y - WHEEL_H - 0.45, wh.z));
     const mesh = WorldView.mesh(p);
     g.add(mesh);
-    const lo = this.ropes(), v = this.towerTop(this.liftN + 1, new THREE.Vector3());
-    for (const q of station(WHEEL_H, -1)) lo.push(at(q, v.x, v.y - WHEEL_H - 0.45, v.z));
-    g.add(WorldView.mesh(lo, false));
+    g.add(WorldView.mesh(this.ropes(), false));
+    // was beim Laden niemand sieht (hinter der Kamera, Talstation), entsteht erst in den Bildern danach
+    const later = (q: Geo[], shadow = true) => g.add(WorldView.mesh(q, shadow));
+    const put2 = (gs: Geo[], x: number, z: number, ry: number, dy = 0) => gs.map((q) => at(q, x, gy(x, z) + dy, z, 0, ry, 0));
+    this.lazy.push(
+      () => later(put2([HUB.proShop()], -18, -25, 0.35, 0.05)),
+      () => later([...put2(HUB.boardRack(), -11.2, -20.5, 0.3), ...put2(HUB.summitMast(), -33, -8, 0.4)]),
+      () => {
+        const v = this.towerTop(this.liftN + 1, new THREE.Vector3());
+        later(station(WHEEL_H, -1).map((q) => at(q, v.x, v.y - WHEEL_H - 0.45, v.z)), false);
+      },
+    );
     return g;
   }
 }
