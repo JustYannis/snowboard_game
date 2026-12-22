@@ -131,7 +131,7 @@ export function buildSky(scene: THREE.Scene, lite: boolean): Sky {
   };
   const far = new THREE.Group();
   scene.add(far);
-  const r2 = new THREE.Mesh(ridgeRing(rand, 690, 130, 285), mtn(0.52, 0.5)), r1 = new THREE.Mesh(ridgeRing(rand, 480, 60, 160), mtn(0.58, 0.16));
+  const r2 = new THREE.Mesh(ridgeRing(rand, 690, 130, 285), mtn(0.34, 0.46)), r1 = new THREE.Mesh(ridgeRing(rand, 480, 60, 160), mtn(0.36, 0.14));
   r2.rotation.y = 1.3;
   r2.renderOrder = -9;
   r1.renderOrder = -8;

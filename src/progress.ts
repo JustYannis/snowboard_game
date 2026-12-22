@@ -79,7 +79,7 @@ export function missionText(m: Mission) {
     case 'spins': return `Land ${t} spins of 720 or more`;
     case 'flips': return `Land ${t} flips`;
     case 'flakes': return `Collect ${t} snowflakes`;
-    case 'fire': return `Go on fire ${t} times`;
+    case 'fire': return t === '1' ? 'Go on fire once' : `Go on fire ${t} times`;
     case 'goals': return `Complete ${t} run goals`;
     case 'pipeAirs': return `Boost ${t} halfpipe airs`;
     case 'perfect': return `Land ${t} perfect tricks`;

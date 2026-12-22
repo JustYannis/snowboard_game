@@ -23,7 +23,7 @@ interface Pose {
 
 const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
 const POSES: Record<string, Pose> = {
-  stand: { hipY: 0.7, hipX: 0.02, pitch: 0.08, twist: 0.35, roll: 0, handF: V(-0.12, 0.42, 0.3), handB: V(0.02, 0.42, -0.3) },
+  stand: { hipY: 0.6, hipX: 0.02, pitch: 0.2, twist: 0.5, roll: 0, handF: V(-0.3, 0.7, 0.46), handB: V(0.0, 0.62, -0.46) },
   ride: { hipY: 0.6, hipX: 0.03, pitch: 0.3, twist: 0.55, roll: 0, handF: V(-0.32, 0.72, 0.52), handB: V(0.02, 0.6, -0.5) },
   crouch: { hipY: 0.44, hipX: 0.0, pitch: 0.62, twist: 0.45, roll: 0, handF: V(-0.42, 0.45, 0.38), handB: V(-0.2, 0.42, -0.38) },
   air: { hipY: 0.5, hipX: 0.02, pitch: 0.35, twist: 0.4, roll: 0, handF: V(-0.32, 0.88, 0.6), handB: V(0.12, 0.84, -0.58) },
@@ -55,6 +55,12 @@ function lerpPose(out: Pose, a: Pose, b: Pose, t: number) {
   out.handF.lerpVectors(a.handF, b.handF, t);
   out.handB.lerpVectors(a.handB, b.handB, t);
 }
+/** Startmenü: Hand in der Hüfte, winken, jubeln */
+const SHOW: Record<'cool' | 'wave' | 'cheer', Pose> = {
+  cool: { hipY: 0.74, hipX: 0.03, pitch: -0.04, twist: 0.3, roll: 0, handF: V(-0.17, 0.92, 0.35), handB: V(-0.1, 0.9, -0.33) },
+  wave: { hipY: 0.74, hipX: 0.03, pitch: -0.02, twist: 0.34, roll: -0.1, handF: V(-0.16, 1.62, 0.6), handB: V(-0.12, 0.89, -0.3) },
+  cheer: { hipY: 0.77, hipX: 0.02, pitch: -0.05, twist: 0.36, roll: 0, handF: V(-0.12, 1.66, 0.52), handB: V(0.0, 1.66, -0.52) },
+};
 const newPose = (): Pose => ({ hipY: 0, hipX: 0, pitch: 0, twist: 0, roll: 0, handF: new THREE.Vector3(), handB: new THREE.Vector3() });
 
 const tIk = new THREE.Vector3(), tDir = new THREE.Vector3();
@@ -93,29 +99,47 @@ inkMat.onBeforeCompile = (sh) => {
   sh.vertexShader = sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>\n  transformed += normalize(normal) * ${OUTLINE.toFixed(4)};`);
 };
 inkMat.customProgramCacheKey = () => 'rider-ink';
+/** Startmenü: weiches Licht wie im gerenderten Bild, ohne Umriss, mit einem Hauch Himmel an den Rändern */
+const soften = (m: THREE.MeshLambertMaterial) => {
+  m.onBeforeCompile = (sh) => {
+    sh.fragmentShader = sh.fragmentShader.replace('#include <opaque_fragment>', `float rim = pow(1.0 - saturate(dot(normalize(vViewPosition), normalize(vNormal))), 3.0);
+  outgoingLight += (diffuseColor.rgb * 0.6 + 0.14) * vec3(0.92, 0.86, 1.0) * rim * (0.45 + 0.55 * saturate(vNormal.y + 0.4));
+  #include <opaque_fragment>`);
+  };
+  m.customProgramCacheKey = () => 'rider-soft';
+  return m;
+};
+const softMat = soften(new THREE.MeshLambertMaterial({ vertexColors: true }));
 
 /** Spiegelglas der Brille: fester Verlauf, unabhängig vom Licht. */
 function lensTexture() {
   const cv = document.createElement('canvas');
-  cv.width = 8;
+  cv.width = 128;
   cv.height = 64;
   const ctx = cv.getContext('2d')!;
-  const g = ctx.createLinearGradient(0, 0, 0, 64);
-  g.addColorStop(0, '#ffe680');
-  g.addColorStop(0.35, '#ff8a1f');
-  g.addColorStop(0.7, '#ff3d7a');
-  g.addColorStop(1, '#5a2bd6');
+  const g = ctx.createLinearGradient(0, 0, 40, 64);
+  g.addColorStop(0, '#35e0ff');
+  g.addColorStop(0.35, '#3f7bff');
+  g.addColorStop(0.68, '#a63dff');
+  g.addColorStop(1, '#ff4fa0');
   ctx.fillStyle = g;
-  ctx.fillRect(0, 0, 8, 64);
-  ctx.fillStyle = 'rgba(255,255,255,0.55)';
-  ctx.fillRect(0, 14, 8, 5);
+  ctx.fillRect(0, 0, 128, 64);
+  ctx.fillStyle = 'rgba(255,255,255,0.75)';
+  for (const [x, w] of [[24, 15], [46, 6]]) {
+    ctx.beginPath();
+    ctx.moveTo(x + 14, 0);
+    ctx.lineTo(x + 14 + w, 0);
+    ctx.lineTo(x + w - 14, 64);
+    ctx.lineTo(x - 14, 64);
+    ctx.fill();
+  }
   const t = new THREE.CanvasTexture(cv);
   t.colorSpace = THREE.SRGBColorSpace;
   return t;
 }
 
-type Slot = 'jacket' | 'pants' | 'helmet' | 'goggles' | 'trim' | 'skin' | 'boot' | 'edge' | 'sole' | 'hair' | 'eye' | 'cheek';
-const SLOTS: Slot[] = ['jacket', 'pants', 'helmet', 'goggles', 'trim', 'skin', 'boot', 'edge', 'sole', 'hair', 'eye', 'cheek'];
+type Slot = 'jacket' | 'pants' | 'helmet' | 'goggles' | 'trim' | 'skin' | 'boot' | 'edge' | 'sole' | 'hair' | 'eye' | 'cheek' | 'mouth';
+const SLOTS: Slot[] = ['jacket', 'pants', 'helmet', 'goggles', 'trim', 'skin', 'boot', 'edge', 'sole', 'hair', 'eye', 'cheek', 'mouth'];
 
 /** Wie der Fahrer aussieht: Kopfgröße, Kopfbedeckung, Gesicht, Schnitt der Kleidung. */
 export type LookId = 'pro' | 'beanie' | 'hood' | 'cap' | 'critter';
@@ -126,7 +150,7 @@ interface Look {
   gog: 'face' | 'up' | 'shades';
   gaiter: boolean; // Halstuch über dem Kinn
   scarf: boolean; // Schal mit wehenden Enden
-  puffer: boolean; // Steppjacke mit Wülsten
+  puffer: boolean; // Steppjacke mit Wülsten: Körper, Ärmel und Hose
   bag: number; // Hosenweite
   bulk: number; // Jackenweite
   hem: number; // Jacke länger
@@ -135,7 +159,7 @@ interface Look {
 }
 export const LOOKS: Record<LookId, Look> = {
   pro: { head: 1.18, wear: 'helmet', face: false, gog: 'face', gaiter: true, scarf: false, puffer: true, bag: 1.12, bulk: 1.06, hem: 0.02, hair: 0x3a2618, mitt: 1.2 },
-  beanie: { head: 1.32, wear: 'beanie', face: true, gog: 'up', gaiter: false, scarf: false, puffer: false, bag: 1.22, bulk: 1.1, hem: 0.07, hair: 0x6b3f22, mitt: 1.25 },
+  beanie: { head: 1.54, wear: 'beanie', face: true, gog: 'up', gaiter: false, scarf: true, puffer: true, bag: 1.18, bulk: 1.02, hem: 0.0, hair: 0x6b3f22, mitt: 1.32 },
   hood: { head: 1.22, wear: 'hood', face: false, gog: 'face', gaiter: true, scarf: false, puffer: false, bag: 1.3, bulk: 1.16, hem: 0.12, hair: 0x3a2618, mitt: 1.2 },
   cap: { head: 1.28, wear: 'cap', face: true, gog: 'shades', gaiter: false, scarf: false, puffer: false, bag: 1.25, bulk: 1.1, hem: 0.08, hair: 0x2b1d14, mitt: 1.2 },
   critter: { head: 1.36, wear: 'ears', face: true, gog: 'up', gaiter: false, scarf: true, puffer: true, bag: 1.15, bulk: 1.08, hem: 0.03, hair: 0x3a2618, mitt: 1.3 },
@@ -156,9 +180,70 @@ function at(g: THREE.BufferGeometry, x = 0, y = 0, z = 0, sx = 1, sy = 1, sz = 1
 const sph = (r: number, w = 12, h = 9) => new THREE.SphereGeometry(r, w, h);
 const cyl = (rTop: number, rBot: number, h: number, n = 10, open = false) => new THREE.CylinderGeometry(rTop, rBot, h, n, 1, open);
 
+/** Wülste wie bei einer Daunenjacke: Drehkörper von y = 0 bis y = len, n Kammern, Radius von r0 nach r1 */
+function quilt(len: number, r0: number, r1: number, n: number, puff: number, seg = 10, cap = false, from = 0, arc = Math.PI * 2) {
+  const pts: THREE.Vector2[] = [];
+  const k = 4;
+  for (let i = 0; i <= n * k; i++) {
+    const f = i / (n * k);
+    pts.push(new THREE.Vector2(r0 + (r1 - r0) * f - puff * (1 - Math.sin(((i % k) / k) * Math.PI)), len * f));
+  }
+  if (cap) pts.push(new THREE.Vector2(0, len));
+  return new THREE.LatheGeometry(pts, seg, from, arc);
+}
+/** Flache Form (z, y) auf die Gesichtskugel legen; hoch = Abstand zur Haut */
+const FACE = 0.135, FX = -0.012, FY = -0.02;
+function onFace(s: THREE.Shape, lift: number) {
+  const g = new THREE.ShapeGeometry(s, 10).toNonIndexed();
+  const p = g.attributes.position as THREE.BufferAttribute, n = g.attributes.normal as THREE.BufferAttribute;
+  for (let i = 0; i < p.count; i++) {
+    const z = p.getX(i), y = p.getY(i), r = FACE + lift;
+    const x = -Math.sqrt(Math.max(1e-4, r * r - (y - FY) ** 2 - z * z));
+    p.setXYZ(i, x + FX, y, z);
+    n.setXYZ(i, x / r, (y - FY) / r, z / r);
+  }
+  return g;
+}
+
+/** Skibrille: gewölbtes Kissen mit runden Ecken und Nasenausschnitt, um den Kopf gebogen (Radius R, Dicke T) */
+function goggle(w: number, h: number, R: number, T: number, back = false) {
+  const N = 22, M = 9, pos: number[] = [], uv: number[] = [], idx: number[] = [];
+  for (let i = 0; i <= N; i++) {
+    const u = Math.sin(((i / N) * 2 - 1) * Math.PI * 0.5), x = u * w; // an den Enden dichter
+    const top = h * Math.pow(Math.max(0, 1 - Math.pow(Math.abs(u), 5)), 0.42);
+    const bot = -top + 0.42 * h * Math.exp(-((x / 0.021) ** 2));
+    for (let k = 0; k <= M; k++) {
+      const v = Math.sin(((k / M) * 2 - 1) * Math.PI * 0.5), y = bot + (top - bot) * (v * 0.5 + 0.5);
+      const e = Math.max(Math.abs(v), Math.abs(u)), d = R + T * Math.pow(Math.max(0, 1 - Math.pow(e, 9)), 0.4), a = x / R;
+      pos.push(-Math.cos(a) * d, y, Math.sin(a) * d);
+      uv.push(0.5 + u / 2, 0.5 + y / (2 * h));
+      if (i < N && k < M) {
+        const q = i * (M + 1) + k, n = q + M + 1;
+        idx.push(q, n, q + 1, n, n + 1, q + 1);
+      }
+    }
+  }
+  if (back) {
+    const c = pos.length / 3, n = idx.length;
+    for (let i = 0; i < c; i++) {
+      const x = pos[i * 3], z = pos[i * 3 + 2], s = (R - 0.004) / Math.hypot(x, z);
+      pos.push(x * s, pos[i * 3 + 1], z * s);
+      uv.push(0, 0);
+    }
+    for (let i = 0; i < n; i += 3) idx.push(c + idx[i], c + idx[i + 2], c + idx[i + 1]);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  g.setIndex(idx);
+  g.computeVertexNormals();
+  return g;
+}
+
 /** Ein starrer Körperteil: ein Mesh, Farben je Slot, plus Umriss-Hülle. */
 class Body {
   mesh: THREE.Mesh;
+  ink: THREE.Mesh | null = null;
   private ranges: { slot: Slot; start: number; count: number }[] = [];
 
   constructor(parts: PartDef[], outline = true) {
@@ -185,7 +270,7 @@ class Body {
       hull.computeVertexNormals();
       const ink = new THREE.Mesh(hull, inkMat);
       ink.raycast = () => {};
-      this.mesh.add(ink);
+      this.mesh.add((this.ink = ink));
     }
   }
 
@@ -200,9 +285,9 @@ class Body {
 }
 
 /** Glied von y = 0 bis y = len, damit es per aim() zwischen zwei Gelenke gelegt werden kann. */
-function limb(len: number, r0: number, r1: number, slot: Slot, extra: PartDef[] = []) {
-  const g = cyl(r1, r0, len, 10);
-  g.translate(0, len / 2, 0);
+function limb(len: number, r0: number, r1: number, slot: Slot, extra: PartDef[] = [], puffs = 0) {
+  const g = puffs ? quilt(len, r0, r1, puffs, 0.012) : cyl(r1, r0, len, 10);
+  if (!puffs) g.translate(0, len / 2, 0);
   return new Body([[g, slot], ...extra]);
 }
 
@@ -231,6 +316,10 @@ export class RiderRig {
   private tmpPose = newPose();
   private t = 0;
   private boardTex: THREE.Texture | null = null;
+  private boardInk: THREE.Mesh;
+  private boardMats: THREE.Material[];
+  private softBoard: THREE.MeshLambertMaterial[] | null = null;
+  private isSoft = false;
   private deckMat: THREE.MeshToonMaterial;
   private edgeMat: THREE.MeshToonMaterial;
   // Arbeitsvektoren für apply()
@@ -240,6 +329,12 @@ export class RiderRig {
   wobble = 0;
   celebrate = 0;
   squash = 0;
+  /** Startmenü: Sprunghöhe (0–1) und Drehung, die Bühne hebt und dreht damit die Figur */
+  hop = 0;
+  spin = 0;
+  private showT = 1.2;
+  private tilt = 0;
+  private nod = 0;
 
   constructor(look: LookId = defaultLook) {
     this.root.add(this.inner);
@@ -252,13 +347,16 @@ export class RiderRig {
     };
 
     // Board mit aufgebogener Nose und Tail
-    const bg = new THREE.BoxGeometry(0.29, 0.03, 1.5, 1, 1, 16);
-    const p = bg.attributes.position as THREE.BufferAttribute;
+    const bg = new THREE.BoxGeometry(0.29, 0.03, 1.5, 1, 1, 26);
+    const p = bg.attributes.position as THREE.BufferAttribute, buv = bg.attributes.uv as THREE.BufferAttribute;
     for (let i = 0; i < p.count; i++) {
-      const z = p.getZ(i);
-      const az = Math.abs(z);
-      if (az > 0.58) p.setY(i, p.getY(i) + (az - 0.58) ** 2 * 1.5);
-      if (az > 0.66) p.setX(i, p.getX(i) * (1 - ((az - 0.66) / 0.09) ** 2 * 0.35));
+      // an den Enden dichter geteilt, damit die Spitzen rund sind; das Bild auf dem Board bleibt unverzerrt
+      const f = Math.abs(p.getZ(i)) / 0.75, az = 0.75 * (1 - (1 - f) ** 1.7), sg = Math.sign(p.getZ(i));
+      const w = az > 0.6 ? Math.sqrt(Math.max(0.03, 1 - ((az - 0.6) / 0.151) ** 2.4)) : 1;
+      if (Math.abs(bg.attributes.normal.getY(i)) > 0.5) buv.setXY(i, 0.5 + (buv.getX(i) - 0.5) * w, 0.5 + Math.sign(buv.getY(i) - 0.5) * (az / 1.5));
+      p.setZ(i, sg * az);
+      p.setX(i, p.getX(i) * w);
+      if (az > 0.56) p.setY(i, p.getY(i) + (az - 0.56) ** 2 * 1.7);
     }
     bg.computeVertexNormals();
     this.edgeMat = new THREE.MeshToonMaterial({ color: 0x1c2029, gradientMap: GRAD });
@@ -272,7 +370,9 @@ export class RiderRig {
     bh.deleteAttribute('uv');
     const boardHull = mergeVertices(bh, 1e-4);
     boardHull.computeVertexNormals();
-    this.boardMesh.add(new THREE.Mesh(boardHull, inkMat));
+    this.boardInk = new THREE.Mesh(boardHull, inkMat);
+    this.boardMesh.add(this.boardInk);
+    this.boardMats = this.boardMesh.material as THREE.Material[];
     this.inner.add(this.boardMesh);
 
     // Bindungen mit Highback, Boots mit Schaft
@@ -280,13 +380,13 @@ export class RiderRig {
     for (const z of [0.25, -0.25]) {
       const ry = z > 0 ? 0.15 : -0.15;
       feet.push([at(new THREE.BoxGeometry(0.27, 0.025, 0.15), 0, 0.048, z, 1, 1, 1, 0, ry), 'edge']);
-      feet.push([at(new THREE.BoxGeometry(0.03, 0.2, 0.14), 0.115, 0.15, z, 1, 1, 1, 0, ry, 0.22), 'edge']);
-      feet.push([at(sph(1, 12, 8), -0.015, 0.11, z, 0.145, 0.075, 0.078, 0, ry), 'boot']);
-      feet.push([at(cyl(0.068, 0.075, 0.13, 10), 0.02, 0.18, z, 1, 1, 1, 0, ry), 'boot']);
-      feet.push([at(new THREE.BoxGeometry(0.29, 0.022, 0.13), -0.01, 0.068, z, 1, 1, 1, 0, ry), 'sole']);
+      feet.push([at(sph(1, 10, 8), 0.115, 0.145, z, 0.024, 0.125, 0.078, 0, ry, -0.2), 'edge']);
+      feet.push([at(sph(1, 12, 8), -0.035, 0.115, z, 0.175, 0.09, 0.098, 0, ry), 'boot']);
+      feet.push([at(cyl(0.078, 0.084, 0.13, 10), 0.02, 0.18, z, 1, 1, 1, 0, ry), 'boot']);
+      feet.push([at(sph(1, 14, 8), -0.035, 0.074, z, 0.186, 0.034, 0.104, 0, ry), 'sole']);
       // Ratschen-Riemen über dem Fuß
-      feet.push([at(new THREE.BoxGeometry(0.06, 0.025, 0.165), -0.04, 0.165, z, 1, 1, 1, 0, ry, 0.5), 'edge']);
-      feet.push([at(new THREE.BoxGeometry(0.06, 0.025, 0.165), -0.1, 0.13, z, 1, 1, 1, 0, ry, 0.3), 'edge']);
+      feet.push([at(new THREE.BoxGeometry(0.055, 0.03, 0.2), -0.075, 0.183, z, 1, 1, 1, 0, ry, 0.42), 'trim']);
+      feet.push([at(new THREE.BoxGeometry(0.055, 0.03, 0.19), -0.15, 0.15, z, 1, 1, 1, 0, ry, 0.62), 'trim']);
     }
     add(new Body(feet));
 
@@ -295,14 +395,14 @@ export class RiderRig {
     // Beine: weite Hose, unten über den Boots ausgestellt; Knie sitzt am Ende des Oberschenkels
     const bg2 = L.bag;
     const knee = (): PartDef => [at(sph(0.094 * bg2, 10, 8), 0, 0.36, 0), 'pants'];
-    this.thighF = add(limb(0.36, 0.1 * bg2, 0.092 * bg2, 'pants', [knee()]));
-    this.thighB = add(limb(0.36, 0.1 * bg2, 0.092 * bg2, 'pants', [knee()]));
-    this.shinF = add(limb(0.36, 0.09 * bg2, 0.118 * bg2, 'pants'));
-    this.shinB = add(limb(0.36, 0.09 * bg2, 0.118 * bg2, 'pants'));
+    this.thighF = add(limb(0.36, 0.078 * bg2, 0.094 * bg2, 'pants', [knee()]));
+    this.thighB = add(limb(0.36, 0.078 * bg2, 0.094 * bg2, 'pants', [knee()]));
+    this.shinF = add(limb(0.36, 0.094 * bg2, 0.122 * bg2, 'pants', [], L.puffer ? 2 : 0));
+    this.shinB = add(limb(0.36, 0.094 * bg2, 0.122 * bg2, 'pants', [], L.puffer ? 2 : 0));
 
     // Becken
     this.inner.add(this.pelvis);
-    add(new Body([[at(sph(1, 12, 8), 0, -0.01, 0, 0.15 * bg2, 0.13, 0.2 * bg2), 'pants']]), this.pelvis);
+    add(new Body([[at(sph(1, 12, 8), 0.01, -0.03, 0, 0.14 * bg2, 0.12, 0.185 * bg2), 'pants']]), this.pelvis);
 
     // Oberkörper: weite Jacke mit Bund, Bruststreifen, Kapuze und Halstuch
     const hm = L.hem;
@@ -310,45 +410,67 @@ export class RiderRig {
       .map((v) => new THREE.Vector2(v.x, v.y));
     const JX = 0.84 * L.bulk, JZ = 1.12 * L.bulk;
     const torsoParts: PartDef[] = [
-      [at(new THREE.LatheGeometry(prof, 14), 0, 0, 0, JX, 1, JZ), 'jacket'],
-      [at(cyl(0.226, 0.224, 0.055, 14, true), 0, -0.095 - hm, 0, JX, 1, JZ), 'trim'],
-      [at(sph(0.13, 10, 8), 0.13, 0.43, 0, 0.85, 0.72, 1.15), 'jacket'],
-      [at(sph(0.078, 10, 8), 0, 0.43, 0.19 * L.bulk), 'jacket'],
-      [at(sph(0.078, 10, 8), 0, 0.43, -0.19 * L.bulk), 'jacket'],
-      [at(cyl(0.088, 0.1, 0.12, 12), -0.005, 0.53, 0), 'trim'],
+      [at(quilt(0.07, 0.222, 0.216, 1, 0.014, 18), -0.012, -0.135 - hm, 0, JX * 1.24, 1, JZ * 1.05), 'trim'],
+      [at(sph(0.14, 10, 8), 0.13, 0.43, 0, 0.85, 0.74, 1.15), 'jacket'],
     ];
     if (L.puffer) {
-      // Steppjacke: Wülste rund um den Körper
-      for (const [y, r] of [[-0.02, 0.222], [0.1, 0.22], [0.24, 0.21], [0.35, 0.19]]) {
-        torsoParts.push([at(new THREE.TorusGeometry(r, 0.026, 6, 18), 0, y, 0, JX, JZ, 1, Math.PI / 2), 'jacket']);
+      // Steppjacke: vier Kammern mit Reißverschluss, Gurt in der Kontrastfarbe, runde Schultern
+      const y0 = -0.12 - hm, step = (0.42 - y0) / 4, R = [0.232, 0.218, 0.22, 0.222, 0.15];
+      const row = (i: number, more: number, from = 0, len = Math.PI * 2) => quilt(step, R[i] + more, R[i + 1] + more, 1, 0.024, len < 1 ? 2 : 18, false, from, len);
+      for (let i = 0; i < 4; i++) {
+        torsoParts.push([at(row(i, 0), 0, y0 + step * i, 0, JX, 1, JZ), 'jacket']);
+        if (i < 3) torsoParts.push([at(row(i, 0.006, -Math.PI / 2 - 0.045, 0.09), 0, y0 + step * i, 0, JX, 1, JZ), 'sole']);
       }
+      torsoParts.push([at(sph(1, 14, 8), 0, 0.4, 0, 0.2 * JX, 0.11, 0.2 * JZ), 'jacket']);
+      const stripe = [0.2, 0.216, 0.221, 0.221, 0.216, 0.2].map((r, i) => new THREE.Vector2(r, (i - 2.5) * 0.012));
+      torsoParts.push([at(new THREE.LatheGeometry(stripe, 20), 0, y0 + step * 2, 0, JX * 1.03, 1, JZ * 1.03), 'trim']);
+      for (const s of [1, -1]) torsoParts.push([at(sph(0.096, 10, 8), 0, 0.415, s * 0.178 * L.bulk), 'jacket']);
     } else {
+      torsoParts.push([at(new THREE.LatheGeometry(prof, 14), 0, 0, 0, JX, 1, JZ), 'jacket']);
+      for (const s of [1, -1]) torsoParts.push([at(sph(0.078, 10, 8), 0, 0.43, s * 0.19 * L.bulk), 'jacket']);
       torsoParts.push([at(cyl(0.217, 0.221, 0.07, 14, true), 0, 0.17, 0, JX, 1, JZ), 'trim']);
     }
-    if (L.scarf) torsoParts.push([at(new THREE.TorusGeometry(0.105, 0.045, 8, 16), -0.005, 0.5, 0, 1, 1, 1, Math.PI / 2), 'trim']);
+    torsoParts.push([at(cyl(0.088, 0.1, 0.12, 12), -0.005, 0.53, 0), 'trim']);
+    if (L.scarf) torsoParts.push([at(new THREE.TorusGeometry(0.112, 0.052, 8, 16), -0.012, 0.485, 0, 1.08, 1.1, 1, Math.PI / 2, 0.12), 'trim']);
     add(new Body(torsoParts), this.torso);
     this.inner.add(this.torso);
     if (L.scarf) {
       // Schalenden hängen hinten und wehen im Fahrtwind
-      for (const z of [0.05, -0.04]) {
-        const g = new THREE.BoxGeometry(0.035, 0.26, 0.075);
-        g.translate(0, -0.13, 0);
-        const tail = add(new Body([[g, 'trim']]), this.torso);
-        tail.mesh.position.set(0.12, 0.5, z);
+      for (const z of [0.055, -0.045]) {
+        const l = z > 0 ? 0.56 : 0.42;
+        const g = new THREE.BoxGeometry(0.03, l, 0.095, 1, 5, 1).translate(0, -l / 2, 0);
+        const q = g.attributes.position as THREE.BufferAttribute;
+        for (let i = 0; i < q.count; i++) {
+          const f = -q.getY(i) / l;
+          q.setX(i, q.getX(i) + Math.sin(f * 5) * 0.028);
+          q.setZ(i, q.getZ(i) * (0.72 + f * 0.5));
+        }
+        g.computeVertexNormals();
+        const band = at(g.clone(), 0, -l * 0.7, 0, 1.12, 0.14, 1.04), band2 = at(g.clone(), 0.012, -l * 0.5, 0, 1.12, 0.07, 0.98);
+        const tail = add(new Body([[g, 'trim'], [band, 'sole'], [band2, 'sole']]), this.torso);
+        tail.mesh.position.set(0.1, 0.53, z);
         this.scarf.push(tail.mesh);
       }
     }
 
     // Kopf
-    const headParts: PartDef[] = [[at(sph(0.135, 14, 10), -0.012, -0.02, 0), 'skin']];
+    const headParts: PartDef[] = [[at(sph(0.135, 20, 14), -0.012, -0.02, 0), 'skin']];
     const hemi = (r: number) => new THREE.SphereGeometry(r, 18, 10, 0, Math.PI * 2, 0, Math.PI / 2);
     if (L.wear === 'helmet') {
       headParts.push([at(new THREE.SphereGeometry(0.168, 16, 10, 0, Math.PI * 2, 0, Math.PI * 0.58), 0.01, -0.005, 0, 1.05, 1, 1), 'helmet']);
       headParts.push([at(new THREE.BoxGeometry(0.24, 0.035, 0.06), 0.02, 0.16, 0, 1, 1, 1, 0, 0, -0.1), 'trim']);
     } else if (L.wear === 'beanie' || L.wear === 'ears') {
-      headParts.push([at(hemi(0.152), -0.005, 0.015, 0, 1, 1.12, 1), 'helmet']);
-      headParts.push([at(cyl(0.158, 0.16, 0.055, 18), -0.005, 0.03, 0), 'trim']);
-      if (L.wear === 'beanie') headParts.push([at(sph(0.058, 10, 8), 0.005, 0.2, 0), 'trim']);
+      const brim = [0.146, 0.164, 0.171, 0.171, 0.163, 0.146].map((r, i) => new THREE.Vector2(r, i * 0.0135));
+      headParts.push([at(hemi(0.154), 0, 0.035, 0, 1, 1.12, 1), 'helmet']);
+      headParts.push([at(new THREE.LatheGeometry(brim, 20), -0.003, 0.014, 0, 1, 1, 1, 0, 0, -0.05), 'trim']);
+      if (L.wear === 'beanie') {
+        // Bommel aus kleinen Büscheln
+        headParts.push([at(sph(0.06, 10, 8), 0.02, 0.236, 0), 'sole']);
+        for (let i = 0; i < 16; i++) {
+          const y = 1 - ((i + 0.5) / 16) * 2, r = Math.sqrt(1 - y * y), a = i * 2.4;
+          headParts.push([at(sph(0.023, 6, 5), 0.02 + Math.cos(a) * r * 0.052, 0.236 + y * 0.052, Math.sin(a) * r * 0.052), 'sole']);
+        }
+      }
       else {
         for (const z of [0.1, -0.1]) {
           headParts.push([at(sph(1, 10, 8), 0.0, 0.17, z, 0.032, 0.07, 0.058, Math.sign(z) * 0.4), 'helmet']);
@@ -359,6 +481,8 @@ export class RiderRig {
       headParts.push([at(sph(1, 10, 8), 0.07, -0.035, 0.1, 0.075, 0.07, 0.05), 'hair']);
       headParts.push([at(sph(1, 10, 8), 0.07, -0.035, -0.1, 0.075, 0.07, 0.05), 'hair']);
       headParts.push([at(sph(1, 10, 8), 0.115, -0.05, 0, 0.06, 0.09, 0.11), 'hair']);
+      for (const s of [1, -1]) headParts.push([at(sph(1, 8, 6), -0.03, -0.022, s * 0.122, 0.04, 0.056, 0.022, 0, 0, 0.3), 'hair']);
+      if (L.wear === 'beanie') for (const [z, r, a] of [[0.066, 0.034, 0.5], [0.03, 0.036, 0.25], [-0.012, 0.03, -0.1]]) headParts.push([at(sph(1, 8, 6), -0.139 + Math.abs(z) * 0.42, 0.006, z, 0.016, r, 0.024, a), 'hair']);
     } else if (L.wear === 'cap') {
       headParts.push([at(hemi(0.152), 0, 0.0, 0, 1, 0.85, 1), 'helmet']);
       headParts.push([at(new THREE.BoxGeometry(0.16, 0.014, 0.17), 0.2, 0.008, 0, 1, 1, 1, 0, 0, -0.18), 'trim']);
@@ -378,16 +502,25 @@ export class RiderRig {
     if (L.face) {
       const face: PartDef[] = [];
       const shades = L.gog === 'shades';
-      for (const z of [0.048, -0.048]) {
+      const dot = (z: number, y: number, rz: number, ry: number) => new THREE.Shape().absellipse(z, y, rz, ry, 0, Math.PI * 2) as THREE.Shape;
+      for (const s of [1, -1]) {
         if (!shades) {
-          face.push([at(sph(1, 10, 8), -0.134, -0.035, z, 0.011, 0.027, 0.018), 'eye']);
-          face.push([at(sph(0.0065, 6, 5), -0.144, -0.025, z - 0.004), 'sole']);
+          // große Augen mit zwei Glanzpunkten, Brauen: eine frech hochgezogen
+          face.push([at(sph(1, 12, 10), -0.133, -0.038, s * 0.05, 0.012, 0.0365, 0.025, 0, s * -0.3), 'eye']);
+          face.push([at(sph(0.0098, 8, 6), -0.1435, -0.023, s * 0.049 + 0.007), 'sole']);
+          face.push([at(sph(0.0045, 6, 5), -0.1425, -0.05, s * 0.049 - 0.008), 'sole']);
+          face.push([at(new THREE.CapsuleGeometry(0.0062, 0.03, 3, 6), -0.1375, s > 0 ? 0.014 : 0.006, s * 0.053, 1, 1, 1, Math.PI / 2 + (s > 0 ? -0.22 : 0.12), s * -0.4), 'hair']);
         }
-        face.push([at(sph(1, 8, 6), -0.113, -0.07, z * 1.6, 0.008, 0.016, 0.024), 'cheek']);
+        face.push([onFace(dot(s * 0.083, -0.072, 0.02, 0.014), 0.0016), 'cheek']);
       }
-      const smile = new THREE.TorusGeometry(0.028, 0.0065, 4, 12, Math.PI);
-      smile.rotateZ(Math.PI);
-      face.push([at(smile, -0.129, -0.078, 0, 1, 1, 1, 0, Math.PI / 2, 0), 'eye']);
+      // offenes Lachen: Mund, Zähne, Zunge
+      const w = 0.044, top = -0.074;
+      const mouth = new THREE.Shape().moveTo(-w, top) as THREE.Shape;
+      mouth.quadraticCurveTo(0, top - 0.012, w, top).bezierCurveTo(w * 0.9, top - 0.05, -w * 0.9, top - 0.05, -w, top);
+      const teeth = new THREE.Shape().moveTo(-w * 0.9, top - 0.0015) as THREE.Shape;
+      teeth.quadraticCurveTo(0, top - 0.012, w * 0.9, top - 0.0015).lineTo(w * 0.78, top - 0.013).quadraticCurveTo(0, top - 0.023, -w * 0.78, top - 0.013).closePath();
+      face.push([onFace(mouth, 0.002), 'mouth'], [onFace(teeth, 0.0036), 'sole'], [onFace(dot(0, top - 0.0325, 0.019, 0.0062), 0.0032), 'cheek']);
+      face.push([at(sph(1, 8, 6), -0.147, -0.058, 0, 0.011, 0.011, 0.015), 'skin']);
       add(new Body(face, false), this.head);
     }
 
@@ -399,21 +532,16 @@ export class RiderRig {
       add(new Body(sh), this.head);
     } else {
       const gog = new THREE.Group();
-      add(new Body([
-        [at(new THREE.TorusGeometry(0.17, 0.02, 5, 18), 0.01, -0.012, 0, 1.05, 1, 1, Math.PI / 2), 'goggles'],
-        [at(new THREE.CylinderGeometry(0.176, 0.176, 0.098, 16, 1, true, -Math.PI / 2 - 1.08, 2.16), -0.004, -0.012, 0), 'goggles'],
-      ]), gog);
-      const lens = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.182, 0.182, 0.07, 16, 1, true, -Math.PI / 2 - 0.92, 1.84),
-        new THREE.MeshBasicMaterial({ map: lensTexture() })
-      );
-      lens.position.set(-0.004, -0.012, 0);
+      const up = L.gog === 'up', R = up ? 0.158 : 0.172;
+      // Band rund um den Kopf, Rahmen und Glas
+      const band = new THREE.CylinderGeometry(R + 0.004, R + 0.004, 0.042, 20, 1, true, -Math.PI / 2 + 0.8, Math.PI * 2 - 1.6);
+      add(new Body([[at(band), 'goggles'], [at(goggle(0.15, 0.062, R, 0.026, true)), 'edge']]), gog);
+      const lens = new THREE.Mesh(goggle(0.13, 0.047, R + 0.017, 0.015), new THREE.MeshBasicMaterial({ map: lensTexture() }));
       gog.add(lens);
-      if (L.gog === 'up') {
-        gog.position.set(0.012, 0.085, 0);
-        gog.rotation.z = -0.38;
-        gog.scale.setScalar(1.04);
-      }
+      if (up) {
+        gog.position.set(0.012, 0.108, 0);
+        gog.rotation.z = -0.2;
+      } else gog.position.set(-0.002, -0.012, 0);
       this.head.add(gog);
     }
     this.head.scale.setScalar(L.head);
@@ -422,16 +550,17 @@ export class RiderRig {
 
     // Arme: Ärmel mit Ellbogen, Bündchen am Handgelenk, Fäustlinge
     const ab = Math.sqrt(L.bulk);
-    const elbow = (): PartDef => [at(sph(0.07 * ab, 10, 8), 0, 0.27, 0), 'jacket'];
-    this.upperF = add(limb(0.27, 0.074 * ab, 0.068 * ab, 'jacket', [elbow()]));
-    this.upperB = add(limb(0.27, 0.074 * ab, 0.068 * ab, 'jacket', [elbow()]));
-    const cuff = (): PartDef => [at(cyl(0.07 * ab, 0.068 * ab, 0.05, 10), 0, 0.245, 0), 'trim'];
-    this.foreF = add(limb(0.27, 0.068 * ab, 0.062 * ab, 'jacket', [cuff()]));
-    this.foreB = add(limb(0.27, 0.068 * ab, 0.062 * ab, 'jacket', [cuff()]));
+    const elbow = (): PartDef => [at(sph((L.puffer ? 0.081 : 0.07) * ab, 10, 8), 0, 0.27, 0), 'jacket'];
+    const pf = L.puffer ? 2 : 0, ar = L.puffer ? 1.2 : 1;
+    this.upperF = add(limb(0.27, 0.076 * ab * ar, 0.07 * ab * ar, 'jacket', [elbow()], pf));
+    this.upperB = add(limb(0.27, 0.076 * ab * ar, 0.07 * ab * ar, 'jacket', [elbow()], pf));
+    const cuff = (): PartDef => [at(cyl(0.076 * ab, 0.074 * ab, 0.055, 10), 0, 0.245, 0), 'trim'];
+    this.foreF = add(limb(0.27, 0.07 * ab * ar, 0.063 * ab * ar, 'jacket', [cuff()], pf));
+    this.foreB = add(limb(0.27, 0.07 * ab * ar, 0.063 * ab * ar, 'jacket', [cuff()], pf));
     const mk = L.mitt;
     const mitt = () => new Body([
-      [at(sph(1, 10, 8), 0, 0.045 * mk, 0, 0.068 * mk, 0.088 * mk, 0.076 * mk), 'goggles'],
-      [at(sph(0.032 * mk, 8, 6), -0.035 * mk, 0.03 * mk, 0.045 * mk), 'goggles'],
+      [at(sph(1, 16, 11), 0, 0.045 * mk, 0, 0.062 * mk, 0.086 * mk, 0.072 * mk), 'goggles'],
+      [at(sph(1, 10, 8), -0.03 * mk, 0.036 * mk, 0.062 * mk, 0.026 * mk, 0.046 * mk, 0.028 * mk, 0.5), 'goggles'],
     ]);
     this.mittF = add(mitt());
     this.mittB = add(mitt());
@@ -455,7 +584,23 @@ export class RiderRig {
     c.hair.setHex(this.look.hair);
     c.eye.setHex(0x141826);
     c.cheek.setHex(0xff8f9a);
+    c.mouth.setHex(0x7d1f3c);
     for (const b of this.bodies) b.paint(c);
+  }
+
+  /** Bühne im Startmenü: weiche Schattierung statt Comic-Stufen und Umriss */
+  soft(on: boolean) {
+    if (this.isSoft === on) return;
+    this.isSoft = on;
+    for (const b of this.bodies) {
+      b.mesh.material = on ? softMat : bodyMat;
+      if (b.ink) b.ink.visible = !on;
+    }
+    this.boardInk.visible = !on;
+    if (on && !this.softBoard) this.softBoard = [soften(new THREE.MeshLambertMaterial({ color: 0x1c2029 })), soften(new THREE.MeshLambertMaterial())];
+    if (on) this.softBoard![1].map = this.boardTex;
+    const [e, d] = this.softBoard ?? [];
+    this.boardMesh.material = on ? [e, e, d, d, e, e] : this.boardMats;
   }
 
   /** Material der Board-Oberseite (Ghosts färben es in ihrer Farbe) */
@@ -468,6 +613,7 @@ export class RiderRig {
     this.boardTex = boardTexture(b);
     this.deckMat.map = this.boardTex;
     this.deckMat.needsUpdate = true;
+    if (this.softBoard) this.softBoard[1].map = this.boardTex;
   }
 
   /** Pose wählen und Glieder stellen. */
@@ -487,12 +633,16 @@ export class RiderRig {
       this.target.handF.y += sw;
       this.target.handB.y -= sw;
     }
+    this.tilt = this.nod = 0;
     if (s.mode === 'stand') {
-      // am Start: leicht atmen und wippen
-      const br = Math.sin(this.t * 1.6);
-      this.target.hipY += br * 0.012;
-      this.target.handF.y += br * 0.015;
-      this.target.handB.y += br * 0.015;
+      if (this.isSoft) this.show(dt);
+      else {
+        // am Start: leicht atmen und wippen
+        const br = Math.sin(this.t * 1.6);
+        this.target.hipY += br * 0.012;
+        this.target.handF.y += br * 0.015;
+        this.target.handB.y += br * 0.015;
+      }
     }
     if (s.mode === 'air' && s.grab && s.grabW > 0) {
       lerpPose(this.tmpPose, this.target, GRAB_POSES[s.grab], s.grabW);
@@ -518,16 +668,49 @@ export class RiderRig {
       this.target.hipY -= this.squash * 0.22;
       this.target.pitch += this.squash * 0.4;
     }
-    // Schalenden: hängen im Stand, wehen bei Tempo nach hinten
-    const wind = Math.min(1, s.speed / 14);
+    // Schalenden: hängen im Stand, wehen bei Tempo nach hinten (im Startmenü weht ein frischer Wind)
+    const wind = this.isSoft ? 1.02 : Math.min(1, s.speed / 14);
     for (let i = 0; i < this.scarf.length; i++) {
       const m = this.scarf[i];
-      m.rotation.x = 0.15 + wind * 1.05 + Math.sin(this.t * (11 + i * 3) + i) * (0.05 + wind * 0.18);
+      m.rotation.x = 0.15 + wind * 1.05 + Math.sin(this.t * (this.isSoft ? 5 : 11 + i * 3) + i) * (0.05 + wind * 0.18);
       m.rotation.z = 0.25 + wind * 0.2;
     }
-    const k = Math.min(1, dt * (s.mode === 'air' ? 16 : 11));
+    const k = Math.min(1, dt * (s.mode === 'air' || this.hop > 0 ? 16 : 11));
     lerpPose(this.pose, this.pose, this.target, k);
     this.apply();
+  }
+
+  /** Startmenü: im Takt wippen, winken und ab und zu ein 360er mit Grab, danach jubeln */
+  private show(dt: number) {
+    const t = (this.showT += dt), c = t % 12, T = this.target;
+    const b = Math.sin(t * 5.2), side = Math.sin(t * 2.6);
+    const calm = CALM.matches;
+    this.hop = this.spin = 0;
+    if (c > 2 && c < 4.4) {
+      copyPose(T, SHOW.wave);
+      T.handF.z += Math.sin(t * 12) * 0.13;
+      this.tilt = 0.14;
+    } else if (!calm && c > 7.2 && c < 7.6) copyPose(T, POSES.crouch);
+    else if (!calm && c >= 7.6 && c < 8.4) {
+      const f = (c - 7.6) / 0.8, g = Math.sin(f * Math.PI);
+      lerpPose(T, POSES.air, GRAB_POSES.melon, Math.min(1, g * 1.6));
+      this.hop = g;
+      this.spin = (f * f * (3 - 2 * f)) * Math.PI * 2;
+      if (f > 0.93) this.squash = 0.8;
+    } else if (!calm && c >= 8.7 && c < 10.1) {
+      copyPose(T, SHOW.cheer);
+      T.handF.y -= Math.abs(b) * 0.12;
+      T.handB.y -= Math.abs(b) * 0.12;
+    } else {
+      copyPose(T, SHOW.cool);
+      T.roll += side * 0.09;
+      T.twist += side * 0.07;
+      T.handF.y += b * 0.03;
+      T.handF.z += side * 0.03;
+      this.tilt = side * 0.07;
+      this.nod = b * 0.035;
+    }
+    T.hipY += b * 0.013;
   }
 
   private apply() {
@@ -538,7 +721,7 @@ export class RiderRig {
     // Oberkörper: nach vorn (-x) kippen, zur Nose drehen
     this.torso.position.set(hip.x, hip.y + 0.06, hip.z);
     this.torso.rotation.set(P.roll * 0.6, P.twist, P.pitch, 'YXZ');
-    this.head.rotation.set(0, -P.twist * 0.6 + 0.4, -P.pitch * 0.5);
+    this.head.rotation.set(this.tilt, -P.twist * 0.6 + 0.4, -P.pitch * 0.5 + this.nod - (this.isSoft ? 0.16 : 0));
     this.torso.updateMatrix();
 
     // Beine
@@ -569,6 +752,7 @@ export class RiderRig {
   }
 }
 
+const CALM = matchMedia('(prefers-reduced-motion: reduce)');
 const V0 = new THREE.Vector3();
 const POLE_KF = new THREE.Vector3(-1, 0.1, 0.35), POLE_KB = new THREE.Vector3(-1, 0.1, -0.15);
 const POLE_EF = new THREE.Vector3(0.4, -0.6, 0.6), POLE_EB = new THREE.Vector3(0.4, -0.6, -0.6);

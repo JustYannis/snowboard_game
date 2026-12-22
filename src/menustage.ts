@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import type { RiderRig } from './rider/rig';
 import wide from './assets/menu-wide.webp';
 import tall from './assets/menu-tall.webp';
 
@@ -13,6 +14,8 @@ const TALL: Shot = { url: tall, w: 1080, h: 2160, fov: 66, x: 0, pitch: 13.6, ya
 const RAD = Math.PI / 180;
 /** Höhe des Schnees auf der Kante, Platz des Fahrers (Tiefe) und seine Drehung */
 const GROUND = 0.016, DEPTH = 0.2, BACK = -1.2, TURN = 1.02;
+/** quer ist mehr Platz: Fahrer größer */
+const BIG = 1.2;
 const UP = new THREE.Vector3(0, 1, 0);
 
 export class MenuStage {
@@ -34,17 +37,18 @@ export class MenuStage {
 
   constructor(private renderer: THREE.WebGLRenderer, touch: boolean) {
     // gleiche Lichter und Nebel wie auf der Piste, damit der Fahrer dieselben Shader benutzt
-    this.scene.fog = new THREE.Fog(0x9a86d8, 500, 900);
-    this.scene.add(new THREE.HemisphereLight(0xe6dcff, 0xb48ad8, 1.55));
-    const key = new THREE.DirectionalLight(0xffd9b8, 2.5);
-    key.position.set(3.4, 5.2, 5.4);
+    this.scene.fog = new THREE.Fog(0xcdb8f6, 500, 900);
+    // Sonne wie im Bild: 25° hoch, von rechts vorn; der Himmel füllt die Schatten blau-violett, der Schnee hellt von unten auf
+    this.scene.add(new THREE.HemisphereLight(0xb9c8ff, 0xd9ccff, 1.75));
+    const key = new THREE.DirectionalLight(0xffcf9e, 3.1);
+    key.position.set(0.751, 0.423, 0.507).multiplyScalar(8);
     key.castShadow = true;
-    Object.assign(key.shadow.camera, { left: -3, right: 3, top: 3, bottom: -3, near: 1, far: 16 });
+    Object.assign(key.shadow.camera, { left: -2.2, right: 2.2, top: 2, bottom: -1.6, near: 1, far: 16 });
     key.shadow.mapSize.setScalar(touch ? 512 : 1024);
     key.shadow.bias = -0.0006;
     key.shadow.normalBias = 0.02;
     this.pivot.add(key, key.target);
-    const floor = new THREE.Mesh(new THREE.PlaneGeometry(8, 6).rotateX(-Math.PI / 2), new THREE.ShadowMaterial({ color: 0x2b1670, opacity: 0.42 }));
+    const floor = new THREE.Mesh(new THREE.PlaneGeometry(12, 8).rotateX(-Math.PI / 2), new THREE.ShadowMaterial({ color: 0x4a78f0, opacity: 0.78 }));
     floor.receiveShadow = true;
     this.pivot.add(floor);
     this.scene.add(this.pivot);
@@ -114,7 +118,8 @@ export class MenuStage {
     st.backgroundSize = `${W}px ${H}px`;
     st.backgroundPosition = `${-ox}px ${-oy}px`;
     // kleines Handy hochkant oder Bestenliste offen: kein Platz für ihn zwischen Liste und Knöpfen
-    const tall = (footAt(this.depth) - 0.5 + this.v.set(0, GROUND + 1.45, this.depth).project(c).y / 2) * H;
+    const tall = (footAt(this.depth) - 0.5 + this.v.set(0, GROUND + 1.6, this.depth).project(c).y / 2) * H;
+    this.pivot.scale.setScalar(s === WIDE ? BIG : 1);
     this.pivot.visible = s === WIDE || top - (box('#lb')?.bottom ?? 0) > tall * 0.86;
     // Fahrer: Mitte der freien Fläche zwischen Spalte links und Bestenliste, neben einem offenen Fenster die freie Seite
     let px = w * 0.5;
@@ -131,7 +136,9 @@ export class MenuStage {
   }
 
   /** ein Bild: Fahrer auf die Kante stellen (die Figur hat ihre Haltung schon) */
-  update(root: THREE.Object3D, dt: number, com: number) {
+  update(rig: RiderRig, dt: number, com: number) {
+    const root = rig.root;
+    rig.soft(true);
     this.wait -= dt;
     const key = `${innerWidth}x${innerHeight}${document.body.className}`;
     if (this.wait <= 0 || key !== this.key) {
@@ -146,13 +153,14 @@ export class MenuStage {
     this.pivot.position.set(this.x, GROUND, this.depth);
     if (root.parent !== this.pivot) this.pivot.add(root);
     // rutscht er zur Seite (Fenster geht auf), kippt er leicht mit
-    root.position.set(0, com, 0);
-    root.quaternion.setFromAxisAngle(UP, TURN);
+    root.position.set(0, com + rig.hop * 0.42, 0);
+    root.quaternion.setFromAxisAngle(UP, TURN + rig.spin);
     root.rotateZ(Math.max(-0.16, Math.min(0.16, d * 0.12)));
   }
 
   /** zurück auf die Piste */
-  leave(root: THREE.Object3D, scene: THREE.Scene) {
-    if (root.parent === this.pivot) scene.add(root);
+  leave(rig: RiderRig, scene: THREE.Scene) {
+    rig.soft(false);
+    if (rig.root.parent === this.pivot) scene.add(rig.root);
   }
 }

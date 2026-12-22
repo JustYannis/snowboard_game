@@ -6,8 +6,8 @@ const $ = (id: string) => document.getElementById(id)!;
 const fmt = (n: number) => Math.round(n).toLocaleString('en-US');
 
 function rewardHTML(r: Reward) {
-  if (r.kind === 'points') return `<svg aria-hidden="true"><use href="#i-flake"/></svg><b>${fmt(r.n)}</b>`;
-  return `<svg aria-hidden="true" class="crate"><use href="#i-crate"/></svg><b>${r.name.replace(' Crate', '')}</b>`;
+  if (r.kind === 'points') return `<i class="ic ic-flake" aria-hidden="true"></i><b>${fmt(r.n)}</b>`;
+  return `<i class="ic ic-box" aria-hidden="true"></i><b>${r.name.replace(' Crate', '')}</b>`;
 }
 
 export class DailyBox {

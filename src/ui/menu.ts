@@ -1,4 +1,7 @@
 // Menü oben am Berg: Boards, Kisten (einzeln oder 5/10 auf einmal) und Locker.
+import crateBasic from '../assets/crate-basic.webp';
+import cratePro from '../assets/crate-pro.webp';
+import crateSummit from '../assets/crate-summit.webp';
 import { BOARDS, CRATES, CRATE_MULTI, Crate, RARITIES, Rarity, SKINS, Skin, DUPLICATE_REFUND, rarityIndex, STARTER } from '../config';
 import { SaveData } from '../save';
 
@@ -40,84 +43,12 @@ export function mark(r: Rarity, size = 16): string {
   }
 }
 
-/** Kiste als kleine Illustration (Holzkiste von schräg oben, Band und Emblem in der Kistenfarbe). */
-function crateArt(c: Crate): string {
-  const look: Record<string, { top: string; left: string; right: string; band: string; emblem: string }> = {
-    c_basic: { top: '#f4faff', left: '#d3eafb', right: '#afd3f2', band: '#4fa8f5', emblem: 'flake' },
-    c_pro: { top: '#34477a', left: '#22335d', right: '#172748', band: '#ff5b14', emblem: 'bolt' },
-    c_summit: { top: '#4a3f25', left: '#2f2817', right: '#211c10', band: '#f5b700', emblem: 'peak' },
-  };
-  const L = look[c.id] ?? look.c_basic;
-  const icon =
-    L.emblem === 'flake'
-      ? `<path d="M25 18v24M14.6 24l20.8 12M14.6 36l20.8-12" stroke="${L.band}" stroke-width="3.2" stroke-linecap="round"/>`
-      : L.emblem === 'bolt'
-        ? `<path d="M28 17 18 31h7l-3 12 11-15h-7Z" fill="${L.band}"/>`
-        : `<path d="M14 39 25 20l11 19Z" fill="${L.band}"/><path d="M21.7 26 25 20l3.3 6-1.7 1.3-1.6-1.2-1.6 1.2Z" fill="#fff"/>`;
-  const ink = '#13254b';
-  return `<svg viewBox="0 0 120 112" aria-hidden="true" stroke-linejoin="round">
-    <ellipse cx="60" cy="106" rx="46" ry="5" fill="rgba(19,37,75,.16)"/>
-    <path d="M60 8 110 30 60 52 10 30Z" fill="${L.top}" stroke="${ink}" stroke-width="2.5"/>
-    <path d="M27 22.5 77 45M43 15.5 93 38" stroke="${ink}" stroke-opacity=".22" stroke-width="2"/>
-    <path d="M10 30 60 52v52L10 82Z" fill="${L.left}" stroke="${ink}" stroke-width="2.5"/>
-    <path d="M60 52 110 30v52L60 104Z" fill="${L.right}" stroke="${ink}" stroke-width="2.5"/>
-    <path d="M10 46 60 68v10L10 56ZM60 68l50-22v10L60 78Z" fill="${L.band}" stroke="${ink}" stroke-width="2"/>
-    <path d="M85 41v52" stroke="${ink}" stroke-opacity=".25" stroke-width="2"/>
-    <g transform="matrix(1 .44 0 1 10 30)"><circle cx="25" cy="30" r="14" fill="#fff" stroke="${ink}" stroke-width="2.2"/>${icon}</g>
-  </svg>`;
-}
+/** Kisten im Laden: gerenderte Bilder */
+const CRATE_IMG: Record<string, string> = { c_basic: crateBasic, c_pro: cratePro, c_summit: crateSummit };
+const crateArt = (c: Crate) => `<img src="${CRATE_IMG[c.id] ?? crateBasic}" alt="" width="300" height="300" draggable="false">`;
 
-/** Board-Stufe als Bild (hochkant), Farbe je Stufe. */
-const TIER_COL = ['#9aa6b5', '#22a54b', '#1f66e0', '#ff5b14', '#8a4dff', '#f5b700'];
-const tierCache = new Map<number, string>();
-function tierImg(i: number): string {
-  const hit = tierCache.get(i);
-  if (hit) return hit;
-  const W = 96, H = 300;
-  const cv = document.createElement('canvas');
-  cv.width = W;
-  cv.height = H;
-  const ctx = cv.getContext('2d')!;
-  const bw = 66, x0 = (W - bw) / 2;
-  ctx.save();
-  ctx.beginPath();
-  ctx.roundRect(x0, 6, bw, H - 12, bw / 2);
-  ctx.fillStyle = '#1B1446';
-  ctx.fill();
-  ctx.clip();
-  // Stufen-Farbe als Schräge, je höher desto mehr Fläche
-  ctx.fillStyle = TIER_COL[i];
-  ctx.beginPath();
-  const k = 0.25 + i * 0.1;
-  ctx.moveTo(x0, H * (1 - k));
-  ctx.lineTo(x0 + bw, H * (1 - k) - 60);
-  ctx.lineTo(x0 + bw, H);
-  ctx.lineTo(x0, H);
-  ctx.fill();
-  ctx.fillStyle = 'rgba(255,255,255,.9)';
-  for (let s = 0; s < i + 1; s++) ctx.fillRect(x0, 30 + s * 9, bw, 3);
-  // Bindungen
-  ctx.fillStyle = 'rgba(255,255,255,.22)';
-  ctx.fillRect(x0 + 10, H * 0.33, bw - 20, 18);
-  ctx.fillRect(x0 + 10, H * 0.62, bw - 20, 18);
-  ctx.translate(W / 2, H / 2);
-  ctx.rotate(-Math.PI / 2);
-  ctx.font = `400 20px 'Lilita One', sans-serif`;
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.fillStyle = '#fff';
-  ctx.fillText(BOARDS[i].name.toUpperCase(), 0, 0);
-  ctx.restore();
-  ctx.lineWidth = 3;
-  ctx.strokeStyle = '#1B1446';
-  ctx.lineWidth = 4;
-  ctx.beginPath();
-  ctx.roundRect(x0, 6, bw, H - 12, bw / 2);
-  ctx.stroke();
-  const url = cv.toDataURL();
-  tierCache.set(i, url);
-  return url;
-}
+/** Boards im Laden: gerenderte Bilder nebeneinander in einer Datei (tiers.webp) */
+const tierArt = (i: number) => `<i class="tier" style="background-position:${i * 20}% 0"></i>`;
 
 export interface CrateResult {
   skin: Skin;
@@ -396,6 +327,7 @@ export class Menu {
     if (kind === 'trophies' && this.current !== 'trophies') this.troView = 'mine';
     this.current = kind;
     this.panel.classList.remove('hidden');
+    this.panel.dataset.kind = kind;
     document.body.classList.add('panel-open');
     this.render();
     this.body.scrollTop = 0;
@@ -445,7 +377,7 @@ export class Menu {
       const owned = i <= s.board;
       const el = document.createElement('div');
       el.className = 'bcard' + (i === s.board ? ' riding' : '') + (!owned && i > s.board + 1 ? ' locked' : '');
-      el.innerHTML = `${i === s.board ? '<span class="flag">Riding</span>' : ''}<div class="bimg"><img alt="" src="${tierImg(i)}"></div><h3>${b.name}</h3>
+      el.innerHTML = `${i === s.board ? '<span class="flag">Riding</span>' : ''}<div class="bimg">${tierArt(i)}</div><h3>${b.name}</h3>
         <div class="stats"><span>Speed</span>${segs(b.speed)}<span>Pop</span>${segs(b.pop)}<span>Spin</span>${segs(b.spin)}</div>`;
       const btn = document.createElement('button');
       btn.className = 'btn sm';
@@ -644,7 +576,7 @@ export class Menu {
       const n = info.counts[i] || 0;
       const d = document.createElement('div');
       d.className = `tr-slot ${'gsb'[i]}${n ? '' : ' zero'}`;
-      d.innerHTML = `<svg class="tr-cup" aria-hidden="true"><use href="#i-cup"/></svg><b>${short(n)}</b><span>${name}</span>`;
+      d.innerHTML = `<i class="ic ic-cup-${'gsb'[i]} tr-cup" aria-hidden="true"></i><b>${short(n)}</b><span>${name}</span>`;
       d.setAttribute('aria-label', `${fmt(n)} ${name}`);
       shelf.appendChild(d);
     });
@@ -669,7 +601,7 @@ export class Menu {
       rows
         .map(
           ([n, r, w], i) =>
-            `<li class="${'gsb'[i]}${info.tier === i + 1 ? ' on' : ''}"><svg aria-hidden="true"><use href="#i-cup"/></svg><span>${n}</span><em>${r}</em><small>${w}</small></li>`
+            `<li class="${'gsb'[i]}${info.tier === i + 1 ? ' on' : ''}"><i class="ic ic-cup-${'gsb'[i]}" aria-hidden="true"></i><span>${n}</span><em>${r}</em><small>${w}</small></li>`
         )
         .join('') +
       `</ol><p class="tr-reset">${info.left ? `Trophies are handed out in <b>${info.left}</b>` : 'Trophies are handed out at 00:00 UTC'}</p>`;
@@ -698,7 +630,7 @@ export class Menu {
     for (const e of info.list) {
       const li = document.createElement('li');
       li.className = 'gsb'[e.tier - 1];
-      li.innerHTML = `<svg aria-hidden="true"><use href="#i-cup"/></svg><span>${dayLabel(e.day)}</span><em>${TIER_NAME[e.tier]}</em><b>#${fmt(e.rank)}</b><small>${e.score ? fmt(e.score) + ' pts' : ''}</small>`;
+      li.innerHTML = `<i class="ic ic-cup-${'gsb'[e.tier - 1]}" aria-hidden="true"></i><span>${dayLabel(e.day)}</span><em>${TIER_NAME[e.tier]}</em><b>#${fmt(e.rank)}</b><small>${e.score ? fmt(e.score) + ' pts' : ''}</small>`;
       ul.appendChild(li);
     }
     this.body.appendChild(ul);
@@ -738,7 +670,7 @@ export class Menu {
           const c = document.createElement('em');
           const n = tr?.[k] ?? 0;
           c.className = k + (n ? '' : ' zero');
-          c.innerHTML = `<svg aria-hidden="true"><use href="#i-cup"/></svg>${short(n)}`;
+          c.innerHTML = `<i class="ic ic-cup-${k}" aria-hidden="true"></i>${short(n)}`;
           li.appendChild(c);
         }
         ol.appendChild(li);

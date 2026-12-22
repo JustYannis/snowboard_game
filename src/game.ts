@@ -703,7 +703,7 @@ export class Game {
     try {
       this.applyLoadout();
       if (this.newcomer) this.buildStart();
-      else this.stage.update(this.rider.rig.root, 1, COM);
+      else this.stage.update(this.rider.rig, 1, COM);
       const job = this.newcomer ? this.warmShaders() : this.warmShaders(this.stage.scene, this.stage.cam);
       this.shaderJob = job;
       void job.then(() => (this.shadersReady = true));
@@ -1147,7 +1147,7 @@ export class Game {
     const mine = !!this.lb.trophyKey && this.lb.trophyKey === this.lb.pub;
     const idx = mine ? v.rows.findIndex((r) => r.me) : -1;
     // 7.0.1: die Zeile ist die Tür zum Pokal-Raum (Pokal davor, Pfeil dahinter)
-    el.innerHTML = '<svg class="nx-cup" aria-hidden="true"><use href="#i-cup"/></svg><span class="nx-t">' + menuLine(idx >= 0 ? idx + 1 : mine ? v.me?.rank ?? 0 : 0, cuts) + '</span><svg class="nx-go" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+    el.innerHTML = '<i class="ic ic-cup-g nx-cup" aria-hidden="true"></i><span class="nx-t">' + menuLine(idx >= 0 ? idx + 1 : mine ? v.me?.rank ?? 0 : 0, cuts) + '</span><svg class="nx-go" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/></svg>';
     el.classList.remove('hidden');
     this.lbPanel.bRank = cuts.bRank;
     this.funnel?.hit('trophy_shown');
@@ -1395,7 +1395,7 @@ export class Game {
     if (!hold) this.audio.unlock();
     // von der Bühne auf die Piste: ein kurzer Schneeschleier verdeckt den Schnitt
     if (!hold && !document.body.classList.contains('riding')) $('wipe').animate([{ opacity: 1 }, { opacity: 0 }], { duration: 480, easing: 'ease-in' });
-    this.stage.leave(this.rider.rig.root, this.scene);
+    this.stage.leave(this.rider.rig, this.scene);
     this.buildStart();
     this.introHold = hold;
     this.state = 'ride';
@@ -1982,8 +1982,8 @@ export class Game {
     else this.rider.update(dt, inp, this.state === 'ride' ? 'ride' : 'menu');
     if (this.replay) this.tickReplay(dtReal);
     const onStage = this.state === 'menu' && !this.replay && !this.newcomer;
-    if (onStage) this.stage.update(this.rider.rig.root, dtReal, COM);
-    else if (!this.replay) this.stage.leave(this.rider.rig.root, this.scene);
+    if (onStage) this.stage.update(this.rider.rig, dtReal, COM);
+    else if (!this.replay) this.stage.leave(this.rider.rig, this.scene);
     // im Recap steht die Figur (und alles um sie herum) an der Stelle des Clips; im Replay die des anderen Fahrers
     const pos = this.replay ? this.replay.rig.root.position : this.recap ? this.rider.rig.root.position : this.rider.pos;
     this.view.idle = this.state !== 'ride' || this.introHold;
@@ -2936,7 +2936,7 @@ export class Game {
       }
       return 100;
     };
-    const ico = (r: Reward) => (r.kind === 'crate' ? '<svg aria-hidden="true"><use href="#i-crate"/></svg>' : '');
+    const ico = (r: Reward) => (r.kind === 'crate' ? '<i class="ic ic-box" aria-hidden="true"></i>' : '');
     let msg: string;
     if (hit) msg = `<b class="got">${rewardText(hit.r)}</b>${hit.r.kind === 'crate' ? ' · open it in Crates' : ''}`;
     else if (next) msg = `${next.run - n} more: <b>${rewardText(next.r)}</b>`;

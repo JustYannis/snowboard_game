@@ -87,7 +87,7 @@ export class TrophyBox {
     rw.innerHTML = '';
     for (const c of rewardChips(m.rewards)) {
       const s = document.createElement('span');
-      s.innerHTML = c.crate ? '<svg aria-hidden="true" class="crate"><use href="#i-crate"/></svg>' : '<svg aria-hidden="true"><use href="#i-flake"/></svg>';
+      s.innerHTML = c.crate ? '<i class="ic ic-box" aria-hidden="true"></i>' : '<i class="ic ic-flake" aria-hidden="true"></i>';
       s.append(c.text);
       rw.append(s);
     }
