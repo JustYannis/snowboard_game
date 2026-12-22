@@ -9,7 +9,8 @@ import { DailyBox } from './ui/daily';
 import { TrophyBox } from './ui/trophybox';
 import { RunGoals, Goal, goalTier } from './goals';
 import { WorldView } from './world/view';
-import { buildSky, SUN_DIR, Sky, PALETTES } from './world/sky';
+import { buildSky, SUN_DIR, Sky } from './world/sky';
+import { WORLDS, moodAt, newMood } from './world/mood';
 import { Rider } from './rider/rider';
 import { Launch, Landing } from './rider/physics';
 import { IMPACT_HARD } from './rider/tricks';
@@ -234,10 +235,10 @@ export class Game {
     this.scene.add(this.sun, this.sun.target);
 
     refillMissions(this.save);
-    const w0 = (this.save.runs || 0) % PALETTES.length;
+    const w0 = (this.save.runs || 0) % WORLDS.length;
     this.course = new Course(this.dailySeed(w0), courseLength(this.save.runs, this.save.runLen));
-    this.view = new WorldView(this.course, this.scene);
-    this.sky = buildSky(this.scene);
+    this.view = new WorldView(this.course, this.scene, this.isTouch);
+    this.sky = buildSky(this.scene, this.isTouch);
     this.ghosts = new GhostView(this.scene);
     this.applyPalette(w0);
     this.loadGhosts();
@@ -533,20 +534,28 @@ export class Game {
   }
 
   private applyPalette(i: number) {
-    const p = PALETTES[i];
     this.palette = i;
-    this.sky.setPalette(p);
-    this.view.setTheme(p);
-    this.hemi.color.setHex(p.hemiSky);
-    this.hemi.groundColor.setHex(p.hemiGround);
-    this.hemi.intensity = p.hemiI;
-    this.sun.color.setHex(p.sun);
-    this.sun.intensity = p.sunI;
+    this.sky.setWorld(!!WORLDS[i].snowfall);
+    this.view.setWorld(i);
+    this.tickMood(this.rider ? this.rider.pos.z : 0);
+  }
+
+  private mood = newMood();
+  /** Licht, Nebel und Himmel an der Stelle s der Strecke (Tag am Gipfel, Flutlicht im Stadion) */
+  private tickMood(s: number) {
+    const m = moodAt(this.palette, this.view.course.spans, s, this.mood);
+    this.sky.setMood(m);
+    this.view.setMood(m);
+    this.hemi.color.copy(m.hs);
+    this.hemi.groundColor.copy(m.hg);
+    this.hemi.intensity = m.hi;
+    this.sun.color.copy(m.sun);
+    this.sun.intensity = m.si;
     const fog = this.scene.fog as THREE.Fog;
-    fog.color.setHex(p.fog);
-    fog.near = p.fogNear;
-    fog.far = p.fogFar;
-    (this.scene.background as THREE.Color).setHex(p.horizon);
+    fog.color.copy(m.fog);
+    fog.near = m.near;
+    fog.far = m.far;
+    (this.scene.background as THREE.Color).copy(m.hor);
   }
 
   /** Eine Tagesstrecke für alle Spieler; die Welt (Farben) wechselt nur optisch */
@@ -740,7 +749,7 @@ export class Game {
     this.syncSound();
     $('ghostsBtn').setAttribute('aria-checked', String(!this.save.ghostsOff));
     // Welt und Streckenlänge hängen an der Zahl der Läufe
-    this.applyPalette(this.save.runs % PALETTES.length);
+    this.applyPalette(this.save.runs % WORLDS.length);
     if (this.course.finish !== courseLength(this.save.runs, this.save.runLen)) this.rebuildCourse();
     else this.loadGhosts();
     this.applyLoadout();
@@ -1324,7 +1333,7 @@ export class Game {
     this.rider.phys.frozen = false;
     this.camRig.snap();
     if (!hold) this.dropIn();
-    this.hud.worldCall(PALETTES[this.palette].name);
+    this.hud.worldCall(WORLDS[this.palette].name);
     this.ghostT = 0;
     this.ghostRec.reset();
     this.rec.reset();
@@ -1412,7 +1421,7 @@ export class Game {
       this.relink();
       // jeder Lauf in der nächsten Welt
       this.stopRecap();
-      this.applyPalette((this.palette + 1) % PALETTES.length);
+      this.applyPalette((this.palette + 1) % WORLDS.length);
       this.rebuildCourse();
       refillMissions(this.save);
       this.persist();
@@ -1899,6 +1908,7 @@ export class Game {
     // im Recap steht die Figur (und alles um sie herum) an der Stelle des Clips; im Replay die des anderen Fahrers
     const pos = this.replay ? this.replay.rig.root.position : this.recap ? this.rider.rig.root.position : this.rider.pos;
     this.view.update(pos.z, 2, dtReal);
+    this.tickMood(pos.z);
     // Aufnahme für den Recap (auch kurz nach dem Ziel, damit ein letzter Sprung ganz drauf ist)
     if (this.state === 'ride' && !this.recap && !this.introHold && (!this.finished || this.finishT < 1.2)) {
       const tr = this.rider.tricks;
@@ -1985,6 +1995,8 @@ export class Game {
   }
 
   private rideFrame(dt: number, dtReal: number) {
+    // Videowand im Stadion; das Publikum springt bei Tricks höher
+    this.view.score(this.run.pts + this.run.goalPts, this.finished ? 1.5 : this.rider.phys.mode === 'air' ? 1.3 : 0.55, dtReal);
     if (!this.finished) this.funnel?.tick(dtReal);
     const ph = this.rider.phys;
     const pos = ph.pos;
@@ -2893,6 +2905,7 @@ export class Game {
       this.fpsAcc = { t: 0, n: 0 };
       if (fps < 42 && this.quality > 0) {
         this.quality--;
+        this.view.setDetail(this.quality);
         if (this.quality === 1) this.blur.enabled = false;
         if (this.quality === 0) {
           this.renderer.setPixelRatio(1);

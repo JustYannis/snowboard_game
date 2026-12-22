@@ -1,54 +1,25 @@
+// Himmel: Verlauf mit Sonne, Sternen und Polarlicht, Bergketten, Wolken, Wolkenmeer am Gipfel, Schneefall.
+// Alle Farben kommen als Uniforms aus der Stimmung (mood.ts), nichts wird zur Laufzeit neu eingefärbt.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { rng } from '../util/noise';
+import type { Mood } from './mood';
 
 export const SUN_DIR = new THREE.Vector3(0.62, 0.62, 0.48).normalize();
 
 export interface Sky {
   update(dt: number, camPos: THREE.Vector3): void;
-  setPalette(p: Palette): void;
+  setMood(m: Mood): void;
+  setWorld(snowfall: boolean): void;
 }
-
-/** Licht-Stimmung eines Laufs: Himmel, Nebel, Licht und Tönung der Berge. */
-export interface Palette {
-  name: string;
-  top: number; mid: number; horizon: number;
-  fog: number; fogNear: number; fogFar: number;
-  hemiSky: number; hemiGround: number; hemiI: number;
-  sun: number; sunI: number;
-  near: number; far: number; cloud: number;
-  /** Tönung des Schnees auf der Strecke (multipliziert) */
-  snowTint: number;
-  /** Bäume: drei Kegel von unten nach oben, Schnee-Kappen, Stamm */
-  cones: [number, number, number]; cap: number; trunk: number;
-  /** Berge: Fels hell/dunkel, Schnee hell/schattig, Schneegrenze verschieben (+ = mehr Fels) */
-  rock: number; rockD: number; snow: number; snowB: number; snowShift: number;
-  /** fallender Schnee um die Kamera */
-  snowfall?: boolean;
-}
-
-const PINE = { cones: [0x1f7a52, 0x248a5c, 0x2a9a66] as [number, number, number], cap: 0xf4f8fc, trunk: 0x6b4a2f };
-const ALPS = { rock: 0x7f93b3, rockD: 0x6a7fa2, snow: 0xf5f8fc, snowB: 0xdde7f3, snowShift: 0 };
-
-/** Jeder Lauf bekommt die nächste Welt: gleiche Strecke, anderes Wetter, Licht, Berge und Wald. */
-export const PALETTES: Palette[] = [
-  { name: 'Bluebird Alps', top: 0x2f86e8, mid: 0x8ccbff, horizon: 0xe3f3ff, fog: 0xd8ecff, fogNear: 120, fogFar: 330, hemiSky: 0xdfeeff, hemiGround: 0x8aa0c8, hemiI: 1.25, sun: 0xfff3e2, sunI: 2.7, near: 0xffffff, far: 0xe6eef9, cloud: 0x8fa9c9, snowTint: 0xffffff, ...PINE, ...ALPS },
-  { name: 'Golden Larches', top: 0x3a6cc8, mid: 0xa9c4e6, horizon: 0xffd6a6, fog: 0xf2e0cc, fogNear: 115, fogFar: 320, hemiSky: 0xeef0ff, hemiGround: 0x8f93c0, hemiI: 1.25, sun: 0xffe4c2, sunI: 2.7, near: 0xfff4e8, far: 0xf6e2d0, cloud: 0xd99a6a, snowTint: 0xfffaf4,
-    cones: [0xc2681f, 0xd98a2b, 0xe9a93c], cap: 0xfff3e2, trunk: 0x4e2f1d, rock: 0xa07a62, rockD: 0x86624f, snow: 0xfff2e2, snowB: 0xf1d9c2, snowShift: 0.16 },
-  { name: 'Glacier', top: 0x1d78b4, mid: 0x7fd6e8, horizon: 0xdaf7f8, fog: 0xd0eef3, fogNear: 115, fogFar: 320, hemiSky: 0xdcf6ff, hemiGround: 0x78aac6, hemiI: 1.35, sun: 0xf0fbff, sunI: 2.5, near: 0xffffff, far: 0xe2f4fa, cloud: 0x8cc3d6, snowTint: 0xe9f7ff,
-    cones: [0x2b6a80, 0x3a8399, 0x56a3b6], cap: 0xf0fbff, trunk: 0x4b4e5c, rock: 0x5a7c9e, rockD: 0x48698b, snow: 0xf2fbff, snowB: 0xbfe6f4, snowShift: -0.14 },
-  { name: 'Alpenglow', top: 0x4a56b0, mid: 0xc1a7dc, horizon: 0xffcfc0, fog: 0xecdbe6, fogNear: 110, fogFar: 310, hemiSky: 0xece6fa, hemiGround: 0x8584c0, hemiI: 1.25, sun: 0xffdcd6, sunI: 2.55, near: 0xffeef4, far: 0xecd6e6, cloud: 0xc98aa8, snowTint: 0xfff8fa,
-    cones: [0x1a5a4c, 0x1f6b59, 0x267a66], cap: 0xfff0f5, trunk: 0x5a3a35, rock: 0x6f5f8e, rockD: 0x5b4c79, snow: 0xfff0f6, snowB: 0xefd3e4, snowShift: 0.06 },
-  { name: 'Powder Day', top: 0x86a2c8, mid: 0xbccee3, horizon: 0xe6edf5, fog: 0xdce5ef, fogNear: 90, fogFar: 270, hemiSky: 0xf2f6ff, hemiGround: 0xa3b1c9, hemiI: 1.75, sun: 0xf4f7ff, sunI: 1.7, near: 0xeef3fa, far: 0xdfe8f2, cloud: 0xb8c6d8, snowTint: 0xffffff,
-    cones: [0x2d5f55, 0x33705f, 0x3b7f6a], cap: 0xffffff, trunk: 0x5d4636, rock: 0x8c98aa, rockD: 0x7a8698, snow: 0xfbfdff, snowB: 0xe4ebf3, snowShift: -0.2, snowfall: true },
-];
 
 /**
  * Ring aus Bergen um den Ursprung: Gipfel mit Graten, Fels unten, Schnee oben.
  * Der Fuß liegt näher als der Gipfel, so zeigen die Flanken zum Betrachter und fangen Licht.
+ * Farbe je Dreieck: r = Höhe im Berg (0..1, samt Zacken der Schneegrenze), g = hell/dunkel.
  */
-function ridgeRing(rand: () => number, R: number, hMin: number, hMax: number, snowLine: number) {
-  const SEG = 150, ROWS = 6, base = -70;
+function ridgeRing(rand: () => number, R: number, hMin: number, hMax: number, SEG = 150) {
+  const ROWS = 6, base = -90;
   const peaks: { a: number; h: number; w: number }[] = [];
   const n = 11 + Math.floor(rand() * 5);
   for (let i = 0; i < n; i++) peaks.push({ a: (i / n) * Math.PI * 2 + (rand() - 0.5) * 0.35, h: hMin + rand() * (hMax - hMin), w: 0.18 + rand() * 0.22 });
@@ -62,87 +33,77 @@ function ridgeRing(rand: () => number, R: number, hMin: number, hMax: number, sn
     }
     return h + Math.sin(a * 23) * 6 + Math.sin(a * 57 + 1.3) * 3;
   };
-  const pts: THREE.Vector3[] = [];
-  const tops: number[] = [];
+  const pts: THREE.Vector3[] = [], tops: number[] = [];
   for (let i = 0; i <= SEG; i++) {
-    const a = (i / SEG) * Math.PI * 2;
-    const H = height(a);
+    const a = (i / SEG) * Math.PI * 2, H = height(a);
     tops.push(H);
     for (let j = 0; j <= ROWS; j++) {
-      const f = j / ROWS;
-      const jit = j === 0 || j === ROWS || i === SEG ? 0 : (rand() - 0.5) * 0.09;
+      const f = j / ROWS, jit = j === 0 || j === ROWS || i === SEG ? 0 : (rand() - 0.5) * 0.09;
       const r = R + f * H * 0.55 + (j > 0 && j < ROWS && i < SEG ? (rand() - 0.5) * 26 : 0);
-      const y = base + (H - base) * Math.min(1, f + jit);
-      pts.push(new THREE.Vector3(Math.cos(a) * r, y, Math.sin(a) * r));
+      pts.push(new THREE.Vector3(Math.cos(a) * r, base + (H - base) * Math.min(1, f + jit), Math.sin(a) * r));
     }
   }
-  // Naht schließen
   for (let j = 0; j <= ROWS; j++) pts[SEG * (ROWS + 1) + j].copy(pts[j]);
-  const pos: number[] = [], info: number[] = [];
+  const pos: number[] = [], col: number[] = [];
   const tri = (a: THREE.Vector3, b: THREE.Vector3, c: THREE.Vector3, H: number, k: number) => {
     pos.push(a.x, a.y, a.z, c.x, c.y, c.z, b.x, b.y, b.z);
-    info.push((a.y + b.y + c.y) / 3, H, k);
+    const rel = ((a.y + b.y + c.y) / 3 - base - Math.sin(k * 1.7) * 9 - Math.sin(k * 0.37) * 7) / (H - base);
+    for (let q = 0; q < 3; q++) col.push(rel, k % 3 === 0 ? 1 : k % 2 ? 0.45 : 0, 0);
   };
-  for (let i = 0; i < SEG; i++) {
-    for (let j = 0; j < ROWS; j++) {
-      const a = pts[i * (ROWS + 1) + j], b = pts[i * (ROWS + 1) + j + 1];
-      const c = pts[(i + 1) * (ROWS + 1) + j], d = pts[(i + 1) * (ROWS + 1) + j + 1];
-      const H = (tops[i] + tops[i + 1]) / 2;
-      tri(a, b, c, H, i * 7 + j);
-      tri(b, d, c, H, i * 7 + j + 3);
-    }
+  for (let i = 0; i < SEG; i++) for (let j = 0; j < ROWS; j++) {
+    const a = pts[i * (ROWS + 1) + j], b = pts[i * (ROWS + 1) + j + 1], c = pts[(i + 1) * (ROWS + 1) + j], d = pts[(i + 1) * (ROWS + 1) + j + 1];
+    const H = (tops[i] + tops[i + 1]) / 2;
+    tri(a, b, c, H, i * 7 + j);
+    tri(b, d, c, H, i * 7 + j + 3);
   }
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-  const col = new Float32Array(pos.length);
-  g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
   g.computeVertexNormals();
-  const rock = new THREE.Color(), rockD = new THREE.Color(), snow = new THREE.Color(), snowB = new THREE.Color();
-  /** Fels- und Schneefarben neu setzen, Schneegrenze verschieben */
-  const recolor = (p: Palette) => {
-    rock.setHex(p.rock); rockD.setHex(p.rockD); snow.setHex(p.snow); snowB.setHex(p.snowB);
-    for (let t = 0; t < info.length / 3; t++) {
-      const cy = info[t * 3], H = info[t * 3 + 1], k = info[t * 3 + 2];
-      const line = base + (H - base) * Math.min(0.95, snowLine + p.snowShift) + Math.sin(k * 1.7) * 9 + Math.sin(k * 0.37) * 7;
-      const cc = cy > line ? (k % 3 === 0 ? snowB : snow) : k % 2 ? rock : rockD;
-      for (let q = 0; q < 3; q++) cc.toArray(col, t * 9 + q * 3);
-    }
-    g.attributes.color.needsUpdate = true;
-  };
-  recolor(PALETTES[0]);
-  return { g, recolor };
+  return g;
 }
 
-export function buildSky(scene: THREE.Scene): Sky {
+export function buildSky(scene: THREE.Scene, lite: boolean): Sky {
+  const uni = {
+    uTop: { value: new THREE.Color() }, uMid: { value: new THREE.Color() }, uHorizon: { value: new THREE.Color() }, uSunC: { value: new THREE.Color() },
+    uSun: { value: SUN_DIR }, uDisc: { value: 1 }, uStars: { value: 0 }, uTime: { value: 0 },
+  };
   const dome = new THREE.Mesh(
     new THREE.SphereGeometry(900, 32, 16),
     new THREE.ShaderMaterial({
-      side: THREE.BackSide,
-      depthWrite: false,
-      fog: false,
-      uniforms: {
-        uTop: { value: new THREE.Color(0x2f86e8) },
-        uMid: { value: new THREE.Color(0x8ccbff) },
-        uHorizon: { value: new THREE.Color(0xe3f3ff) },
-        uSun: { value: SUN_DIR },
-      },
+      side: THREE.BackSide, depthWrite: false, fog: false, uniforms: uni,
       vertexShader: /* glsl */ `
         varying vec3 vDir;
         void main() {
-          vDir = normalize(position);
-          vec4 p = modelViewMatrix * vec4(position, 1.0);
-          gl_Position = projectionMatrix * p;
+          vDir = position;
+          gl_Position = projectionMatrix * (modelViewMatrix * vec4(position, 1.0));
           gl_Position.z = gl_Position.w;
         }`,
       fragmentShader: /* glsl */ `
-        uniform vec3 uTop, uMid, uHorizon, uSun;
+        uniform vec3 uTop, uMid, uHorizon, uSun, uSunC;
+        uniform float uDisc, uStars, uTime;
         varying vec3 vDir;
         void main() {
-          float h = clamp(vDir.y, 0.0, 1.0);
-          vec3 col = mix(uHorizon, uMid, smoothstep(0.0, 0.18, h));
-          col = mix(col, uTop, smoothstep(0.18, 0.75, h));
-          float s = max(dot(normalize(vDir), uSun), 0.0);
-          col += vec3(1.0, 0.93, 0.8) * (pow(s, 12.0) * 0.25 + pow(s, 220.0) * 0.6 + smoothstep(0.9993, 0.9997, s) * 1.2);
+          vec3 d = normalize(vDir);
+          float h = clamp(d.y, 0.0, 1.0);
+          vec3 col = mix(uHorizon, uMid, smoothstep(0.0, 0.2, h));
+          col = mix(col, uTop, smoothstep(0.16, 0.72, h));
+          float s = max(dot(d, uSun), 0.0);
+          col += uSunC * uDisc * (pow(s, 10.0) * 0.28 + pow(s, 200.0) * 0.6 + smoothstep(0.9988, 0.9994, s) * 1.2);
+          // Schein am Horizont rund um die Sonne
+          col += uSunC * 0.22 * pow(max(dot(normalize(d.xz + 1e-4), normalize(uSun.xz)), 0.0), 3.0) * (1.0 - smoothstep(0.0, 0.28, h));
+          if (uStars > 0.01) {
+            vec3 q = d * 130.0, id = floor(q);
+            float r = fract(sin(dot(id, vec3(12.9898, 78.233, 37.719))) * 43758.5453);
+            float tw = 0.7 + 0.3 * sin(uTime * 2.0 + r * 900.0);
+            col += vec3(0.9, 0.95, 1.0) * uStars * tw * step(0.988, r) * (1.0 - smoothstep(0.12, 0.42, length(fract(q) - 0.5))) * smoothstep(0.04, 0.3, h);
+            ${lite ? '' : `// Polarlicht
+            float a = atan(d.x, d.z);
+            float w = 0.34 + 0.07 * sin(a * 3.0 + uTime * 0.12) + 0.035 * sin(a * 7.0 - uTime * 0.2);
+            float band = smoothstep(w - 0.015, w + 0.03, h) * (1.0 - smoothstep(w + 0.04, w + 0.34, h));
+            band *= 0.55 + 0.45 * sin(a * 42.0 + sin(a * 9.0 + uTime * 0.3) * 3.0);
+            col += mix(vec3(0.1, 0.85, 0.65), vec3(0.75, 0.2, 0.8), smoothstep(w, w + 0.26, h)) * band * 0.34 * smoothstep(0.55, 1.0, uStars);`}
+          }
           gl_FragColor = vec4(col, 1.0);
           #include <colorspace_fragment>
         }`,
@@ -152,53 +113,75 @@ export function buildSky(scene: THREE.Scene): Sky {
   dome.frustumCulled = false;
   scene.add(dome);
 
-  // Gebirgsketten als Ringe um die Strecke: nah und kräftig, fern und blass
+  // Gebirgsketten: nah und kräftig, fern und blass. Dunst = Farbe des Horizonts, unten stärker
   const rand = rng(77);
-  // Eigenleuchten in Himmelsfarbe hellt die Schattenseiten auf: wirkt wie Dunst über der Entfernung
-  const nearR = ridgeRing(rand, 470, 55, 140, 0.62), farRR = ridgeRing(rand, 680, 120, 260, 0.56);
-  const near = new THREE.Mesh(nearR.g, new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, fog: false, emissiveIntensity: 0.22 }));
-  const farR = new THREE.Mesh(farRR.g, new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, fog: false, emissiveIntensity: 0.42 }));
-  farR.rotation.y = 1.3;
+  const mU = { uRock: { value: new THREE.Color() }, uRockD: { value: new THREE.Color() }, uSnowA: { value: new THREE.Color() }, uSnowB: { value: new THREE.Color() }, uHaze: { value: new THREE.Color() } };
+  const mtn = (line: number, haze: number) => {
+    const m = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, fog: false });
+    m.onBeforeCompile = (sh) => {
+      Object.assign(sh.uniforms, mU);
+      sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying float vMy;').replace('#include <begin_vertex>', '#include <begin_vertex>\n  vMy = position.y;');
+      sh.fragmentShader = sh.fragmentShader
+        .replace('#include <common>', '#include <common>\nuniform vec3 uRock, uRockD, uSnowA, uSnowB, uHaze;\nvarying float vMy;')
+        .replace('#include <color_fragment>', `diffuseColor.rgb = vColor.r > ${line.toFixed(2)} ? mix(uSnowA, uSnowB, vColor.g) : mix(uRock, uRockD, vColor.g);`)
+        .replace('#include <opaque_fragment>', `#include <opaque_fragment>\n  gl_FragColor.rgb = mix(gl_FragColor.rgb, uHaze, max(${haze.toFixed(2)}, 1.0 - smoothstep(-70.0, 60.0, vMy)));`);
+    };
+    m.customProgramCacheKey = () => `mtn${line}${haze}`;
+    return m;
+  };
   const far = new THREE.Group();
   scene.add(far);
-  far.add(farR, near);
+  const r2 = new THREE.Mesh(ridgeRing(rand, 690, 130, 285), mtn(0.52, 0.5)), r1 = new THREE.Mesh(ridgeRing(rand, 480, 60, 160), mtn(0.58, 0.16));
+  r2.rotation.y = 1.3;
+  r2.renderOrder = -9;
+  r1.renderOrder = -8;
+  far.add(r2, r1);
 
   // Wolken
   const cloudGroup = new THREE.Group();
-  const cloudMat = new THREE.MeshLambertMaterial({ color: 0xffffff, fog: false, emissive: 0x8fa9c9, emissiveIntensity: 0.6 });
-  const uni = (dome.material as THREE.ShaderMaterial).uniforms;
-  for (let i = 0; i < 16; i++) {
+  const cloudMat = new THREE.MeshLambertMaterial({ color: 0xffffff, fog: false, flatShading: true, emissive: 0x8fa9c9, emissiveIntensity: 0.6 });
+  for (let i = 0; i < 14; i++) {
     const parts: THREE.BufferGeometry[] = [];
     const n = 4 + Math.floor(rand() * 4);
     for (let k = 0; k < n; k++) {
-      const s = 10 + rand() * 12;
-      const g = new THREE.IcosahedronGeometry(s, 1);
-      g.scale(1.45, 0.55, 1);
-      g.translate((k - n / 2) * 14 + rand() * 6, rand() * 5, rand() * 10 - 5);
-      parts.push(g);
+      const s = (10 + rand() * 12) * (1 - Math.abs(k - (n - 1) / 2) / n);
+      parts.push(new THREE.IcosahedronGeometry(s, 1).scale(1.5, 0.6, 1).translate((k - n / 2) * 14 + rand() * 6, rand() * 5, rand() * 10 - 5));
     }
     const cloud = new THREE.Mesh(mergeGeometries(parts)!, cloudMat);
-    const ang = rand() * Math.PI * 2;
-    // weit draußen und tief am Horizont: Wolken hängen über den Gipfeln, nicht über dem Kopf
-    const d = 340 + rand() * 260;
-    cloud.position.set(Math.cos(ang) * d, 85 + rand() * 60, Math.sin(ang) * d);
+    const ang = rand() * Math.PI * 2, d = 340 + rand() * 240;
+    cloud.position.set(Math.cos(ang) * d, 90 + rand() * 70, Math.sin(ang) * d);
     cloud.rotation.y = rand() * Math.PI;
     cloud.userData.speed = 1 + rand() * 2;
     cloudGroup.add(cloud);
   }
   far.add(cloudGroup);
 
+  // Wolkenmeer unter dem Gipfel: gewellte Fläche, verschwindet, sobald man in den Wald fährt
+  const seaMat = new THREE.MeshLambertMaterial({ color: 0xffffff, fog: false, flatShading: true, emissive: 0x8fa9c9, emissiveIntensity: 0.35, transparent: true });
+  const seaG = new THREE.RingGeometry(120, 640, 64, 14).toNonIndexed();
+  {
+    seaG.rotateX(-Math.PI / 2);
+    const p = seaG.attributes.position;
+    for (let i = 0; i < p.count; i++) {
+      const x = p.getX(i), z = p.getZ(i), r = Math.hypot(x, z);
+      p.setY(i, (Math.sin(x * 0.045 + z * 0.02) * 6 + Math.sin(z * 0.06 - x * 0.013) * 5 + Math.sin(x * 0.11) * Math.sin(z * 0.1) * 5) * Math.min(1, (r - 110) / 120) - 8);
+    }
+    seaG.computeVertexNormals();
+  }
+  const sea = new THREE.Mesh(seaG, seaMat);
+  sea.renderOrder = -7;
+  far.add(sea);
+
   // Schneefall: Flocken liegen fest in der Welt und werden im Shader um die Kamera gekachelt
-  const N = 2200, seeds = new Float32Array(N * 3);
+  const N = lite ? 1100 : 2200, seeds = new Float32Array(N * 3);
   for (let i = 0; i < N * 3; i++) seeds[i] = rand();
   const fallGeo = new THREE.BufferGeometry();
   fallGeo.setAttribute('position', new THREE.BufferAttribute(seeds, 3));
   const fallMat = new THREE.ShaderMaterial({
-    transparent: true,
-    depthWrite: false,
-    uniforms: { uCam: { value: new THREE.Vector3() }, uTime: { value: 0 }, uPx: { value: Math.min(2, window.devicePixelRatio || 1) } },
+    transparent: true, depthWrite: false,
+    uniforms: { uCam: { value: new THREE.Vector3() }, uTime: { value: 0 }, uK: { value: 1 }, uPx: { value: Math.min(2, window.devicePixelRatio || 1) } },
     vertexShader: /* glsl */ `
-      uniform vec3 uCam; uniform float uTime, uPx;
+      uniform vec3 uCam; uniform float uTime, uPx, uK;
       varying float vA;
       void main() {
         vec3 box = vec3(70.0, 36.0, 70.0);
@@ -210,7 +193,7 @@ export function buildSky(scene: THREE.Scene): Sky {
         gl_Position = projectionMatrix * mv;
         float d = -mv.z;
         gl_PointSize = clamp(8.0 * uPx * 10.0 / max(d, 1.0), 1.0, 9.0 * uPx);
-        vA = (1.0 - smoothstep(22.0, 34.0, d)) * smoothstep(0.8, 2.5, d);
+        vA = (1.0 - smoothstep(22.0, 34.0, d)) * smoothstep(0.8, 2.5, d) * step(fract(position.x * 17.3 + position.z * 5.1), uK);
       }`,
     fragmentShader: /* glsl */ `
       varying float vA;
@@ -221,31 +204,46 @@ export function buildSky(scene: THREE.Scene): Sky {
   });
   const fall = new THREE.Points(fallGeo, fallMat);
   fall.frustumCulled = false;
-  fall.visible = false;
   scene.add(fall);
-  let time = 0;
+  let time = 0, always = false, seaK = 1;
 
   return {
-    setPalette(p) {
-      fall.visible = !!p.snowfall;
-      uni.uTop.value.setHex(p.top);
-      uni.uMid.value.setHex(p.mid);
-      uni.uHorizon.value.setHex(p.horizon);
-      near.material.color.setHex(p.near);
-      farR.material.color.setHex(p.far);
-      near.material.emissive.setHex(p.horizon);
-      farR.material.emissive.setHex(p.horizon);
-      cloudMat.emissive.setHex(p.cloud);
-      nearR.recolor(p);
-      farRR.recolor(p);
+    setWorld(snowfall) {
+      always = snowfall;
+    },
+    setMood(m) {
+      uni.uTop.value.copy(m.top);
+      uni.uMid.value.copy(m.mid);
+      uni.uHorizon.value.copy(m.hor);
+      uni.uSunC.value.copy(m.sun);
+      uni.uDisc.value = m.disc;
+      uni.uStars.value = m.stars;
+      mU.uRock.value.copy(m.rock);
+      mU.uRockD.value.copy(m.rockD);
+      mU.uSnowA.value.copy(m.msnow);
+      mU.uSnowB.value.copy(m.msnowB);
+      mU.uHaze.value.copy(m.fog);
+      cloudMat.emissive.copy(m.cloud);
+      cloudMat.color.copy(m.hor);
+      seaMat.emissive.copy(m.cloud);
+      seaMat.color.copy(m.msnow);
+      seaK = m.mix.summit;
+      seaMat.opacity = Math.min(1, seaK * 1.6);
+      sea.visible = seaK > 0.02;
+      // im Dorf fällt immer ein wenig Schnee: feine Flocken im Laternenlicht
+      const k = always ? 1 : m.mix.village * 0.35 + m.mix.stadium * 0.12;
+      fall.visible = k > 0.02;
+      fallMat.uniforms.uK.value = k;
     },
     update(dt, camPos) {
       dome.position.copy(camPos);
       time += dt;
+      uni.uTime.value = time;
       fallMat.uniforms.uTime.value = time;
       fallMat.uniforms.uCam.value.copy(camPos);
       // Berge und Wolken wandern mit, die Strecke ist endlos
       far.position.set(camPos.x, camPos.y - 40, camPos.z);
+      sea.position.y = -14 - (1 - seaK) * 45;
       for (const c of cloudGroup.children) {
         c.position.x += c.userData.speed * dt;
         if (c.position.x > 600) c.position.x = -600;

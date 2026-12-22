@@ -213,8 +213,8 @@ export class Course {
     if (a > 0) {
       const base = a * a * 0.014;
       if (m.summit > 0) h += m.summit * (a < 13 ? base : 2.366 + (a - 13) * 0.364 - (a - 13) ** 2 * 0.021);
-      if (m.forest > 0) h += m.forest * (base + (a > 30 ? (a - 30) * 0.45 : 0));
-      if (m.village > 0) h += m.village * (a < 10 ? base * 0.6 : 0.84 + (a - 10) * 0.168 + (a > 34 ? (a - 34) ** 2 * 0.02 : 0));
+      if (m.forest > 0) h += m.forest * (a < 13 ? base : 2.366 + (a - 13) * 0.34 + (a > 34 ? (a - 34) * 0.16 : 0));
+      if (m.village > 0) h += m.village * (a < 10 ? base * 0.6 : 0.84 + (a - 10) * 0.168 + (a > 38 ? (a - 38) * 0.3 : 0));
     }
     // Stadion: ab der Bande sanft hoch zu den Tribünen
     if (m.stadium > 0) h += m.stadium * (a < 0 ? 0 : a < 6 ? a * a * 0.03 : 1.08 + (a - 6) * 0.36);

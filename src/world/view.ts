@@ -1,15 +1,20 @@
-// Baut und verwaltet die sichtbare Welt rund um den Fahrer: Gelände-Stücke, Park-Elemente,
-// Rails, Schilder und Bäume. Was weit hinten liegt, wird wieder entfernt.
+// Baut und verwaltet die sichtbare Welt rund um den Fahrer: Gelände-Stücke, Park-Elemente mit ihrer Verkleidung,
+// Landschaft (props.ts), Startbereich, Lift und das Stadion. Was weit hinten liegt, wird wieder entfernt.
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { Course, Section, Rail, HALF_W, ModuleKind, LIFT_U } from './course';
-import { Feature, SNOW } from './features';
-import { Palette, PALETTES } from './sky';
-import { paint, merge, place, vcMat } from '../util/build';
+import { Course, Section, ModuleKind, LIFT_U, Prop } from './course';
+import { Feature, Kicker, Pipe, SNOW } from './features';
+import { Mood, WORLDS } from './mood';
+import { PropField } from './props';
+import { Geo, at, bar, box, C, join, lit, solid } from './models/kit';
+import { worldMat, worldU } from './models/mat';
+import { LIFT, ZONE_ACC, chair, kickerModel, pipeModel, railModel, signpost, station } from './models/park';
+import * as HUB from './models/hub';
+import { ROWS, U_WALL, endBowl, fan, lightCone, seats, stands, truss, videoWall } from './models/stadium';
 
 const CH = 40; // Länge eines Gelände-Stücks
 const ROW = 2;
 const AHEAD = 340, BEHIND = 70;
+const LIT_HOUSES = new Set(['chaletA', 'chaletB', 'chaletC', 'shop', 'cabin', 'church']);
 
 function hash2(a: number, b: number) {
   let h = Math.imul(a | 0, 0x27d4eb2d) ^ Math.imul(b | 0, 0x165667b1);
@@ -20,69 +25,44 @@ function hash2(a: number, b: number) {
 
 const U_COLS = (() => {
   const out: number[] = [];
-  for (let u = -116; u < -HALF_W; u += 4) out.push(u);
-  for (let u = -HALF_W; u < HALF_W; u += 2) out.push(u);
-  for (let u = HALF_W; u <= 116; u += 4) out.push(u);
+  for (let u = -128; u < -64; u += 8) out.push(u);
+  for (let u = -64; u < -40; u += 4) out.push(u);
+  for (let u = -40; u < 40; u += 2) out.push(u);
+  for (let u = 40; u < 64; u += 4) out.push(u);
+  for (let u = 64; u <= 128; u += 8) out.push(u);
   return out;
 })();
 
-// Sessellift rechts neben der Piste: Stützen alle 40 m (eine je Gelände-Stück), Bergstation am Start
-const LIFT_H = 9, LIFT_GAP = 2, LIFT_S0 = 6, LIFT_STEP = 40, STATION_S = -34, WHEEL_H = 4.6;
+// Sessellift rechts neben der Piste: Stützen alle 40 m, Bergstation am Start, Talstation vor dem Stadion
+const LIFT_S0 = 6, LIFT_STEP = 40, STATION_S = -34, WHEEL_H = 4.6;
 const CHAIRS = 72, CHAIR_SP = 16, CHAIR_SPEED = 2.6;
-const NAVY = 0x13254b, ORANGE = 0xff5b14, STEEL = 0x7d8ca3, STEEL_D = 0x3a4456, CONCRETE = 0xb4bfcc;
 
 /**
- * Schnee-Shader: Glitzern in der Nähe und Pisten-Cord (Rillen der Pistenraupe) auf der präparierten
- * Fläche. aU ist die seitliche Lage; Requisiten im Gelände-Mesh bekommen aU = 999 und bleiben unberührt.
+ * Schnee-Shader: Glitzern in der Nähe, Pisten-Cord (Rillen der Pistenraupe) auf der präparierten Fläche und
+ * kühle Schatten. aU = seitliche Lage (x) und Anteil präpariert (y).
  */
 function snowify(mat: THREE.MeshLambertMaterial, cord: boolean) {
   mat.onBeforeCompile = (sh) => {
     sh.vertexShader = sh.vertexShader
-      .replace('#include <common>', `#include <common>\nvarying vec3 vWPos;\n${cord ? 'attribute float aU;\nvarying float vU;' : ''}`)
+      .replace('#include <common>', `#include <common>\nvarying vec3 vWPos;\n${cord ? 'attribute vec2 aU;\nvarying vec2 vU;' : ''}`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>\n  vWPos = (modelMatrix * vec4(transformed, 1.0)).xyz;\n  ${cord ? 'vU = aU;' : ''}`);
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', `#include <common>\nvarying vec3 vWPos;\n${cord ? 'varying float vU;' : ''}`)
+      .replace('#include <common>', `#include <common>\nvarying vec3 vWPos;\n${cord ? 'varying vec2 vU;' : ''}`)
       .replace(
         '#include <opaque_fragment>',
         `#include <opaque_fragment>
   {
     float dCam = distance(vWPos, cameraPosition);
-    float isSnow = ${cord ? 'step(abs(vU), 400.0)' : '1.0'};
-    ${cord ? `float cordF = step(abs(vU), ${HALF_W.toFixed(1)}) * (1.0 - smoothstep(8.0, 34.0, dCam));
-    gl_FragColor.rgb *= 1.0 - 0.05 * cordF * smoothstep(0.25, 0.85, abs(fract(vU * 2.2) - 0.5) * 2.0);` : ''}
+    ${cord ? `float cordF = smoothstep(0.4, 0.6, vU.y) * (1.0 - smoothstep(8.0, 34.0, dCam));
+    gl_FragColor.rgb *= 1.0 - vec3(0.075, 0.055, 0.025) * cordF * smoothstep(0.25, 0.85, abs(fract(vU.x * 2.2) - 0.5) * 2.0);` : ''}
     vec3 cell = floor(vWPos * 16.0);
     float h = fract(sin(dot(cell, vec3(12.9898, 78.233, 37.719))) * 43758.5453);
     float tw = fract(h * 91.7 + dot(normalize(vWPos - cameraPosition), vec3(3.1, 1.7, 2.3)) * 3.0);
-    gl_FragColor.rgb += vec3(0.6) * isSnow * step(0.9965, h) * step(0.55, tw) * (1.0 - smoothstep(4.0, 18.0, dCam));
+    gl_FragColor.rgb += vec3(0.6) * step(0.9965, h) * step(0.55, tw) * (1.0 - smoothstep(4.0, 18.0, dCam));
   }`
       );
   };
   mat.customProgramCacheKey = () => (cord ? 'snow-cord' : 'snow');
-}
-
-const tZ = new THREE.Vector3(0, 0, 1);
-/** Dünner Balken von a nach b (Seile, Streben). */
-function beam(a: THREE.Vector3, b: THREE.Vector3, w: number, hex: number) {
-  const d = b.clone().sub(a);
-  const g = new THREE.BoxGeometry(w, w, d.length());
-  g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(tZ, d.normalize()));
-  g.translate((a.x + b.x) / 2, (a.y + b.y) / 2, (a.z + b.z) / 2);
-  return paint(g, hex);
-}
-
-function chairGeo(): THREE.BufferGeometry {
-  return merge([
-    paint(place(new THREE.BoxGeometry(0.3, 0.24, 0.34), 0, 0, 0), STEEL_D),
-    paint(place(new THREE.BoxGeometry(0.08, 1.75, 0.08), 0, -0.9, 0.2), STEEL),
-    paint(place(new THREE.BoxGeometry(1.56, 0.08, 0.08), 0, -1.45, 0.3), STEEL),
-    paint(place(new THREE.BoxGeometry(1.5, 0.1, 0.58), 0, -1.98, 0), NAVY),
-    paint(place(new THREE.BoxGeometry(1.5, 0.52, 0.08), 0, -1.7, 0.3, -0.18, 0, 0), ORANGE),
-    paint(place(new THREE.BoxGeometry(0.06, 0.06, 0.62), 0.78, -1.72, 0), STEEL),
-    paint(place(new THREE.BoxGeometry(0.06, 0.06, 0.62), -0.78, -1.72, 0), STEEL),
-    paint(place(new THREE.BoxGeometry(0.06, 0.5, 0.06), 0.78, -1.97, -0.3), STEEL),
-    paint(place(new THREE.BoxGeometry(0.06, 0.5, 0.06), -0.78, -1.97, -0.3), STEEL),
-    paint(place(new THREE.BoxGeometry(1.3, 0.05, 0.05), 0, -2.22, -0.32), STEEL),
-  ]);
 }
 
 // Banner über dem Starttor; nach dem Laden der Schrift neu gezeichnet
@@ -195,52 +175,147 @@ lineTex.colorSpace = THREE.SRGBColorSpace;
 lineTex.wrapS = THREE.RepeatWrapping;
 lineTex.magFilter = THREE.NearestFilter;
 
+/** LED-Bande: läuft im Stadion rundum */
+const ledCanvas = document.createElement('canvas');
+ledCanvas.width = 1024;
+ledCanvas.height = 48;
+const ledTex = new THREE.CanvasTexture(ledCanvas);
+ledTex.colorSpace = THREE.SRGBColorSpace;
+ledTex.wrapS = THREE.RepeatWrapping;
+ledTex.anisotropy = 4;
+function drawLed() {
+  const ctx = ledCanvas.getContext('2d')!;
+  ctx.fillStyle = '#120c33';
+  ctx.fillRect(0, 0, 1024, 48);
+  ctx.font = "400 34px 'Lilita One', system-ui, sans-serif";
+  ctx.textBaseline = 'middle';
+  ctx.textAlign = 'center';
+  ([['SHRED PARK', '#ffd21f', 130], ['GO BIG', '#ff4d9a', 350], ['SEND IT', '#4fe0ff', 545], ['STOMP IT', '#ffd21f', 745], ['LAST JUMP', '#ff4d9a', 935]] as const).forEach(([w, c, x]) => {
+    ctx.fillStyle = c;
+    ctx.fillText(w, x, 26);
+  });
+  ctx.fillStyle = '#ffffff';
+  for (const x of [250, 446, 644, 840, 1022]) {
+    ctx.beginPath();
+    ctx.moveTo(x, 14); ctx.lineTo(x + 9, 24); ctx.lineTo(x, 34); ctx.lineTo(x - 9, 24);
+    ctx.fill();
+  }
+  ledTex.needsUpdate = true;
+}
+drawLed();
+
+/** Schrift am Stadion-Tor */
+const gateCanvas = document.createElement('canvas');
+gateCanvas.width = 1024;
+gateCanvas.height = 128;
+const gateTex = new THREE.CanvasTexture(gateCanvas);
+gateTex.colorSpace = THREE.SRGBColorSpace;
+function drawGate() {
+  const ctx = gateCanvas.getContext('2d')!;
+  ctx.fillStyle = '#1B1446';
+  ctx.fillRect(0, 0, 1024, 128);
+  ctx.textBaseline = 'middle';
+  ctx.textAlign = 'center';
+  ctx.font = "400 104px 'Lilita One', system-ui, sans-serif";
+  ctx.lineWidth = 10;
+  ctx.strokeStyle = '#FF2E88';
+  ctx.lineJoin = 'round';
+  ctx.strokeText('THE FINALE', 512, 68);
+  ctx.fillStyle = '#ffffff';
+  ctx.fillText('THE FINALE', 512, 68);
+  gateTex.needsUpdate = true;
+}
+drawGate();
+
+/** Videowand hinter dem Ziel: Punkte in Echtzeit */
+const wallCanvas = document.createElement('canvas');
+wallCanvas.width = 512;
+wallCanvas.height = 288;
+const wallTex = new THREE.CanvasTexture(wallCanvas);
+wallTex.colorSpace = THREE.SRGBColorSpace;
+function drawWall(score: number) {
+  const ctx = wallCanvas.getContext('2d')!;
+  const g = ctx.createLinearGradient(0, 0, 512, 288);
+  g.addColorStop(0, '#FF2E88');
+  g.addColorStop(1, '#5a2bd0');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, 512, 288);
+  ctx.fillStyle = 'rgba(27,20,70,.55)';
+  ctx.beginPath();
+  ctx.moveTo(0, 190); ctx.lineTo(512, 110); ctx.lineTo(512, 288); ctx.lineTo(0, 288);
+  ctx.fill();
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.font = "400 46px 'Lilita One', system-ui, sans-serif";
+  ctx.fillStyle = '#FFD21F';
+  ctx.fillText('SHRED PARK', 256, 58);
+  const s = Math.round(score).toLocaleString('en-US');
+  ctx.font = `400 ${s.length > 6 ? 104 : 128}px 'Lilita One', system-ui, sans-serif`;
+  ctx.fillStyle = '#ffffff';
+  ctx.fillText(s, 256, 172);
+  wallTex.needsUpdate = true;
+}
+drawWall(0);
+
 export class WorldView {
   group = new THREE.Group();
   private chunks = new Map<number, THREE.Mesh>();
   private feats = new Map<Feature, THREE.Mesh>();
   private secObjs = new Map<number, THREE.Group>();
-  private terrainMat = vcMat();
-  private featMat = vcMat({ polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -4 });
-  private railMat = vcMat();
-  private trees: THREE.InstancedMesh;
-  private treesDirty = true;
+  private terrainMat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
+  private featMat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -4 });
+  private field = new PropField();
   private signTex = new Map<string, THREE.Texture>();
   private hub: THREE.Group;
+  private arena: THREE.Group | null = null;
+  /** Bauschritte des Stadions: einer pro Bild */
+  private jobs: (() => void)[] = [];
+  private crowd: THREE.InstancedMesh[] = [];
+  private cones: THREE.InstancedMesh | null = null;
   private chairs: THREE.InstancedMesh;
   private flakes: THREE.InstancedMesh;
   /** Kameraposition (Referenz), damit Flocken direkt vor der Linse verschwinden */
   cam: THREE.Vector3 | null = null;
   private tmpS = new THREE.Vector3();
   private liftT = 0;
+  private liftN = 0;
   private tops = new Map<number, THREE.Vector3>();
   private tmpM = new THREE.Matrix4();
   private tmpQ = new THREE.Quaternion();
   private tmpP = new THREE.Vector3();
   private tmpD = new THREE.Vector3();
-  private tmpA = new THREE.Vector3();
-  private tmpB = new THREE.Vector3();
+  private lite: boolean;
+  private wallShown = 0;
+  private wallT = 0;
 
-  constructor(private course: Course, scene: THREE.Scene) {
+  constructor(public course: Course, scene: THREE.Scene, lite: boolean) {
+    this.lite = lite;
+    if (lite) this.setDetail(1);
     scene.add(this.group);
     snowify(this.terrainMat, true);
     snowify(this.featMat, false);
-    this.trees = new THREE.InstancedMesh(pineGeo(), vcMat(), 3200);
-    this.trees.castShadow = true;
-    this.trees.count = 0;
-    this.trees.frustumCulled = false;
-    this.group.add(this.trees);
-    this.chairs = new THREE.InstancedMesh(chairGeo(), vcMat(), CHAIRS);
+    this.group.add(this.field.group);
+    this.chairs = new THREE.InstancedMesh(chair(), worldMat, CHAIRS);
     this.chairs.count = 0;
     this.chairs.frustumCulled = false;
     this.chairs.castShadow = true;
     this.group.add(this.chairs);
-    this.flakes = new THREE.InstancedMesh(flakeGeo(), new THREE.MeshLambertMaterial({ color: 0x5cb6ff, emissive: 0x2a74e0, emissiveIntensity: 0.6 }), 900);
+    this.flakes = new THREE.InstancedMesh(flakeGeo(), new THREE.MeshLambertMaterial({ color: 0x4fc3ff, emissive: 0x1f7bf0, emissiveIntensity: 0.75 }), 900);
     this.flakes.count = 0;
     this.flakes.frustumCulled = false;
     this.group.add(this.flakes);
+    this.setupLift();
     this.hub = this.buildHub();
     this.group.add(this.hub);
+  }
+
+  /** Detailstufe 2 = alles, 1 = Handy, 0 = schwaches Gerät */
+  setDetail(q: number) {
+    this.field.near = [30, 44, 66][q];
+    this.field.thin = q < 2;
+    this.field.dirty = true;
+    if (q === 0 && this.cones) this.cones.visible = false;
+    if (q === 0) for (const b of this.crowd) b.count = Math.ceil(b.count * 0.6);
   }
 
   /** Flocken in Sichtweite drehen und wippen lassen; eingesammelte verschwinden. */
@@ -249,9 +324,9 @@ export class WorldView {
     let n = 0;
     const cap = 900;
     for (const sec of this.course.sections) {
-      if (sec.reach < sCam - 30 || sec.s0 > sCam + AHEAD) continue;
+      if (sec.reach < sCam - 30 || sec.s0 > sCam + 240) continue;
       for (const f of sec.flakes) {
-        if (f.got || f.z < sCam - 30 || f.z > sCam + AHEAD || n >= cap) continue;
+        if (f.got || f.z < sCam - 30 || f.z > sCam + 240 || n >= cap) continue;
         this.tmpQ.setFromAxisAngle(UP_Y, t * 2.4 + f.z * 0.7);
         this.tmpP.set(f.x, f.y + Math.sin(t * 3 + f.z) * 0.1, f.z);
         let k = 1;
@@ -268,15 +343,29 @@ export class WorldView {
     this.flakes.instanceMatrix.needsUpdate = true;
   }
 
-  /** Neuer Lauf: alles verwerfen. */
-  /** Welt-Look eines Laufs: Schnee-Tönung und Baumart */
-  setTheme(p: Palette) {
-    this.terrainMat.color.setHex(p.snowTint);
-    this.featMat.color.setHex(p.snowTint);
-    hubMat.color.setHex(p.snowTint);
-    this.trees.geometry = pineGeo(p);
+  /** Welt eines Laufs: Baumart */
+  setWorld(i: number) {
+    const w = WORLDS[i];
+    this.field.setTrees({ cones: w.cones, cap: w.cap, trunk: w.trunk });
   }
 
+  setMood(m: Mood) {
+    this.terrainMat.color.copy(m.snow);
+    this.featMat.color.copy(m.snow);
+    worldU.uGlow.value = m.glow;
+  }
+
+  /** Punktestand auf der Videowand (höchstens alle 0,25 s neu gezeichnet) */
+  score(v: number, cheer: number, dt: number) {
+    worldU.uCheer.value += (cheer - worldU.uCheer.value) * Math.min(1, dt * 3);
+    this.wallT -= dt;
+    if (!this.arena || this.wallT > 0 || v === this.wallShown) return;
+    this.wallT = 0.25;
+    this.wallShown = v;
+    drawWall(v);
+  }
+
+  /** Neuer Lauf: alles verwerfen. */
   reset(course: Course) {
     this.course = course;
     for (const m of this.chunks.values()) this.disposeMesh(m);
@@ -285,10 +374,14 @@ export class WorldView {
     this.chunks.clear();
     this.feats.clear();
     this.secObjs.clear();
-    this.treesDirty = true;
     this.tops.clear();
+    this.jobs.length = 0;
+    if (this.arena) this.disposeGroup(this.arena);
+    this.arena = this.cones = null;
+    this.crowd = [];
     this.group.remove(this.hub);
     this.disposeGroup(this.hub);
+    this.setupLift();
     this.hub = this.buildHub();
     this.group.add(this.hub);
   }
@@ -297,11 +390,13 @@ export class WorldView {
   update(s: number, budget = 2, dt = 0) {
     const c = this.course;
     this.liftT += dt;
+    worldU.uTime.value += dt;
+    ledTex.offset.x = (this.liftT * 0.035) % 1;
     this.updateChairs(s);
     this.updateFlakes(s);
     const made = c.ensure(s + AHEAD + 60);
     const gone = c.prune(s - BEHIND - 40);
-    if (made.length || gone.length) this.treesDirty = true;
+    if (made.length || gone.length) this.field.dirty = true;
     for (const sec of gone) {
       for (const f of sec.features) {
         const m = this.feats.get(f);
@@ -332,14 +427,9 @@ export class WorldView {
       budget--;
     }
 
-    // Elemente, Rails, Schilder
+    // Elemente, Verkleidung, Rails, Schilder
     for (const sec of c.sections) {
       if (sec.s0 > s + AHEAD) break;
-      if (!this.secObjs.has(sec.id)) {
-        const g = this.buildSectionObjs(sec);
-        this.secObjs.set(sec.id, g);
-        this.group.add(g);
-      }
       for (const f of sec.features) {
         if (this.feats.has(f) || f.s0 > s + AHEAD || budget <= 0) continue;
         const m = this.buildFeature(f);
@@ -347,9 +437,25 @@ export class WorldView {
         this.group.add(m);
         budget--;
       }
+      if (budget > 0 && !this.secObjs.has(sec.id)) {
+        const g = this.buildSectionObjs(sec);
+        this.secObjs.set(sec.id, g);
+        this.group.add(g);
+        budget -= 2;
+      }
     }
-    if (this.treesDirty) this.updateTrees();
+    this.field.update(c, s, AHEAD - 10);
+    if (!this.arena && s + AHEAD > c.stadium - 10) this.planArena();
+    if (budget > 0) {
+      const j = this.jobs.shift();
+      if (j) j();
+      else if (dt > 0 && (this.warmT -= dt) <= 0) {
+        this.warmT = 0.12;
+        this.field.prewarm();
+      }
+    }
   }
+  private warmT = 0.5;
 
   /** Ist um s herum schon alles gebaut? (für Ladebildschirm) */
   ready(s: number) {
@@ -357,9 +463,10 @@ export class WorldView {
     for (let k = k0; k <= k1; k++) if (!this.chunks.has(k)) return false;
     for (const sec of this.course.sections) {
       if (sec.s0 > s + 160) break;
+      if (!this.secObjs.has(sec.id)) return false;
       for (const f of sec.features) if (f.s0 < s + 160 && !this.feats.has(f)) return false;
     }
-    return true;
+    return !this.jobs.length;
   }
 
   private disposeMesh(m: THREE.Mesh) {
@@ -373,81 +480,98 @@ export class WorldView {
       if (o instanceof THREE.Mesh) {
         o.geometry.dispose();
         if (o.userData.ownMat) (o.material as THREE.Material).dispose();
+        if (o instanceof THREE.InstancedMesh) o.dispose();
       }
     });
+  }
+
+  private static mesh(parts: Geo[], shadow = true) {
+    const m = new THREE.Mesh(join(parts), worldMat);
+    m.castShadow = shadow;
+    m.receiveShadow = true;
+    return m;
   }
 
   // ---------------------------------------------------------------- Gelände
 
   private buildChunk(k: number): THREE.Mesh {
     const c = this.course;
-    const s0 = k * CH;
-    const rows = CH / ROW;
+    const s0 = k * CH, rows = CH / ROW;
     const ox = c.cx(s0), oy = c.baseY(s0), oz = s0;
     const nu = U_COLS.length;
-    const P = new Float32Array((rows + 1) * nu * 3);
-    const U = new Float32Array((rows + 1) * nu);
+    const P = new Float32Array((rows + 1) * nu * 3), U = new Float32Array((rows + 1) * nu), Gd = new Float32Array((rows + 1) * nu);
     for (let j = 0; j <= rows; j++) {
       const gj = k * rows + j;
       for (let i = 0; i < nu; i++) {
-        const edge = i === 0 || i === nu - 1;
-        const ju = edge ? 0 : (hash2(i, gj) - 0.5) * 1.1;
+        const edge = i === 0 || i === nu - 1, wide = Math.abs(U_COLS[i]) > 40;
+        const ju = edge ? 0 : (hash2(i, gj) - 0.5) * (wide ? 2.6 : 1.1);
         const js = (hash2(i + 999, gj) - 0.5) * 1.1;
-        const s = s0 + j * ROW + js;
-        const u = U_COLS[i] + ju;
-        const x = c.cx(s) + u;
-        const y = c.groundBase(x, s);
-        const o = (j * nu + i) * 3;
+        const s = s0 + j * ROW + js, u = U_COLS[i] + ju;
+        const x = c.cx(s) + u, o = (j * nu + i) * 3;
+        // neben der Piste weiche Wechten statt glatter Fläche
+        const ln = c.lane(s), soft = Math.max(0, Math.min(1, (Math.abs(u) - ln - 3) / 10)) * (1 - c.zones(s).stadium);
         P[o] = x - ox;
-        P[o + 1] = y - oy;
+        P[o + 1] = c.groundBase(x, s) - oy + (soft > 0 ? soft * (hash2(i + 31, gj) - 0.5) * 0.9 : 0);
         P[o + 2] = s - oz;
         U[j * nu + i] = u;
+        Gd[j * nu + i] = Math.abs(u) < ln ? 1 : 0;
       }
     }
     const tris = rows * (nu - 1) * 2;
-    const pos = new Float32Array(tris * 9);
-    const col = new Float32Array(tris * 9);
-    const uat = new Float32Array(tris * 3);
+    const pos = new Float32Array(tris * 9), col = new Float32Array(tris * 9), uat = new Float32Array(tris * 6);
     const tmp = new THREE.Color();
-    let t = 0;
-    const put = (a: number, b: number, cc: number, uAvg: number, h: number) => {
-      const ids = [a, b, cc];
-      for (let q = 0; q < 3; q++) {
-        uat[t * 3 + q] = U[ids[q]];
-        pos[t * 9 + q * 3] = P[ids[q] * 3];
-        pos[t * 9 + q * 3 + 1] = P[ids[q] * 3 + 1];
-        pos[t * 9 + q * 3 + 2] = P[ids[q] * 3 + 2];
+    // Laternen, Marktstände und Türen werfen warmes Licht auf den Schnee: in die Eckpunkte gebacken, kostet nichts
+    const lamps: [number, number, number, number][] = [];
+    for (const sec of c.sections) {
+      if (sec.s1 < s0 - 12 || sec.s0 > s0 + CH + 12) continue;
+      for (const q of sec.props) {
+        if (q.m === 'lantern') lamps.push([q.x, q.z, 8.5, 1]);
+        else if (q.m.startsWith('stall')) lamps.push([q.x + Math.sin(q.rot) * 2.4, q.z + Math.cos(q.rot) * 2.4, 7, 1.1]);
+        else if (LIT_HOUSES.has(q.m) && Math.abs(q.x - c.cx(q.z)) < 60) lamps.push([q.x + Math.sin(q.rot) * 7, q.z + Math.cos(q.rot) * 7, 8, 0.7]);
       }
-      const au = Math.abs(uAvg);
-      let base = SNOW;
-      if (au > HALF_W + 2) base = au > HALF_W + 24 ? 0xd2deec : 0xe3ebf5;
-      tmp.setHex(base);
-      const v = (h - 0.5) * 0.035;
-      tmp.r += v; tmp.g += v; tmp.b += v * 0.6;
+    }
+    let t = 0;
+    const put = (a: number, b: number, cc: number, h: number, s: number) => {
+      const ids = [a, b, cc];
+      let au = 0;
+      for (let q = 0; q < 3; q++) {
+        const id = ids[q];
+        uat[t * 6 + q * 2] = U[id];
+        uat[t * 6 + q * 2 + 1] = Gd[id];
+        au += Math.abs(U[id]) / 3;
+        for (let w = 0; w < 3; w++) pos[t * 9 + q * 3 + w] = P[id * 3 + w];
+      }
+      const out = au - c.lane(s);
+      tmp.setHex(out < 0 ? SNOW : out < 4 ? 0xe9f0fd : out < 22 ? 0xf1f6ff : 0xe6eefc);
+      const v = (h - 0.5) * (out < 0 ? 0.03 : 0.06);
+      tmp.r += v; tmp.g += v * 0.9; tmp.b += v * 0.4;
+      if (lamps.length) {
+        const x = (P[a * 3] + P[b * 3] + P[cc * 3]) / 3 + ox, z = (P[a * 3 + 2] + P[b * 3 + 2] + P[cc * 3 + 2]) / 3 + oz;
+        let w = 0;
+        for (const l of lamps) {
+          const d = Math.hypot(x - l[0], z - l[1]) / l[2];
+          if (d < 1) w += (1 - d) * (1 - d) * l[3];
+        }
+        w = Math.min(w, 1.1);
+        tmp.r *= 1 + w * 1.5; tmp.g *= 1 + w * 0.75; tmp.b *= 1 + w * 0.05;
+      }
       for (let q = 0; q < 3; q++) tmp.toArray(col, t * 9 + q * 3);
       t++;
     };
-    for (let j = 0; j < rows; j++) {
-      for (let i = 0; i < nu - 1; i++) {
-        const a = j * nu + i, b = a + 1, d = a + nu, e = d + 1;
-        const h = hash2(i * 7 + 3, k * rows + j);
-        const uAvg = (U[a] + U[e]) / 2;
-        if (h < 0.5) {
-          put(a, d, b, uAvg, hash2(i, j + 51));
-          put(b, d, e, uAvg, hash2(i + 5, j + 77));
-        } else {
-          put(a, d, e, uAvg, hash2(i, j + 51));
-          put(a, e, b, uAvg, hash2(i + 5, j + 77));
-        }
+    for (let j = 0; j < rows; j++) for (let i = 0; i < nu - 1; i++) {
+      const a = j * nu + i, b = a + 1, d = a + nu, e = d + 1, h = hash2(i * 7 + 3, k * rows + j), s = s0 + j * ROW;
+      if (h < 0.5) {
+        put(a, d, b, hash2(i, j + 51), s);
+        put(b, d, e, hash2(i + 5, j + 77), s);
+      } else {
+        put(a, d, e, hash2(i, j + 51), s);
+        put(a, e, b, hash2(i + 5, j + 77), s);
       }
     }
-    const g0 = new THREE.BufferGeometry();
-    g0.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-    g0.setAttribute('color', new THREE.BufferAttribute(col, 3));
-    g0.setAttribute('aU', new THREE.BufferAttribute(uat, 1));
-    const props = this.chunkProps(k, ox, oy, oz);
-    for (const pg of props) pg.setAttribute('aU', new THREE.BufferAttribute(new Float32Array(pg.attributes.position.count).fill(999), 1));
-    const g = props.length ? mergeGeometries([g0, ...props])! : g0;
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+    g.setAttribute('aU', new THREE.BufferAttribute(uat, 2));
     g.computeVertexNormals();
     g.computeBoundingSphere();
     const m = new THREE.Mesh(g, this.terrainMat);
@@ -456,45 +580,44 @@ export class WorldView {
     return m;
   }
 
-  /** Pistenmarkierungen und die Lift-Stütze dieses Stücks (mit Seil zur nächsten Stütze). */
-  private chunkProps(k: number, ox: number, oy: number, oz: number): THREE.BufferGeometry[] {
-    const c = this.course;
-    const parts: THREE.BufferGeometry[] = [];
-    const s0 = k * CH;
-    for (let s = s0 + 4; s < s0 + CH; s += 16) {
-      for (const side of [-1, 1]) {
-        const x = c.cx(s) + side * (HALF_W + 2.5), y = c.groundBase(x, s);
-        parts.push(paint(place(new THREE.CylinderGeometry(0.06, 0.07, 1.0, 5), x - ox, y + 0.4 - oy, s - oz), NAVY));
-        parts.push(paint(place(new THREE.CylinderGeometry(0.06, 0.06, 0.8, 5), x - ox, y + 1.3 - oy, s - oz), ORANGE));
-      }
+  // ---------------------------------------------------------------- Lift
+
+  /** Stützen als Instanzen, dazu Bäume und Felsen rund um den Start */
+  private setupLift() {
+    const c = this.course, ex: Prop[] = (this.field.extra = []);
+    const put = (m: string, x: number, s: number, rot = 0, k = 1, dy = 0) => ex.push({ m, x, y: c.groundBase(x, s) + dy, z: s, rot, sx: k, sy: k, sz: k, tint: 1 });
+    this.liftN = Math.floor((c.stadium - 44 - LIFT_S0) / LIFT_STEP);
+    for (let k = 0; k <= this.liftN; k++) {
+      const s = LIFT_S0 + k * LIFT_STEP;
+      put('pylon', c.cx(s) + LIFT_U, s, Math.atan2(c.cx(s + 20) - c.cx(s - 20), 40));
     }
-    if (k >= 0) {
-      const o = new THREE.Vector3(ox, oy, oz);
-      const top = this.towerTop(k, new THREE.Vector3()).sub(o);
-      const next = this.towerTop(k + 1, new THREE.Vector3()).sub(o);
-      const by = top.y - LIFT_H;
-      parts.push(paint(place(new THREE.BoxGeometry(1.4, 0.7, 1.4), top.x, by + 0.15, top.z), CONCRETE));
-      parts.push(paint(place(new THREE.CylinderGeometry(0.28, 0.42, LIFT_H, 7), top.x, by + LIFT_H / 2, top.z), STEEL));
-      parts.push(paint(place(new THREE.CylinderGeometry(0.33, 0.33, 0.45, 7), top.x, by + LIFT_H * 0.62, top.z), ORANGE));
-      parts.push(paint(place(new THREE.BoxGeometry(LIFT_GAP * 2 + 1, 0.32, 0.42), top.x, top.y + 0.1, top.z), STEEL_D));
-      parts.push(paint(place(new THREE.BoxGeometry(0.7, 0.4, 0.7), top.x, top.y + 0.45, top.z), NAVY));
-      for (const sx of [-1, 1]) {
-        parts.push(paint(place(new THREE.BoxGeometry(0.22, 0.34, 1.8), top.x + sx * LIFT_GAP, top.y - 0.2, top.z), STEEL_D));
-        parts.push(beam(this.tmpA.set(top.x + sx * LIFT_GAP, top.y - 0.05, top.z), this.tmpB.set(next.x + sx * LIFT_GAP, next.y - 0.05, next.z), 0.06, 0x252a35));
-      }
+    // Start: lockerer Baumbestand, Felsen am Grat
+    for (let s = -112; s < -72; s += 4.5) for (let u = -52; u < 52; u += 6.5) {
+      const h = hash2(Math.round(u), Math.round(s));
+      if (h < 0.4) continue;
+      put(h < 0.6 ? 'spruceA' : h < 0.8 ? 'spruceC' : 'spruceB', u + (hash2(Math.round(s), Math.round(u)) - 0.5) * 4, s, h * 40, 0.75 + h * 0.6, -0.2);
     }
-    return parts;
+    for (let s = -70; s < 44; s += 6) for (const side of [-1, 1]) {
+      const h = hash2(s | 0, side + 5), u = side * (38 + h * 34);
+      if (Math.abs(u - LIFT_U) < 9 && s < -14) continue;
+      if (Math.abs(u - LIFT_U) < 5) continue;
+      const q = hash2((s | 0) + 7, side);
+      put(q < 0.36 ? 'spruceC' : q < 0.6 ? 'sapling' : q < 0.8 ? 'rockM' : 'rockS', c.cx(s) + u, s, h * 20, 0.8 + q * 0.6, -0.2);
+    }
+    for (const [u, s, m, k] of [[-74, -22, 'spire', 1.5], [-88, 18, 'cliff', 1.9], [94, 26, 'spire', 1.8], [84, -70, 'cliff', 1.7], [-66, 34, 'cliff', 1.2]] as const) put(m, c.cx(s) + u, s, u, k, -1);
+    for (let s = -4; s < 36; s += 16) for (const side of [-1, 1]) put('pole', c.cx(s) + side * (c.lane(s) + 1.4), s);
+    this.field.dirty = true;
   }
 
-  /** Oberer Seilpunkt der Stütze k (k = -1: Umlenkrad der Bergstation). */
+  /** Oberer Seilpunkt der Stütze k (k = -1: Bergstation, k = liftN + 1: Talstation). */
   private towerTop(k: number, out: THREE.Vector3) {
     let v = this.tops.get(k);
     if (!v) {
       const c = this.course;
-      if (k < 0) v = new THREE.Vector3(LIFT_U, c.groundBase(LIFT_U, STATION_S) + WHEEL_H, STATION_S);
+      if (k < 0) v = new THREE.Vector3(LIFT_U, c.groundBase(LIFT_U, STATION_S) + WHEEL_H + 0.45, STATION_S);
       else {
-        const s = LIFT_S0 + k * LIFT_STEP, x = c.cx(s) + LIFT_U;
-        v = new THREE.Vector3(x, c.groundBase(x, s) + LIFT_H, s);
+        const end = k > this.liftN, s = end ? c.stadium - 26 : LIFT_S0 + k * LIFT_STEP, x = c.cx(s) + LIFT_U;
+        v = new THREE.Vector3(x, c.groundBase(x, s) + (end ? WHEEL_H + 0.45 : LIFT.H), s);
       }
       this.tops.set(k, v);
     }
@@ -504,7 +627,7 @@ export class WorldView {
   /** Sessel gleichmäßig auf beiden Seilen verteilen; außen bergauf, innen bergab. */
   private updateChairs(sCam: number) {
     const m = this.tmpM, q = this.tmpQ, p = this.tmpP, d = this.tmpD;
-    const sMin = Math.max(STATION_S + 0.5, sCam - 70), sMax = sCam + AHEAD - 30;
+    const sMin = Math.max(STATION_S + 0.5, sCam - 60), sMax = Math.min(this.course.stadium - 27, sCam + 260);
     let n = 0;
     for (const dir of [-1, 1]) {
       const side = dir < 0 ? 1 : -1;
@@ -512,14 +635,14 @@ export class WorldView {
       const i0 = Math.ceil((sMin - phase) / CHAIR_SP), i1 = Math.floor((sMax - phase) / CHAIR_SP);
       for (let i = i0; i <= i1 && n < CHAIRS; i++) {
         const s = i * CHAIR_SP + phase;
-        const k = s < LIFT_S0 ? -1 : Math.floor((s - LIFT_S0) / LIFT_STEP);
-        const sa = k < 0 ? STATION_S : LIFT_S0 + k * LIFT_STEP, sb = LIFT_S0 + (k + 1) * LIFT_STEP;
+        const k = s < LIFT_S0 ? -1 : Math.min(this.liftN, Math.floor((s - LIFT_S0) / LIFT_STEP));
         const a = this.towerTop(k, p), b = this.towerTop(k + 1, d);
-        const f = (s - sa) / (sb - sa);
+        const f = (s - a.z) / (b.z - a.z);
         d.sub(a);
         p.addScaledVector(d, f);
-        p.x += side * LIFT_GAP;
-        p.y -= 0.1;
+        // Seil hängt zwischen den Stützen etwas durch
+        p.y -= 0.06 + 2.2 * f * (1 - f);
+        p.x += side * LIFT.gap;
         q.setFromAxisAngle(UP_Y, Math.atan2(d.x, d.z) + (dir > 0 ? Math.PI : 0));
         m.compose(p, q, ONE);
         this.chairs.setMatrixAt(n++, m);
@@ -527,11 +650,20 @@ export class WorldView {
     }
     this.chairs.count = n;
     this.chairs.instanceMatrix.needsUpdate = true;
-    // Speicher der Stützen klein halten
-    if (this.tops.size > 40) {
-      const kMin = Math.floor((sCam - 200) / LIFT_STEP);
-      for (const key of this.tops.keys()) if (key >= 0 && key < kMin) this.tops.delete(key);
+  }
+
+  /** alle Seile des Lifts als ein Mesh */
+  private ropes(): Geo[] {
+    const p: Geo[] = [], a = new THREE.Vector3(), b = new THREE.Vector3();
+    for (let k = -1; k <= this.liftN; k++) {
+      this.towerTop(k, a);
+      this.towerTop(k + 1, b);
+      for (const s of [-1, 1]) {
+        const at3 = (f: number): [number, number, number] => [a.x + (b.x - a.x) * f + s * LIFT.gap, a.y + (b.y - a.y) * f - 2.2 * f * (1 - f), a.z + (b.z - a.z) * f];
+        for (let i = 0; i < 4; i++) p.push(bar(at3(i / 4), at3((i + 1) / 4), 0.06, C.iron, 3));
+      }
     }
+    return p;
   }
 
   // ---------------------------------------------------------------- Park-Elemente
@@ -552,7 +684,7 @@ export class WorldView {
         const x = cx + row[i];
         const o = (j * nu + i) * 3;
         P[o] = x - ox;
-        P[o + 1] = c.ground(x, s) - oy;
+        P[o + 1] = c.groundBase(x, s) + (f.hm ? f.hm(row[i], s) : f.h(row[i], s)) - oy;
         P[o + 2] = s - oz;
       }
     }
@@ -562,11 +694,7 @@ export class WorldView {
     const tmp = new THREE.Color();
     let t = 0;
     const put = (ids: number[], hex: number, shade: number) => {
-      for (let q = 0; q < 3; q++) {
-        pos[t * 9 + q * 3] = P[ids[q] * 3];
-        pos[t * 9 + q * 3 + 1] = P[ids[q] * 3 + 1];
-        pos[t * 9 + q * 3 + 2] = P[ids[q] * 3 + 2];
-      }
+      for (let q = 0; q < 3; q++) for (let w = 0; w < 3; w++) pos[t * 9 + q * 3 + w] = P[ids[q] * 3 + w];
       tmp.setHex(hex);
       tmp.r += shade; tmp.g += shade; tmp.b += shade * 0.5;
       for (let q = 0; q < 3; q++) tmp.toArray(col, t * 9 + q * 3);
@@ -594,39 +722,59 @@ export class WorldView {
     return m;
   }
 
-  // ---------------------------------------------------------------- Rails, Schilder
+  // ---------------------------------------------------------------- Rails, Verkleidung, Schilder
 
   private buildSectionObjs(sec: Section): THREE.Group {
-    const g = new THREE.Group();
-    const ox = this.course.cx(sec.s0), oy = this.course.baseY(sec.s0), oz = sec.s0;
+    const c = this.course, g = new THREE.Group();
+    const ox = c.cx(sec.s0), oy = c.baseY(sec.s0), oz = sec.s0;
     g.position.set(ox, oy, oz);
-    const parts: THREE.BufferGeometry[] = [];
-    const accents = [0xffd23f, 0xff7a2f, 0xff3fa4, 0x16c79a, 0x2f6bff];
-    sec.rails.forEach((r, i) => parts.push(...railParts(r, this.course, accents[i % accents.length], ox, oy, oz)));
-    if (parts.length) {
-      const m = new THREE.Mesh(merge(parts), this.railMat);
-      m.castShadow = true;
-      m.receiveShadow = true;
-      g.add(m);
+    const parts: Geo[] = [];
+    const cx = (s: number) => c.cx(s), gr = (x: number, z: number) => c.groundBase(x, z);
+    sec.rails.forEach((r, i) => parts.push(...railModel(r, gr, sec.id + i, ox, oy, oz)));
+    for (const f of sec.features) {
+      if (f.kind === 'kicker') parts.push(...kickerModel(f as Kicker, cx, gr, ox, oy, oz, c.slopeOver(f.s0 + 4, f.s1 - 2)));
+      else if (f.kind === 'pipe') parts.push(...pipeModel(f as Pipe, cx, gr, ox, oy, oz));
     }
-    // Schilder an jedem Spur-Anfang
-    const signParts: THREE.BufferGeometry[] = [];
     for (const sg of sec.signs) {
-      const y = this.course.groundBase(sg.x, sg.z);
-      signParts.push(paint(place(new THREE.CylinderGeometry(0.11, 0.14, 4.2, 6), sg.x - ox, y + 2.1 - oy, sg.z - oz), 0x39425a));
-      signParts.push(paint(place(new THREE.ConeGeometry(0.2, 0.36, 6), sg.x - ox, y + 4.38 - oy, sg.z - oz), 0xffffff));
-      const board = new THREE.Mesh(new THREE.PlaneGeometry(4.4, 1.07), new THREE.MeshBasicMaterial({ map: this.signTexture(sg.label, sg.kind), side: THREE.DoubleSide, transparent: true }));
+      const y = gr(sg.x, sg.z) - oy, x = sg.x - ox, z = sg.z - oz, stad = c.zoneAt(sg.z) === 'stadium', [a1] = ZONE_ACC[c.zoneAt(sg.z)];
+      for (const s of [-1, 1]) parts.push(box(0.22, 4.7, 0.22, x + s * 1.9, y - 0.5, z + 0.1, stad ? C.navyL : C.wood, 0.03));
+      parts.push(box(4.9, 1.5, 0.16, x, y + 2.72, z + 0.06, stad ? C.navy : C.woodD, 0.03), box(5.1, 0.14, 0.3, x, y + 4.2, z + 0.04, a1, 0.03));
+      if (stad) parts.push(lit(new THREE.BoxGeometry(4.9, 0.08, 0.06).translate(x, y + 2.7, z - 0.05), a1, 2));
+      const board = new THREE.Mesh(new THREE.PlaneGeometry(4.6, 1.115), new THREE.MeshBasicMaterial({ map: this.signTexture(sg.label, sg.kind), transparent: true }));
       board.userData.ownMat = true;
-      board.position.set(sg.x - ox, y + 3.45 - oy, sg.z - oz);
+      board.position.set(x, y + 3.47, z - 0.045);
       board.rotation.y = Math.PI;
       g.add(board);
     }
-    if (signParts.length) {
-      const m = new THREE.Mesh(merge(signParts), this.railMat);
-      m.castShadow = true;
-      g.add(m);
-    }
+    // Zonen-Tore: Wimpelketten über der Piste
+    for (const sp of c.spans) if (sp.s0 > 0 && sp.zone !== 'stadium' && sp.s0 >= sec.s0 && sp.s0 < sec.s1) parts.push(...this.bunting(sp.s0, sp.zone === 'village', ox, oy, oz));
+    if (parts.length) g.add(WorldView.mesh(parts));
     return g;
+  }
+
+  /** Lichter- oder Wimpelkette quer über die Piste zwischen zwei Masten */
+  private bunting(s: number, night: boolean, ox: number, oy: number, oz: number): Geo[] {
+    const c = this.course, p: Geo[] = [], w = c.lane(s) + 2.5, cols = night ? [C.glassHot, C.yellow, C.pink, C.cyan] : [C.pink, C.yellow, C.cyan, C.white];
+    for (let row = 0; row < 3; row++) {
+      const ss = s + row * 5, x0 = c.cx(ss), yl = c.groundBase(x0 - w, ss), yr = c.groundBase(x0 + w, ss), H = 15;
+      for (const [x, y] of [[x0 - w, yl], [x0 + w, yr]] as const) {
+        p.push(solid(new THREE.CylinderGeometry(0.13, 0.24, H + 2, 7).translate(x - ox, y + H / 2 - 1 - oy, ss - oz), night ? C.iron : C.wood));
+        p.push(lit(new THREE.IcosahedronGeometry(0.34, 0).translate(x - ox, y + H + 0.2 - oy, ss - oz), night ? C.glassHot : C.yellow, night ? 1.6 : 0.4));
+      }
+      const n = 28, P = (t: number): [number, number, number] => [x0 - w + 2 * w * t - ox, yl + (yr - yl) * t + H - 4.6 * 4 * t * (1 - t) * 0.75 - oy, ss - oz];
+      for (let i = 0; i < n; i++) {
+        p.push(bar(P(i / n), P((i + 1) / n), 0.05, C.iron, 3));
+        const [x, y, z] = P((i + 0.5) / n), col = cols[(i + row) % 4];
+        if (night) p.push(lit(new THREE.OctahedronGeometry(0.3, 0).translate(x, y - 0.35, z), col, 1.7));
+        else {
+          const tri = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute([x - 0.6, y, z, x, y - 1.25, z, x + 0.6, y, z, x - 0.6, y, z, x + 0.6, y, z, x, y - 1.25, z], 3)) as Geo;
+          const f = solid(tri, col, 0), fx = f.attributes.fx.array as Float32Array;
+          fx[3] = fx[11] = 0.3;
+          p.push(f);
+        }
+      }
+    }
+    return p;
   }
 
   private signTexture(label: string, kind: ModuleKind) {
@@ -691,234 +839,190 @@ export class WorldView {
   refreshSigns() {
     drawBanner();
     drawFinish();
+    drawLed();
+    drawGate();
+    drawWall(this.wallShown);
     for (const t of this.signTex.values()) t.dispose();
     this.signTex.clear();
     for (const g of this.secObjs.values()) this.disposeGroup(g);
     this.secObjs.clear();
   }
 
-  // ---------------------------------------------------------------- Bäume
+  // ---------------------------------------------------------------- Stadion
 
-  private updateTrees() {
-    this.treesDirty = false;
-    const m = new THREE.Matrix4();
-    const q = new THREE.Quaternion();
-    const up = new THREE.Vector3(0, 1, 0);
-    const p = new THREE.Vector3();
-    const sc = new THREE.Vector3();
-    const tint = new THREE.Color();
-    let n = 0;
-    const add = (x: number, z: number, scale: number, rot: number) => {
-      if (n >= 3200) return;
-      p.set(x, this.course.groundBase(x, z) - 0.2, z);
-      q.setFromAxisAngle(up, rot);
-      // etwas schlanker oder breiter, heller oder dunkler: kein Baum gleicht dem anderen
-      const h1 = hash2(Math.round(x * 10), Math.round(z * 10)), h2 = hash2(Math.round(z * 7), Math.round(x * 3));
-      sc.set(scale * (0.85 + h1 * 0.3), scale * (0.9 + h2 * 0.35), scale * (0.85 + h1 * 0.3));
-      m.compose(p, q, sc);
-      this.trees.setMatrixAt(n, m);
-      const v = 0.78 + h2 * 0.32;
-      this.trees.setColorAt(n++, tint.setRGB(v * (0.94 + h1 * 0.08), v, v * (0.96 + h1 * 0.1)));
-    };
-    // Wald am Hang hinter dem Start
-    for (let s = -HUB_TREES_FROM; s < -76; s += 4.5) {
-      for (let u = -46; u < 46; u += 7) {
-        const h = hash2(Math.round(u), Math.round(s));
-        if (h < 0.45) continue;
-        add(u + (hash2(Math.round(s), Math.round(u)) - 0.5) * 5, s, 0.8 + h * 0.7, h * 6);
-      }
+  private planArena() {
+    const c = this.course, g = (this.arena = new THREE.Group()), S = c.stadium, F = c.finish;
+    const ox = c.cx(S), oy = c.baseY(S), E = F + 52;
+    g.position.set(ox, oy, S);
+    this.group.add(g);
+    const local = (x: number, y: number, z: number) => [x - ox, y - oy, z - S] as const;
+    for (const side of [-1, 1]) {
+      this.jobs.push(() => {
+        // Schatten der Tribünen sieht man nachts nicht: spart die doppelte Zeichenarbeit
+        g.add(WorldView.mesh(stands(c, S + 4, E, side), false));
+        g.add(this.ledStrip(S + 4, E, side));
+      });
     }
-    // Start-Bereich
-    for (let s = -HUB_TREES_FROM; s < 60; s += 5) {
-      for (const side of [-1, 1]) {
-        const u = side * (HALF_W + 6 + hash2(s | 0, side + 5) * 36);
-        if (Math.abs(u - LIFT_U) < 6 || (s < -20 && s > -48 && Math.abs(u - LIFT_U) < 12)) continue;
-        add(this.course.cx(s) + u, s, 0.8 + hash2(s | 0, side) * 0.8, s);
+    this.jobs.push(() => {
+      const p = endBowl(c, E), xe = c.cx(E), ye = c.baseY(E), zw = E + (U_WALL + 2 + ROWS * 1.28) * 0.62 + 3;
+      for (const q of videoWall()) p.push(at(q, ...local(xe, ye + 1.5, zw), 0, 0, 0, 1.75));
+      g.add(WorldView.mesh(p, false));
+      const wall = new THREE.Mesh(new THREE.PlaneGeometry(15.4 * 1.75, 8.66 * 1.75), new THREE.MeshBasicMaterial({ map: wallTex, fog: false }));
+      wall.userData.ownMat = true;
+      wall.position.set(...local(xe, ye + 1.5 + 11 * 1.75, zw - 0.02));
+      wall.rotation.y = Math.PI;
+      g.add(wall);
+    });
+    this.jobs.push(() => {
+      // Eingang und Ziel: Fachwerkbrücken
+      const p: Geo[] = [], w = 47.4;
+      const gate = (s: number, H: number, acc: number) => {
+        const x = c.cx(s), y = c.baseY(s), t: [number, number] = [c.groundBase(x - w, s) - y, c.groundBase(x + w, s) - y];
+        for (const q of truss(w, H, C.steelL, acc, 1.6, t)) p.push(at(q, ...local(x, y, s)));
+        return [x, y] as const;
+      };
+      const [gx, gy] = gate(S + 1, 15.5, C.pink);
+      const [fx, fy] = gate(F, 13.5, C.cyan);
+      for (let i = 0; i < 9; i++) p.push(at(lit(new THREE.BoxGeometry(1.3, 0.5, 0.2), C.glassHot, 2), ...local(gx - 40 + i * 10, gy + 15.1, S + 0.1)));
+      g.add(WorldView.mesh(p, false));
+      const sign = new THREE.Mesh(new THREE.PlaneGeometry(30, 3.75), new THREE.MeshBasicMaterial({ map: gateTex }));
+      sign.userData.ownMat = true;
+      sign.position.set(...local(gx, gy + 18.6, S - 0.1));
+      sign.rotation.y = Math.PI;
+      g.add(sign);
+      const fr = [box(31, 4.5, 0.4, 0, 0, 0.24, C.navy, 0.08), lit(new THREE.BoxGeometry(31, 0.2, 0.3).translate(0, 4.5, 0.1), C.pink, 2), lit(new THREE.BoxGeometry(31, 0.2, 0.3).translate(0, 0, 0.1), C.cyan, 2)];
+      const fm = WorldView.mesh(fr, false);
+      fm.position.set(...local(gx, gy + 16.35, S - 0.02));
+      g.add(fm);
+      this.buildFinish(g, fx, fy + 13.5, local);
+    });
+    this.jobs.push(() => {
+      // Flutlicht, Fahnen
+      const ex = this.field.extra;
+      const put = (m: string, u: number, s: number, rot: number, dy: number) => ex.push({ m, x: c.cx(s) + u, y: c.baseY(s) + dy, z: s, rot, sx: 1, sy: 1, sz: 1, tint: 1 });
+      const lamps: Prop[] = [];
+      for (let i = 0; i < 5; i++) {
+        const s = S + 22 + (i * (E - S - 30)) / 4;
+        for (const side of [-1, 1]) {
+          put('flood', side * 66, s, side > 0 ? 0 : Math.PI, 0.5);
+          lamps.push(ex[ex.length - 1]);
+        }
       }
+      for (let s = S + 10, i = 0; s < E; s += 17, i++) for (const side of [-1, 1]) put(i % 2 ? 'flagP' : 'flagC', side * 62.6, s, 0.4 + side * 0.3, 9.6);
+      this.field.dirty = true;
+      const cm = new THREE.MeshBasicMaterial({ color: 0xcfe0ff, transparent: true, opacity: 0.05, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false });
+      const cones = (this.cones = new THREE.InstancedMesh(lightCone(), cm, lamps.length));
+      cones.userData.ownMat = true;
+      cones.frustumCulled = false;
+      lamps.forEach((l, i) => cones.setMatrixAt(i, this.tmpM.compose(this.tmpP.set(...local(l.x, l.y, l.z)), this.tmpQ.setFromAxisAngle(UP_Y, l.rot), ONE)));
+      cones.visible = !this.lite;
+      g.add(cones);
+    });
+    this.jobs.push(() => {
+      const st = seats(c, S + 4, E, this.lite ? 0.42 : 0.72, this.lite ? 1300 : 2600);
+      // in Blöcken von 60 m: was hinter der Kamera liegt, wird nicht gezeichnet
+      const geo = fan(), blocks = new Map<number, typeof st>();
+      for (const q of st) {
+        const k = Math.floor((q.z - S) / 60) * 2 + (q.x > c.cx(q.z) ? 1 : 0);
+        if (!blocks.has(k)) blocks.set(k, []);
+        blocks.get(k)!.push(q);
+      }
+      const cl = [C.pink, C.yellow, C.cyan, C.orange, 0xffffff, 0x8a5bff, 0x3ccf7a, 0xe8432f, 0x2f6bff], tc = new THREE.Color();
+      for (const list of blocks.values()) {
+        const im = new THREE.InstancedMesh(geo, worldMat, list.length);
+        list.forEach((p, i) => {
+          im.setMatrixAt(i, this.tmpM.compose(this.tmpP.set(...local(p.x, p.y, p.z)), this.tmpQ.setFromAxisAngle(UP_Y, p.rot), this.tmpS.set(1, p.h, 1)));
+          im.setColorAt(i, tc.setHex(cl[Math.floor(hash2(i, list.length) * cl.length)]));
+        });
+        im.computeBoundingSphere();
+        this.crowd.push(im);
+        g.add(im);
+      }
+    });
+  }
+
+  /** LED-Bande auf der Mauer vor den Tribünen */
+  private ledStrip(s0: number, s1: number, side: number) {
+    const c = this.course, n = Math.ceil((s1 - s0) / 4), O = this.arena!.position, pos: number[] = [], uv: number[] = [], idx: number[] = [];
+    for (let i = 0; i <= n; i++) {
+      const s = s0 + ((s1 - s0) * i) / n, x = c.cx(s) + side * (U_WALL - 0.03), y = c.baseY(s), t = ((s - s0) / 22) * side;
+      pos.push(x - O.x, y + 0.12 - O.y, s - O.z, x - O.x, y + 1.17 - O.y, s - O.z);
+      uv.push(t, 0, t, 1);
+      if (i < n) idx.push(...(side > 0 ? [i * 2, i * 2 + 2, i * 2 + 1, i * 2 + 1, i * 2 + 2, i * 2 + 3] : [i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2]));
     }
-    this.trees.count = n;
-    this.trees.instanceMatrix.needsUpdate = true;
-    if (this.trees.instanceColor) this.trees.instanceColor.needsUpdate = true;
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+    g.setIndex(idx);
+    const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ map: ledTex, side: THREE.DoubleSide }));
+    m.userData.ownMat = true;
+    return m;
+  }
+
+  /** Zielbanner an der Brücke und karierte Linie im Schnee */
+  private buildFinish(g: THREE.Group, x0: number, yTop: number, local: (x: number, y: number, z: number) => readonly [number, number, number]) {
+    const c = this.course, s = c.finish, bw = 85;
+    const ban = new THREE.Mesh(new THREE.PlaneGeometry(bw, 2.66), new THREE.MeshBasicMaterial({ map: finishTex, side: THREE.DoubleSide }));
+    ban.userData.ownMat = true;
+    finishTex.repeat.set(5, 1);
+    ban.position.set(...local(x0, yTop - 1.35, s - 0.9));
+    ban.rotation.y = Math.PI;
+    g.add(ban);
+    const n = 48, W = 2 * (U_WALL - 0.4), geo = new THREE.PlaneGeometry(W, 1.8, n, 2).rotateX(-Math.PI / 2);
+    const pos = geo.attributes.position as THREE.BufferAttribute;
+    for (let i = 0; i < pos.count; i++) {
+      const x = x0 + pos.getX(i), z = s + pos.getZ(i);
+      pos.setXYZ(i, ...local(x, c.groundBase(x, z) + 0.035, z));
+    }
+    geo.computeVertexNormals();
+    lineTex.repeat.set(W / 3.6, 1);
+    const line = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ map: lineTex, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 }));
+    line.userData.ownMat = true;
+    g.add(line);
   }
 
   // ---------------------------------------------------------------- Start-Bereich
 
   private buildHub(): THREE.Group {
-    const c = this.course;
-    const g = new THREE.Group();
-    const parts: THREE.BufferGeometry[] = [];
+    const c = this.course, g = new THREE.Group(), p: Geo[] = [];
     const gy = (x: number, z: number) => c.groundBase(x, z);
-    const box = (w: number, h: number, d: number, x: number, y: number, z: number, hex: number, ry = 0, rz = 0) =>
-      parts.push(paint(place(new THREE.BoxGeometry(w, h, d), x, y, z, 0, ry, rz), hex));
-
+    const put = (gs: Geo[], x: number, z: number, ry = 0, dy = 0, k = 1) => {
+      const y = gy(x, z) + dy;
+      for (const q of gs) p.push(at(q, x, y, z, 0, ry, 0, k));
+    };
     // Starttor mit Banner
     const z0 = 2;
-    for (const x of [-7.6, 7.6]) {
-      const y = gy(x, z0);
-      box(1.5, 0.5, 1.5, x, y + 0.1, z0, 0x0c1830);
-      box(0.9, 6.7, 0.9, x, y + 3.35, z0, NAVY);
-      box(0.96, 0.32, 0.96, x, y + 1.3, z0, ORANGE);
-      box(0.96, 0.32, 0.96, x, y + 2.0, z0, ORANGE);
-      box(1.15, 0.3, 1.15, x, y + 6.8, z0, ORANGE);
-      parts.push(paint(place(new THREE.CylinderGeometry(0.05, 0.05, 2.2, 5), x, y + 8, z0), 0xdfe6ee));
-      parts.push(paint(place(new THREE.CylinderGeometry(0.62, 0.62, 0.05, 3), x + 0.55 * Math.sign(-x), y + 8.6, z0, Math.PI / 2, 0, Math.PI / 2, [1, 1, 0.8]), ORANGE));
-    }
-    const banner = new THREE.Mesh(new THREE.BoxGeometry(15.6, 1.95, 0.4), [bannerSide, bannerSide, bannerSide, bannerSide, bannerMat, bannerMat]);
-    banner.position.set(0, gy(0, z0) + 5.75, z0);
-    banner.castShadow = true;
+    for (const q of HUB.startGate(gy(-7.7, z0), gy(7.7, z0))) p.push(at(q, 0, 0, z0));
+    const top = Math.max(gy(-7.7, z0), gy(7.7, z0));
+    p.push(box(14.0, 1.98, 0.16, 0, top + 4.83, z0 - 0.26, C.navy, 0.03));
+    const banner = new THREE.Mesh(new THREE.PlaneGeometry(13.7, 1.82), new THREE.MeshBasicMaterial({ map: bannerTex }));
+    banner.userData.ownMat = true;
+    banner.rotation.y = Math.PI;
+    banner.position.set(0, top + 5.82, z0 - 0.36);
     g.add(banner);
-
-    // Beachflags neben dem Tor
-    const flagCols = [ORANGE, 0xd6eeff, NAVY];
-    [-19, -22, -25, 19, 22, 25].forEach((x, i) => {
-      const z = z0 - 3 - (i % 3) * 2.5, y = gy(x, z);
-      parts.push(paint(place(new THREE.CylinderGeometry(0.05, 0.06, 4, 5), x, y + 2, z), 0xdfe6ee));
-      box(0.06, 2.6, 0.8, x, y + 2.55, z + 0.42, flagCols[i % 3], 0, 0.04);
-    });
-
-    // Pro-Shop-Hütte links
-    const hx = -16, hz = -26, hy = gy(hx, hz);
-    box(8.4, 0.4, 6.4, hx, hy + 0.1, hz, 0x5b3a26);
-    box(8, 4, 6, hx, hy + 2.2, hz, 0x8f5d3b);
-    for (let i = 0; i < 4; i++) box(8.04, 0.08, 6.04, hx, hy + 0.9 + i * 0.9, hz, 0x7a4c2f);
-    const roof = new THREE.CylinderGeometry(0.01, 5.3, 2.6, 4, 1);
-    roof.rotateY(Math.PI / 4);
-    parts.push(paint(place(roof, hx, hy + 5.5, hz, 0, 0, 0, [1.15, 1, 0.85]), 0xf4f8fc));
-    box(8.9, 0.22, 6.9, hx, hy + 4.25, hz, NAVY);
-    box(0.7, 1.8, 0.7, hx - 2.3, hy + 6.1, hz - 1, 0x6b7280);
-    box(2, 2.7, 0.2, hx + 1.8, hy + 1.65, hz + 3.05, NAVY);
-    box(2.6, 1.4, 0.18, hx - 1.8, hy + 2.5, hz + 3.05, 0xffd59a);
-    box(3.2, 0.14, 1.2, hx - 1.8, hy + 3.45, hz + 3.55, ORANGE, 0, 0);
-    box(3.4, 0.6, 0.16, hx - 1.8, hy + 3.75, hz + 3.12, NAVY);
-
-    // Kisten-Stapel rechts in den Farben der Kisten
-    const cx = 15, cz = -22, cy = gy(cx, cz);
-    const crate = (x: number, y: number, z: number, sz: number, col: number, r: number) => {
-      box(sz, sz, sz, x, y + sz / 2, z, col, r);
-      box(sz * 1.03, sz * 0.16, sz * 1.03, x, y + sz * 0.62, z, NAVY, r);
-      box(sz * 0.16, sz * 1.03, sz * 1.03, x, y + sz / 2, z, NAVY, r);
-    };
-    crate(cx, cy, cz, 2.2, 0x7cc4ff, 0.3);
-    crate(cx + 2.7, cy, cz + 0.6, 1.8, ORANGE, -0.2);
-    crate(cx + 1.1, cy + 2.2, cz + 0.2, 1.6, 0xf5b700, 0.6);
-
-    // Pistenmarkierungen am Start
-    for (let z = -64; z < 0; z += 8) {
-      for (const x of [-22, 22]) {
-        const y = gy(x, z);
-        parts.push(paint(place(new THREE.CylinderGeometry(0.06, 0.07, 1.0, 5), x, y + 0.4, z), NAVY));
-        parts.push(paint(place(new THREE.CylinderGeometry(0.06, 0.06, 0.8, 5), x, y + 1.3, z), ORANGE));
-      }
-    }
-
-    // Bergstation des Lifts mit Umlenkrad, Dach und Kabine
-    const wheel = this.towerTop(-1, new THREE.Vector3());
-    const sx = wheel.x, sz = wheel.z, sy = wheel.y - WHEEL_H;
-    box(9, 5, 11, sx, sy - 2.1, sz, CONCRETE);
-    box(9.2, 0.25, 11.2, sx, sy + 0.45, sz, 0x8d99a8);
-    parts.push(paint(place(new THREE.CylinderGeometry(0.5, 0.65, WHEEL_H, 8), sx, sy + WHEEL_H / 2, sz), STEEL));
-    parts.push(paint(place(new THREE.CylinderGeometry(LIFT_GAP + 0.12, LIFT_GAP + 0.12, 0.3, 20), sx, wheel.y - 0.05, sz), STEEL_D));
-    parts.push(paint(place(new THREE.CylinderGeometry(LIFT_GAP - 0.3, LIFT_GAP - 0.3, 0.32, 20), sx, wheel.y - 0.05, sz), 0x56637a));
-    box(1.9, 1.2, 1.9, sx, wheel.y + 1.0, sz, NAVY);
-    for (const px of [-3, 3]) for (const pz of [-3.4, 3.4]) box(0.28, WHEEL_H + 2.3, 0.28, sx + px, sy + (WHEEL_H + 2.3) / 2, sz + pz, STEEL);
-    box(6.8, 0.36, 7.6, sx, sy + WHEEL_H + 2.4, sz, ORANGE);
-    box(7.0, 0.16, 7.8, sx, sy + WHEEL_H + 2.15, sz, NAVY);
-    box(2.8, 2.6, 2.8, sx - 3.4, sy + 1.9, sz + 5.4, NAVY);
-    box(2.9, 0.9, 2.2, sx - 3.4, sy + 2.3, sz + 5.4, 0xd6eeff);
-    box(3.2, 0.3, 3.2, sx - 3.4, sy + 3.3, sz + 5.4, ORANGE);
-    const t0 = this.towerTop(0, new THREE.Vector3());
-    for (const side of [-1, 1]) {
-      parts.push(beam(this.tmpA.set(sx + side * LIFT_GAP, wheel.y - 0.05, sz), this.tmpB.set(t0.x + side * LIFT_GAP, t0.y - 0.05, t0.z), 0.06, 0x252a35));
-    }
-
-    this.buildFinish(g, parts, box);
-
-    const m = new THREE.Mesh(merge(parts), hubMat);
-    m.castShadow = true;
-    m.receiveShadow = true;
-    g.add(m);
+    // Beachflags, Shop, Boards, Kisten, Feuerschale, Gipfelzeichen, Wegweiser
+    ([[-19, -4, C.pink, C.white], [-22.5, -7, C.cyan, C.navy], [19, -4, C.yellow, C.navy], [22.5, -7, C.pink, C.white]] as const).forEach(([x, z, a, b]) => put(HUB.beachFlag(a, b), x, z, x > 0 ? 0.3 : Math.PI - 0.3));
+    put([HUB.proShop()], -18, -25, 0.35, 0.05);
+    put(HUB.boardRack(), -11.2, -20.5, 0.3);
+    put(HUB.crate(2.2, 0x4aa8ff), 15, -22, 0.3);
+    put(HUB.crate(1.8, C.orange), 17.7, -21.3, -0.2);
+    put(HUB.crate(1.55, C.yellow), 16.1, -21.8, 0.7, 2.2);
+    put(HUB.firepit(), 11.5, -11.5);
+    put(HUB.summitMast(), -33, -8, 0.4);
+    put([signpost()], -12.5, 0.5, 0.2);
+    // Bergstation und Seile
+    const wh = this.towerTop(-1, new THREE.Vector3());
+    for (const q of station(WHEEL_H, 1)) p.push(at(q, wh.x, wh.y - WHEEL_H - 0.45, wh.z));
+    const mesh = WorldView.mesh(p);
+    g.add(mesh);
+    const lo = this.ropes(), v = this.towerTop(this.liftN + 1, new THREE.Vector3());
+    for (const q of station(WHEEL_H, -1)) lo.push(at(q, v.x, v.y - WHEEL_H - 0.45, v.z));
+    g.add(WorldView.mesh(lo, false));
     return g;
   }
-
-  /** Zieltor über die ganze Breite und eine karierte Linie im Schnee. */
-  private buildFinish(g: THREE.Group, parts: THREE.BufferGeometry[], box: (w: number, h: number, d: number, x: number, y: number, z: number, hex: number) => void) {
-    const c = this.course, s = c.finish, x0 = c.cx(s);
-    const U = HALF_W + 1.5, TOP = 12.4;
-    const yL = c.groundBase(x0 - U, s), yR = c.groundBase(x0 + U, s);
-    const yTop = Math.max(yL, yR) + TOP;
-    for (const [side, yb] of [[-1, yL], [1, yR]] as const) {
-      const x = x0 + side * U, h = yTop - yb + 0.6;
-      box(1.8, 0.5, 1.8, x, yb + 0.1, s, 0x0c1830);
-      box(1.1, h, 1.1, x, yb + h / 2, s, NAVY);
-      for (let k = 0; k < 4; k++) box(1.16, 0.34, 1.16, x, yb + 1.3 + k * 0.75, s, ORANGE);
-      box(1.4, 0.4, 1.4, x, yTop + 0.8, s, ORANGE);
-    }
-    box(2 * U + 1.1, 0.7, 0.8, x0, yTop + 0.25, s, NAVY);
-    const bw = 2 * U - 1.6;
-    const ban = new THREE.Mesh(new THREE.PlaneGeometry(bw, 2.6), new THREE.MeshBasicMaterial({ map: finishTex, side: THREE.DoubleSide }));
-    ban.userData.ownMat = true;
-    finishTex.repeat.set(Math.max(1, Math.round(bw / 17)), 1);
-    ban.position.set(x0, yTop - 1.4, s - 0.05);
-    ban.rotation.y = Math.PI;
-    g.add(ban);
-    // karierte Linie, folgt dem Gelände
-    const n = 48, depth = 1.8;
-    const geo = new THREE.PlaneGeometry(2 * HALF_W, depth, n, 2);
-    geo.rotateX(-Math.PI / 2);
-    const pos = geo.attributes.position as THREE.BufferAttribute;
-    for (let i = 0; i < pos.count; i++) {
-      const x = x0 + pos.getX(i), z = s + pos.getZ(i);
-      pos.setXYZ(i, x, c.groundBase(x, z) + 0.035, z);
-    }
-    geo.computeVertexNormals();
-    lineTex.repeat.set((2 * HALF_W) / 3.6, 1);
-    const line = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ map: lineTex, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 }));
-    line.userData.ownMat = true;
-    g.add(line);
-  }
 }
 
-const HUB_TREES_FROM = 110;
 const UP_Y = new THREE.Vector3(0, 1, 0), ONE = new THREE.Vector3(1, 1, 1);
-
-function railParts(r: Rail, c: Course, accent: number, ox: number, oy: number, oz: number): THREE.BufferGeometry[] {
-  const parts: THREE.BufferGeometry[] = [];
-  const up = new THREE.Vector3(0, 1, 0);
-  for (const sg of r.segs) {
-    const mid = sg.a.clone().addScaledVector(sg.d, sg.len / 2);
-    const q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 0, 1), sg.d);
-    const e = new THREE.Euler().setFromQuaternion(q);
-    if (r.kind === 'box') {
-      parts.push(paint(place(new THREE.BoxGeometry(r.width + 0.1, 0.12, sg.len + 0.02), mid.x - ox, mid.y - 0.06 - oy, mid.z - oz, e.x, e.y, e.z), 0xe9eef5));
-      parts.push(paint(place(new THREE.BoxGeometry(r.width, 0.3, sg.len), mid.x - ox, mid.y - 0.27 - oy, mid.z - oz, e.x, e.y, e.z), accent));
-    } else {
-      const g = new THREE.CylinderGeometry(0.07, 0.07, sg.len + 0.04, 8);
-      g.rotateX(Math.PI / 2);
-      parts.push(paint(place(g, mid.x - ox, mid.y - 0.07 - oy, mid.z - oz, e.x, e.y, e.z), 0xdfe6ee));
-    }
-  }
-  // Stützen
-  const n = Math.max(2, Math.round(r.total / 3.2));
-  const p = new THREE.Vector3();
-  for (let i = 0; i <= n; i++) {
-    const d = (r.total * i) / n;
-    let acc = 0;
-    for (const sg of r.segs) {
-      if (d <= acc + sg.len + 1e-6) {
-        p.copy(sg.a).addScaledVector(sg.d, d - acc);
-        break;
-      }
-      acc += sg.len;
-    }
-    const gy = c.groundBase(p.x, p.z);
-    const h = p.y - gy;
-    if (h < 0.15) continue;
-    const w = r.kind === 'box' ? 0.16 : 0.06;
-    parts.push(paint(place(new THREE.BoxGeometry(w, h, w), p.x - ox, gy + h / 2 - 0.12 - oy, p.z - oz), r.kind === 'box' ? 0x39425a : accent));
-  }
-  void up;
-  return parts;
-}
 
 /** sechszackiger Stern als Schneeflocke */
 function flakeGeo(): THREE.BufferGeometry {
@@ -934,26 +1038,3 @@ function flakeGeo(): THREE.BufferGeometry {
   return g;
 }
 
-const pineCache = new Map<string, THREE.BufferGeometry>();
-function pineGeo(p: Palette = PALETTES[0]): THREE.BufferGeometry {
-  const key = [p.trunk, ...p.cones, p.cap].join();
-  const hit = pineCache.get(key);
-  if (hit) return hit;
-  const parts = [
-    paint(place(new THREE.CylinderGeometry(0.2, 0.28, 1.4, 5), 0, 0.7, 0), p.trunk),
-    paint(place(new THREE.ConeGeometry(1.9, 2.6, 7), 0, 2.3, 0), p.cones[0]),
-    paint(place(new THREE.ConeGeometry(1.5, 2.2, 7), 0, 3.6, 0, 0, 0.4, 0), p.cones[1]),
-    paint(place(new THREE.ConeGeometry(1.0, 1.8, 7), 0, 4.8, 0, 0, 0.9, 0), p.cones[2]),
-    // Schnee auf den Ästen
-    paint(place(new THREE.ConeGeometry(1.25, 0.7, 7), 0, 3.25, 0, 0, 0.2, 0), p.cap),
-    paint(place(new THREE.ConeGeometry(0.85, 0.6, 7), 0, 4.45, 0, 0, 0.7, 0), p.cap),
-    paint(place(new THREE.ConeGeometry(0.45, 0.55, 7), 0, 5.5, 0, 0, 1.1, 0), p.cap),
-  ];
-  const g = merge(parts);
-  pineCache.set(key, g);
-  return g;
-}
-
-const bannerMat = new THREE.MeshBasicMaterial({ map: bannerTex });
-const bannerSide = new THREE.MeshLambertMaterial({ color: NAVY });
-const hubMat = vcMat();

@@ -71,6 +71,14 @@ const uniq = (arr: number[]) => {
 export const SNOW = 0xf3f7fc, SNOW_D = 0xdde7f2, SNOW_DD = 0xc9d7e8;
 export const DYE_BLUE = 0x2f6bff, DYE_ORANGE = 0xff7a2f, DYE_LIGHT = 0x8cc8ff;
 
+/** Rampen sind kühler als die Piste und werden zur Kante hin blauer: so sieht man sie auch im hellen Schnee */
+const RAMP_SIDE = 0xc6d8f4;
+const mixRamp = (k: number) => {
+  const q = clamp(Math.round(k * 7) / 7, 0, 1);
+  const f = (a: number, b: number) => Math.round(a + (b - a) * q);
+  return (f(0xf0, 0xb4) << 16) | (f(0xf6, 0xd6) << 8) | f(0xff, 0xff);
+};
+
 // ---------------------------------------------------------------- Kicker
 
 export type KickerSize = 'MINI' | 'S' | 'M' | 'L' | 'XL' | 'XXL';
@@ -285,7 +293,8 @@ export class Kicker implements Feature {
     const t = s - this.s0;
     const du = Math.abs(u - this.uc);
     const hw = this.hw(t);
-    if (du > hw + 0.05) return SNOW_D;
+    if (du > hw + 0.05) return RAMP_SIDE;
+    if (t < this.Lr - 0.5) return mixRamp(t / this.Lr);
     if (t > this.Lr - 0.5 && t <= this.Lr + 0.01) return DYE_BLUE;
     const kn = this.Lr + this.dz + this.Lt;
     if ((this.gap || this.mini) && t > this.Lr && t < kn - 0.05) return SNOW_DD;
