@@ -7,7 +7,7 @@ import { worldMat } from './models/mat';
 import { Geo, join } from './models/kit';
 import { ROCKS, TREES, TreeCols, bush, deadTree, deer, logPiece, logPile, stump } from './models/nature';
 import { HOUSES, bench, fence, fountain, lantern, lights, sled, snowman, stall } from './models/village';
-import { cairn, pole, pylon, ropeFence } from './models/park';
+import { cairn, pole, pylon, pylonFar, ropeFence } from './models/park';
 import { bigFlag, floodlight } from './models/stadium';
 import { C } from './models/kit';
 
@@ -38,13 +38,13 @@ const DEFS: Record<string, Def> = {
   cairn: { hi: cairn, max: 170 },
   dead: { hi: deadTree, max: 220 },
   stump: { hi: stump, max: 120 },
-  bush: { hi: bush, max: 150 },
+  bush: { hi: () => bush(), lo: () => bush(true), max: 150, near: 0.5 },
   deer: { hi: deer, max: 170 },
   ray: { hi: rays, max: 170, shadow: false, mat: rayMat },
   log: { hi: () => join(logPiece(0.38, 4.2, 5)), max: 160 },
   logs: { hi: () => join(logPile(4, 3.4, 0.9, 1.5, 3)), max: 200 },
-  lantern: { hi: lantern, max: 260 },
-  lights: { hi: () => lights(9, 0.35, 4.4), max: 200, shadow: false },
+  lantern: { hi: () => lantern(), lo: () => lantern(true), max: 260, near: 0.7 },
+  lights: { hi: () => lights(9, 0.35, 4.4), lo: () => lights(9, 0.35, 4.4, true), max: 200, near: 0.7, shadow: false },
   stallR: { hi: () => stall(0xe0453a), max: 220 },
   stallB: { hi: () => stall(0x2f7fd0), max: 220 },
   stallG: { hi: () => stall(0x2f9a68), max: 220 },
@@ -53,7 +53,7 @@ const DEFS: Record<string, Def> = {
   bench: { hi: bench, max: 130 },
   sled: { hi: sled, max: 110 },
   fence: { hi: fence, max: 170 },
-  pylon: { hi: pylon },
+  pylon: { hi: pylon, lo: pylonFar },
   flood: { hi: floodlight, shadow: false },
   flagP: { hi: () => bigFlag(C.pink, C.yellow), shadow: false },
   flagC: { hi: () => bigFlag(C.cyan, C.white), shadow: false },
@@ -71,6 +71,10 @@ class Batch {
   mesh: THREE.InstancedMesh | null = null;
   n = 0;
   constructor(private group: THREE.Group, public geo: Geo, private shadow: boolean, private mat: THREE.Material) {}
+  noShadow() {
+    this.shadow = false;
+    if (this.mesh) this.mesh.castShadow = false;
+  }
   begin() {
     this.n = 0;
   }
@@ -150,10 +154,16 @@ export class PropField {
       const d = DEFS[id];
       const g = lo ? d.lo!() : d.hi();
       g.computeBoundingSphere();
-      b = new Batch(this.group, g, !lo && d.shadow !== false, d.mat ?? worldMat);
+      b = new Batch(this.group, g, this.dark && !lo && d.shadow !== false, d.mat ?? worldMat);
       map.set(id, b);
     }
     return b;
+  }
+
+  private dark = true;
+  noShadows() {
+    this.dark = false;
+    for (const b of this.hi.values()) b.noShadow();
   }
 
   /** ein Modell vorbauen; false = alles fertig */

@@ -11,15 +11,15 @@ type Spec = Record<CK, number> & Record<NK, number>;
 export type Mood = Record<CK, THREE.Color> & Record<NK, number> & { mix: Record<Zone, number> };
 
 const DAY: Spec = {
-  top: 0x1c7be6, mid: 0x6fbcff, hor: 0xdff2ff, fog: 0xcfe6ff, hs: 0x8fc0ff, hg: 0xa8b2ff, hi: 1.55, sun: 0xffeccb, si: 2.55, near: 130, far: 335,
+  top: 0x1c7be6, mid: 0x6fbcff, hor: 0xdff2ff, fog: 0xcfe6ff, hs: 0x8cc2ff, hg: 0xa4b6ff, hi: 1.62, sun: 0xfff0d2, si: 3.3, near: 130, far: 335,
   snow: 0xffffff, cloud: 0x9fc4ee, rock: 0x7288b4, rockD: 0x5a6f9e, msnow: 0xf7fbff, msnowB: 0xcfe0fa, glow: 0.12, stars: 0, disc: 1,
 };
 const GOLD: Spec = {
-  top: 0x2f73cf, mid: 0x93c0ea, hor: 0xffe2ae, fog: 0xf3e2c6, hs: 0x9db4ff, hg: 0xb79ee2, hi: 1.45, sun: 0xffd592, si: 2.75, near: 95, far: 310,
+  top: 0x2f73cf, mid: 0x93c0ea, hor: 0xffe2ae, fog: 0xf3e2c6, hs: 0x9dbcff, hg: 0xa9a6ee, hi: 1.5, sun: 0xffdca0, si: 3.4, near: 95, far: 310,
   snow: 0xffffff, cloud: 0xe8b98c, rock: 0x8a7f9e, rockD: 0x6f6788, msnow: 0xfff3df, msnowB: 0xe6cfe0, glow: 0.45, stars: 0, disc: 1,
 };
 const DUSK: Spec = {
-  top: 0x1b2573, mid: 0x6d56b6, hor: 0xff9d86, fog: 0x9a7fbe, hs: 0x8fa2ff, hg: 0x7d74d6, hi: 1.6, sun: 0xffcdb0, si: 1.6, near: 80, far: 305,
+  top: 0x1b2573, mid: 0x6d56b6, hor: 0xff9d86, fog: 0x9a7fbe, hs: 0x8cabff, hg: 0x7c7ce0, hi: 1.75, sun: 0xffd6bc, si: 1.95, near: 80, far: 305,
   snow: 0xffffff, cloud: 0x8a5f9e, rock: 0x5b4d8f, rockD: 0x483c78, msnow: 0xf3c3d6, msnowB: 0xa48fd2, glow: 1, stars: 0.35, disc: 0.25,
 };
 const NIGHT: Spec = {
@@ -54,8 +54,8 @@ export const WORLDS: World[] = [
   },
   {
     name: 'Powder Day', cones: [0x27564f, 0x2f6b5e, 0x44876f], cap: 0xffffff, trunk: 0x5d4636, snowfall: true,
-    summit: { top: 0x7fa2cf, mid: 0xb2cdea, hor: 0xe6f0fb, fog: 0xdbe8f6, hi: 1.95, si: 1.75, near: 80, far: 285, disc: 0.35, rock: 0x8596b4, rockD: 0x7083a4, cloud: 0xb9cae0 },
-    forest: { top: 0x7b95c4, mid: 0xc0cbe0, hor: 0xf6e6d2, fog: 0xe9e0da, hi: 1.8, si: 1.9, near: 75, far: 280, disc: 0.4 },
+    summit: { top: 0x7fa2cf, mid: 0xb2cdea, hor: 0xe6f0fb, fog: 0xdbe8f6, hi: 2.05, si: 2.3, near: 80, far: 285, disc: 0.35, rock: 0x8596b4, rockD: 0x7083a4, cloud: 0xb9cae0 },
+    forest: { top: 0x7b95c4, mid: 0xc0cbe0, hor: 0xf6e6d2, fog: 0xe9e0da, hi: 1.9, si: 2.4, near: 75, far: 280, disc: 0.4 },
     village: { top: 0x2b3478, mid: 0x6b68b0, hor: 0xd99ab0, fog: 0x8d86bd, near: 70, far: 280 },
     stadium: { top: 0x10143c, mid: 0x262b70, hor: 0x5550a4, fog: 0x3f3d88, near: 80, far: 300 },
   },

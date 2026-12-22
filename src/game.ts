@@ -553,8 +553,8 @@ export class Game {
     this.sun.intensity = m.si;
     const fog = this.scene.fog as THREE.Fog;
     fog.color.copy(m.fog);
-    fog.near = m.near;
-    fog.far = m.far;
+    fog.near = m.near * this.view.fogK;
+    fog.far = m.far * this.view.fogK;
     (this.scene.background as THREE.Color).copy(m.hor);
   }
 
@@ -1907,6 +1907,7 @@ export class Game {
     if (this.replay) this.tickReplay(dtReal);
     // im Recap steht die Figur (und alles um sie herum) an der Stelle des Clips; im Replay die des anderen Fahrers
     const pos = this.replay ? this.replay.rig.root.position : this.recap ? this.rider.rig.root.position : this.rider.pos;
+    this.view.idle = this.state !== 'ride' || this.introHold;
     this.view.update(pos.z, 2, dtReal);
     this.tickMood(pos.z);
     // Aufnahme für den Recap (auch kurz nach dem Ziel, damit ein letzter Sprung ganz drauf ist)
@@ -2903,13 +2904,21 @@ export class Game {
     if (this.fpsAcc.t > 4) {
       const fps = this.fpsAcc.n / this.fpsAcc.t;
       this.fpsAcc = { t: 0, n: 0 };
-      if (fps < 42 && this.quality > 0) {
+      if (fps < 42 && this.quality > -1) {
         this.quality--;
         this.view.setDetail(this.quality);
         if (this.quality === 1) this.blur.enabled = false;
         if (this.quality === 0) {
           this.renderer.setPixelRatio(1);
           this.sun.shadow.mapSize.set(1024, 1024);
+          this.sun.shadow.map?.dispose();
+          this.sun.shadow.map = null;
+          this.resize();
+        }
+        if (this.quality === -1) {
+          // letzte Stufe für sehr schwache Geräte: gröberes Bild, nur Fahrer und Rampen werfen Schatten
+          this.renderer.setPixelRatio(0.75);
+          this.sun.shadow.mapSize.set(512, 512);
           this.sun.shadow.map?.dispose();
           this.sun.shadow.map = null;
           this.resize();

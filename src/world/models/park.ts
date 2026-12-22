@@ -344,14 +344,30 @@ export function pylon(): Geo {
   return join(p);
 }
 
+/** Stütze von weitem */
+export function pylonFar(): Geo {
+  const p: Geo[] = [], H = LIFT.H, G = LIFT.gap;
+  p.push(box(1.7, 3, 1.7, 0, -2.5, 0, C.stone, 0), solid(new THREE.CylinderGeometry(0.24, 0.42, H + 0.3, 5, 1, true).translate(0, H / 2 + 0.2, 0), C.steelD), solid(new THREE.CylinderGeometry(0.32, 0.35, 0.8, 5, 1, true).translate(0, H * 0.56, 0), C.yellow));
+  p.push(box(G * 2 + 1.3, 0.34, 0.5, 0, H + 0.1, 0, C.navyL, 0), box(G * 2 + 1.2, 0.16, 0.5, 0, H + 0.44, 0, C.snow, 0));
+  for (const s of [-1, 1]) p.push(box(0.2, 0.44, 2.2, s * G, H - 0.3, 0, C.steelD, 0));
+  return join(p);
+}
+
 /** Zweiersessel; hängt am Seil (Ursprung), Rückenlehne bei +z */
 export function chair(): Geo {
-  const p: Geo[] = [];
-  p.push(box(0.26, 0.24, 0.4, 0, -0.12, 0, C.navy, 0.04));
-  p.push(tube([[0, -0.1, 0], [0, -0.6, 0.2], [0, -1.3, 0.34]], 0.045, C.steelL, 6), bar([-0.82, -1.34, 0.34], [0.82, -1.34, 0.34], 0.08, C.steelL, 6));
-  p.push(solid(at(cbox(1.56, 0.13, 0.62, 0.05), 0, -2.02, 0), C.navyL), solid(at(cbox(1.56, 0.62, 0.11, 0.04), 0, -1.68, 0.33, -0.16), C.pink), solid(at(cbox(1.3, 0.1, 0.14, 0.03), 0, -1.5, 0.27, -0.16), C.white));
-  for (const s of [-1, 1]) p.push(tube([[s * 0.8, -1.36, 0.34], [s * 0.82, -1.98, 0.34], [s * 0.82, -2.02, -0.28]], 0.035, C.steelL, 5));
-  p.push(bar([-0.82, -1.62, -0.32], [0.82, -1.62, -0.32], 0.06, C.yellow, 5), bar([0, -1.62, -0.32], [0, -2.5, -0.4], 0.04, C.yellow, 5), bar([-0.5, -2.5, -0.4], [0.5, -2.5, -0.4], 0.05, C.yellow, 5));
+  const p: Geo[] = [], rod = (a: V, b: V, r: number, col: number) => p.push(bar(a, b, r, col, 3));
+  p.push(box(0.26, 0.24, 0.4, 0, -0.24, 0, C.navy, 0));
+  rod([0, -0.1, 0], [0, -0.7, 0.24], 0.1, C.steelL);
+  rod([0, -0.66, 0.24], [0, -1.34, 0.34], 0.1, C.steelL);
+  rod([-0.82, -1.34, 0.34], [0.82, -1.34, 0.34], 0.09, C.steelL);
+  p.push(solid(at(cbox(1.56, 0.13, 0.62, 0), 0, -2.02, 0), C.navyL), solid(at(cbox(1.56, 0.62, 0.11, 0.04), 0, -1.68, 0.33, -0.16), C.pink), solid(at(cbox(1.3, 0.1, 0.14, 0), 0, -1.5, 0.27, -0.16), C.white));
+  for (const s of [-1, 1]) {
+    rod([s * 0.8, -1.36, 0.34], [s * 0.82, -2.0, 0.34], 0.07, C.steelL);
+    rod([s * 0.82, -1.62, 0.3], [s * 0.82, -1.62, -0.32], 0.06, C.yellow);
+  }
+  rod([-0.82, -1.62, -0.32], [0.82, -1.62, -0.32], 0.07, C.yellow);
+  rod([0, -1.62, -0.32], [0, -2.5, -0.4], 0.05, C.yellow);
+  rod([-0.5, -2.5, -0.4], [0.5, -2.5, -0.4], 0.06, C.yellow);
   return join(p);
 }
 

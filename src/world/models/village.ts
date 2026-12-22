@@ -289,8 +289,12 @@ export const HOUSES: Record<string, (lo: boolean) => Geo> = {
 };
 
 /** Laterne mit warmem Licht */
-export function lantern(): Geo {
+export function lantern(lo = false): Geo {
   const p: Geo[] = [];
+  if (lo) {
+    p.push(solid(new THREE.CylinderGeometry(0.1, 0.16, 3.3, 3, 1, true).translate(0, 1.65, 0), C.iron), at(lit(new THREE.CylinderGeometry(0.27, 0.2, 0.56, 4, 1, true), C.glassHot, 1.5), 0, 3.6, 0), solid(new THREE.ConeGeometry(0.42, 0.44, 4).translate(0, 4.08, 0), C.snow));
+    return join(p);
+  }
   p.push(solid(lathe([[0, 0], [0.34, 0], [0.34, 0.14], [0.2, 0.3], [0.1, 0.5], [0.08, 3.1], [0.16, 3.2], [0, 3.24]], 8), C.iron));
   p.push(at(solid(new THREE.CylinderGeometry(0.3, 0.2, 0.1, 6), C.iron), 0, 3.3, 0));
   p.push(at(lit(new THREE.CylinderGeometry(0.26, 0.18, 0.52, 6), C.glassHot, 1.5), 0, 3.6, 0));
@@ -301,18 +305,18 @@ export function lantern(): Geo {
 }
 
 /** Lichterkette zwischen zwei Masten: Länge 1 entlang x (wird gestreckt), hängt in der Mitte durch */
-export function lights(span: number, sag: number, h0: number): Geo {
-  const p: Geo[] = [], n = 14, cols = [C.yellow, C.pink, C.cyan, 0xfff1c9];
+export function lights(span: number, sag: number, h0: number, lo = false): Geo {
+  const p: Geo[] = [], n = lo ? 8 : 14, cols = [C.yellow, C.pink, C.cyan, 0xfff1c9];
   const y = (t: number) => h0 - sag * 4 * t * (1 - t);
   const pts: V[] = Array.from({ length: n + 1 }, (_, i) => [(i / n - 0.5) * span, y(i / n), 0]);
-  p.push(tube(pts, 0.025, C.iron, 3 + 1));
+  if (!lo) p.push(tube(pts, 0.025, C.iron, 3 + 1));
   for (let i = 1; i < n * 2; i += 2) {
     const t = i / (n * 2);
-    p.push(at(lit(new THREE.OctahedronGeometry(0.16, 0), cols[((i - 1) / 2) % 4], 1.6), (t - 0.5) * span, y(t) - 0.2, 0, 0, 0, 0, [1, 1.35, 1]));
+    p.push(at(lit(lo ? new THREE.TetrahedronGeometry(0.24, 0) : new THREE.OctahedronGeometry(0.16, 0), cols[((i - 1) / 2) % 4], 1.6), (t - 0.5) * span, y(t) - 0.2, 0, 0, 0, 0, [1, 1.35, 1]));
   }
   for (const s of [-1, 1]) {
-    p.push(solid(new THREE.CylinderGeometry(0.08, 0.13, h0 + 3, 7).translate((s * span) / 2, h0 / 2 - 1.4, 0), C.wood));
-    p.push(at(pillow(0.3, 0.3, 0.13, 5, 2, 2), (s * span) / 2, h0 + 0.12, 0));
+    p.push(solid(new THREE.CylinderGeometry(0.08, 0.13, h0 + 3, lo ? 3 : 6, 1, lo).translate((s * span) / 2, h0 / 2 - 1.4, 0), C.wood));
+    if (!lo) p.push(at(pillow(0.3, 0.3, 0.13, 5, 2, 2), (s * span) / 2, h0 + 0.12, 0));
   }
   return join(p);
 }

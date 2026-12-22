@@ -24,6 +24,19 @@ export function fan(): Geo {
   return join(p);
 }
 
+/** Zuschauer von weitem: nur Jacke und Kopf */
+export function fanFar(): Geo {
+  const p: Geo[] = [
+    solid(new THREE.CylinderGeometry(0.2, 0.34, 0.78, 3, 1, true).rotateY(Math.PI).translate(0, 0.4, 0), 0xffffff, 0.03),
+    solid(new THREE.TetrahedronGeometry(0.27, 0).translate(0, 0.95, 0), 0xf6cda8, 0.02),
+  ];
+  p.forEach((g, i) => {
+    const fx = g.attributes.fx.array as Float32Array;
+    for (let k = 0; k < fx.length; k += 2) (fx[k] = 0.42), (fx[k + 1] = i ? -0.19 : -0.2);
+  });
+  return join(p);
+}
+
 /** Fahne am Mast (weht), Höhe h */
 export function bigFlag(col: number, col2: number): Geo {
   const p: Geo[] = [], h = 7, w = 2.7, hh = 1.7;

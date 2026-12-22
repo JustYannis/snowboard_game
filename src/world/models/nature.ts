@@ -181,10 +181,10 @@ export const ROCKS: Record<string, () => Geo> = {
 };
 
 /** verschneiter Busch */
-export function bush(): Geo {
+export function bush(lo = false): Geo {
   const parts: Geo[] = [];
   for (const [x, z, s, i] of [[0, 0, 0.8, 1], [0.7, 0.2, 0.55, 2], [-0.6, 0.35, 0.5, 3]] as const) {
-    parts.push(face(at(new THREE.IcosahedronGeometry(s, 1), x, s * 0.45, z, i, i * 2, 0, [1, 0.8, 1]), (f) => (f.ny > 0.35 ? C.snow : f.ny > 0.12 ? C.snowB : 0x2c6e5b), 0.05));
+    parts.push(face(at(new THREE.IcosahedronGeometry(s, lo ? 0 : 1), x, s * 0.45, z, i, i * 2, 0, [1, 0.8, 1]), (f) => (f.ny > 0.35 ? C.snow : f.ny > 0.12 ? C.snowB : 0x2c6e5b), 0.05));
   }
   return join(parts);
 }

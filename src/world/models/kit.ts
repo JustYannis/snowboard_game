@@ -2,7 +2,6 @@
 // Jede Geometrie trägt Farbe je Eckpunkt und "fx": x = Leuchten (0..1 Fenster und Laternen, hängt an der Tageszeit;
 // 2 = LED, leuchtet immer), y = Bewegung im Wind (Fahnen, Baumspitzen).
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { ConvexGeometry } from 'three/examples/jsm/geometries/ConvexGeometry.js';
 import { rng } from '../../util/noise';
 
@@ -29,39 +28,52 @@ export const mixHex = (a: number, b: number, k: number) => {
 };
 export const shade = (a: number, k: number) => (k < 0 ? mixHex(a, 0x1b1446, -k) : mixHex(a, 0xffffff, k));
 
-/** auf unindizierte Dreiecke ohne uv bringen */
+/** sRGB-Farbe → lineare Werte, gemerkt (die Umrechnung ist sonst der teuerste Teil beim Bauen) */
+const linCache = new Map<number, [number, number, number]>();
+function lin(hex: number) {
+  let v = linCache.get(hex);
+  if (!v) {
+    tc.setHex(hex);
+    linCache.set(hex, (v = [tc.r, tc.g, tc.b]));
+  }
+  return v;
+}
+
+/** auf unindizierte Dreiecke ohne uv und Normalen bringen */
+function strip(g: Geo) {
+  for (const k in g.attributes) if (k !== 'position' && k !== 'color' && k !== 'fx') g.deleteAttribute(k);
+}
 function raw(g: Geo): Geo {
-  const o = g.index ? g.toNonIndexed() : g;
-  for (const k of Object.keys(o.attributes)) if (k !== 'position' && k !== 'color' && k !== 'fx') o.deleteAttribute(k);
-  return o;
+  strip(g);
+  return g.index ? g.toNonIndexed() : g;
 }
 
 export interface FaceInfo { x: number; y: number; z: number; nx: number; ny: number; nz: number; i: number }
-const pa = new THREE.Vector3(), pb = new THREE.Vector3(), pc = new THREE.Vector3(), pn = new THREE.Vector3();
-
 /** je Dreieck einfärben: fn bekommt Mitte und Normale. jit = zufälliger Helligkeitsunterschied der Flächen */
 export function face(g0: Geo, fn: (f: FaceInfo) => number, jit = 0.02, glow = 0, wave: ((x: number, y: number, z: number) => number) | null = null): Geo {
-  const g = raw(g0), p = g.attributes.position, n = p.count;
+  const g = raw(g0), p = g.attributes.position.array as Float32Array, n = p.length / 3;
   const col = new Float32Array(n * 3), fx = new Float32Array(n * 2);
   const f: FaceInfo = { x: 0, y: 0, z: 0, nx: 0, ny: 0, nz: 0, i: 0 };
-  for (let i = 0; i < n; i += 3) {
-    pa.fromBufferAttribute(p, i); pb.fromBufferAttribute(p, i + 1); pc.fromBufferAttribute(p, i + 2);
-    f.x = (pa.x + pb.x + pc.x) / 3; f.y = (pa.y + pb.y + pc.y) / 3; f.z = (pa.z + pb.z + pc.z) / 3;
-    pn.copy(pb).sub(pa).cross(tcv.copy(pc).sub(pa)).normalize();
-    f.nx = pn.x; f.ny = pn.y; f.nz = pn.z; f.i = i / 3;
-    tc.setHex(fn(f));
+  for (let i = 0, q = 0; i < n; i += 3, q += 9) {
+    const ax = p[q], ay = p[q + 1], az = p[q + 2], bx = p[q + 3], by = p[q + 4], bz = p[q + 5], cx = p[q + 6], cy = p[q + 7], cz = p[q + 8];
+    f.x = (ax + bx + cx) / 3; f.y = (ay + by + cy) / 3; f.z = (az + bz + cz) / 3;
+    const ux = bx - ax, uy = by - ay, uz = bz - az, vx = cx - ax, vy = cy - ay, vz = cz - az;
+    const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx, L = Math.sqrt(nx * nx + ny * ny + nz * nz) || 1;
+    f.nx = nx / L; f.ny = ny / L; f.nz = nz / L; f.i = i / 3;
+    const c = lin(fn(f));
     const h = Math.sin(i * 12.9898 + f.x * 7.1 + f.z * 3.3) * 43758.5453, j = 1 + ((h - Math.floor(h)) - 0.5) * 2 * jit;
+    for (let k = 0; k < 9; k += 3) {
+      col[q + k] = c[0] * j; col[q + k + 1] = c[1] * j; col[q + k + 2] = c[2] * j;
+    }
     for (let k = 0; k < 3; k++) {
-      col[(i + k) * 3] = tc.r * j; col[(i + k) * 3 + 1] = tc.g * j; col[(i + k) * 3 + 2] = tc.b * j;
       fx[(i + k) * 2] = glow;
-      if (wave) fx[(i + k) * 2 + 1] = wave(p.getX(i + k), p.getY(i + k), p.getZ(i + k));
+      if (wave) fx[(i + k) * 2 + 1] = wave(p[q + k * 3], p[q + k * 3 + 1], p[q + k * 3 + 2]);
     }
   }
   g.setAttribute('color', new THREE.BufferAttribute(col, 3));
   g.setAttribute('fx', new THREE.BufferAttribute(fx, 2));
   return g;
 }
-const tcv = new THREE.Vector3();
 
 /** einfarbig (mit kleinem Unterschied je Fläche) */
 export const solid = (g: Geo, hex: number, jit = 0.02) => face(g, () => hex, jit);
@@ -85,6 +97,7 @@ export function grad(g0: Geo, lo: number, hi: number, y0: number, y1: number, gl
 const tm = new THREE.Matrix4(), tq = new THREE.Quaternion(), te = new THREE.Euler(), tp = new THREE.Vector3(), tsv = new THREE.Vector3();
 /** verschieben, drehen, skalieren */
 export function at(g: Geo, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0, s: number | V3 = 1): Geo {
+  strip(g);
   const sv = Array.isArray(s) ? tsv.set(...s) : tsv.set(s, s, s);
   tm.compose(tp.set(x, y, z), tq.setFromEuler(te.set(rx, ry, rz)), sv);
   g.applyMatrix4(tm);
@@ -106,20 +119,43 @@ export function flip(g: Geo) {
 }
 
 export function join(parts: Geo[]): Geo {
+  let n = 0;
   for (const g of parts) {
-    if (g.index) throw new Error('kit.join: Teil ohne Farbe');
-    if (g.attributes.normal) g.deleteAttribute('normal');
+    if (g.index || !g.attributes.fx) throw new Error('kit.join: Teil ohne Farbe');
+    n += g.attributes.position.count;
   }
-  const g = mergeGeometries(parts)!;
-  g.computeVertexNormals();
+  const P = new Float32Array(n * 3), N = new Float32Array(n * 3), K = new Float32Array(n * 3), F = new Float32Array(n * 2);
+  let o = 0;
+  for (const g of parts) {
+    const a = g.attributes;
+    P.set(a.position.array as Float32Array, o * 3); K.set(a.color.array as Float32Array, o * 3); F.set(a.fx.array as Float32Array, o * 2);
+    o += a.position.count;
+  }
+  for (let q = 0; q < n * 3; q += 9) {
+    const ux = P[q + 3] - P[q], uy = P[q + 4] - P[q + 1], uz = P[q + 5] - P[q + 2], vx = P[q + 6] - P[q], vy = P[q + 7] - P[q + 1], vz = P[q + 8] - P[q + 2];
+    const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx, L = Math.sqrt(nx * nx + ny * ny + nz * nz) || 1;
+    N[q] = N[q + 3] = N[q + 6] = nx / L; N[q + 1] = N[q + 4] = N[q + 7] = ny / L; N[q + 2] = N[q + 5] = N[q + 8] = nz / L;
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(P, 3));
+  g.setAttribute('normal', new THREE.BufferAttribute(N, 3));
+  g.setAttribute('color', new THREE.BufferAttribute(K, 3));
+  g.setAttribute('fx', new THREE.BufferAttribute(F, 2));
   return g;
 }
 
+const UNIT = new THREE.BoxGeometry(1, 1, 1).toNonIndexed().attributes.position.array as Float32Array;
 /** Quader mit gefasten Kanten (c = Fase): die Kanten fangen Licht, wirkt sofort hochwertiger als ein nackter Würfel */
 export function cbox(w: number, h: number, d: number, c = 0.05): Geo {
   const X = w / 2, Y = h / 2, Z = d / 2;
   c = Math.min(c, X * 0.9, Y * 0.9, Z * 0.9); // sehr kleine Fasen sieht man beim Fahren nicht: einfacher Quader spart viel
-  if (c <= 0.031) return new THREE.BoxGeometry(w, h, d);
+  if (c <= 0.031) {
+    const a = new Float32Array(108);
+    for (let i = 0; i < 108; i += 3) {
+      a[i] = UNIT[i] * w; a[i + 1] = UNIT[i + 1] * h; a[i + 2] = UNIT[i + 2] * d;
+    }
+    return new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(a, 3)) as Geo;
+  }
   // je Ecke drei Punkte: auf der x-, y- und z-Fläche
   const P = (sx: number, sy: number, sz: number, a: number): V3 => [sx * (a === 0 ? X : X - c), sy * (a === 1 ? Y : Y - c), sz * (a === 2 ? Z : Z - c)];
   const pos: number[] = [];
@@ -174,7 +210,7 @@ export function tube(pts: V3[], r: number, hex: number, n = 5, glow = 0): Geo {
     if (glow) (g.attributes.fx.array as Float32Array).forEach((_, k, a) => { if (k % 2 === 0) a[k] = glow; });
     parts.push(g);
   }
-  return parts.length === 1 ? parts[0] : mergeGeometries(parts)!;
+  return parts.length === 1 ? parts[0] : join(parts);
 }
 
 /** Prisma: Umriss in der xy-Ebene, in z ausgezogen (Tiefe d, mittig) */
@@ -236,9 +272,9 @@ export function icicles(w: number, n: number, len: number, seed = 1): Geo {
   const r = rng(seed * 31 + 7), parts: Geo[] = [];
   for (let i = 0; i < n; i++) {
     const L = len * (0.4 + r() * 0.8), g = new THREE.ConeGeometry(0.05 + L * 0.05, L, 4);
-    parts.push(at(g, ((i + 0.5 + (r() - 0.5) * 0.7) / n - 0.5) * w, -L / 2, 0, Math.PI));
+    parts.push(solid(at(g, ((i + 0.5 + (r() - 0.5) * 0.7) / n - 0.5) * w, -L / 2, 0, Math.PI), 0xcfeaff, 0.04));
   }
-  return solid(mergeGeometries(parts.map(raw))!, 0xcfeaff, 0.04);
+  return join(parts);
 }
 
 /** Kantiger Fels (konvexe Hülle): oben Schnee, unten kühl und dunkler. Mitte unten im Ursprung */

@@ -232,8 +232,10 @@ export class SpeedBlur {
           float r = length(d);
           float k = uStrength * smoothstep(0.12, 0.75, r);
           vec4 acc = vec4(0.0);
+          // leicht versetzte Proben: weiche Unschärfe statt sichtbarer Doppelbilder
+          float n = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
           for (int i = 0; i < 8; i++) {
-            float t = float(i) / 7.0;
+            float t = (float(i) + n) / 8.0;
             acc += texture2D(tDiffuse, vUv - d * k * t * 0.12);
           }
           vec4 col = acc / 8.0;
