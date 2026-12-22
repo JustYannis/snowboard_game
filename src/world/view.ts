@@ -436,10 +436,12 @@ export class WorldView {
       this.secObjs.delete(sec.id);
     }
 
+    // beim Laden (großes Budget) nur, was der erste Blick braucht; der Rest entsteht in den Bildern danach
+    const far = budget > 3 ? Math.min(AHEAD, 130) : AHEAD;
     // Gelände-Stücke: nächste zuerst
-    const k0 = Math.floor((s - BEHIND) / CH), k1 = Math.floor((s + AHEAD) / CH);
+    const k0 = Math.floor((s - BEHIND) / CH), k1 = Math.floor((s + far) / CH), kEnd = Math.floor((s + AHEAD) / CH);
     for (const [k, m] of this.chunks) {
-      if (k < k0 - 1 || k > k1 + 1) {
+      if (k < k0 - 1 || k > kEnd + 1) {
         this.disposeMesh(m);
         this.chunks.delete(k);
       }
@@ -462,9 +464,9 @@ export class WorldView {
 
     // Elemente, Verkleidung, Rails, Schilder
     for (const sec of c.sections) {
-      if (sec.s0 > s + AHEAD) break;
+      if (sec.s0 > s + far) break;
       for (const f of sec.features) {
-        if (this.feats.has(f) || f.s0 > s + AHEAD || budget <= 0) continue;
+        if (this.feats.has(f) || f.s0 > s + far || budget <= 0) continue;
         const m = this.buildFeature(f);
         this.feats.set(f, m);
         this.group.add(m);
@@ -481,11 +483,11 @@ export class WorldView {
         this.group.add(r.value);
       }
     }
-    let bake = this.field.update(s, AHEAD - 10);
+    let bake = this.field.update(s, far - 10);
     while (bake && budget > 0) {
       this.field.step(c);
       spend();
-      bake = this.field.update(s, AHEAD - 10);
+      bake = this.field.update(s, far - 10);
     }
     for (const b of this.crowd) {
       const d = b.s - s;

@@ -463,6 +463,8 @@ body.ad-menu .m-ver, #menu:has(.m-lb.open) .m-ver { display: none; }
   .b-tile svg { width: 24px; height: 24px; }
   .b-tile span { font-size: 13px; }
 }
+@media (max-width: 370px) { .b-tile span { font-size: 12.5px; } }
+@media (max-height: 520px) and (max-width: 700px) { .b-tile span { font-size: 11px !important; } }
 @media (max-width: 359px) {
   .m-top { left: 10px; right: 10px; }
   .m-top #menuBestWrap { display: none; }
@@ -513,6 +515,7 @@ body.ad-menu .m-ver, #menu:has(.m-lb.open) .m-ver { display: none; }
   #menuAd { right: calc(14px + var(--safe-r)); bottom: calc(10px + var(--safe-b)); left: auto; transform: none; }
   .m-ver { left: auto; right: calc(10px + var(--safe-r)); bottom: calc(4px + var(--safe-b)); }
 }
+@media (max-height: 520px) and (max-width: 760px) { .m-lb { width: 222px; } .lb-list.has-rp li > .lb-tr { display: none; } }
 @media (prefers-reduced-motion: reduce) { .m-bottom .b-play:not(:disabled) { animation: none; } }
 
 /* ------------------------------------------------------------ HUD */
@@ -1948,3 +1951,9 @@ body.ad-wait, body.ad-wait button { cursor: progress; }
 .lv-num { color: var(--ink); border: 0; box-shadow: inset 0 3px 0 rgba(255, 255, 255, 0.5); }
 .lv-bar, .m-bar { background: rgba(10, 6, 40, 0.5); border: 0; height: 13px; }
 .sig-head { color: #fff; }
+.mreel .tag.dupe { background: #fff; }
+.b-sec:focus-visible, .btn:focus-visible, .b-play:focus-visible, .b-tile:focus-visible, .rp-x:focus-visible, .round-btn:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
+.reveal-card .status { color: var(--ink); border: 0; }
+.reveal-card .status.dupe { color: #fff; }
+#doubleBtn { --lo: #2b9a35; }
+#runTopBtn { --lo: var(--deep); }

@@ -676,8 +676,9 @@ export class Game {
     this.menu.setReady(true);
     // allererster Start: kein Menü, gleich an den Start; ein Tipp oder eine Taste fährt los
     if (fresh) {
-      this.worldWarm = true;
       this.introGate();
+      // das erste Bild steht: jetzt das Übrige, während er noch am Start wartet
+      setTimeout(() => (this.worldWarm = true), 350);
     } else {
       this.menu.show(true);
       // das Menü steht: die Piste entsteht jetzt nebenbei

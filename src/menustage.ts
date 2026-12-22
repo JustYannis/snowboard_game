@@ -103,8 +103,6 @@ export class MenuStage {
     const k = Math.max(w / s.w, h / s.h), W = s.w * k, H = s.h * k;
     const top = box('.m-bottom')?.top ?? h * 0.7;
     const low = s === TALL ? top - 10 - H * 0.016 : h * 0.94;
-    // kleines Handy hochkant: zwischen Bestenliste und Knöpfen ist kein Platz für ihn
-    this.pivot.visible = s === WIDE || top - (box('#lb')?.bottom ?? 0) > 104;
     const ox = (W - w) / 2, oy = Math.max(0, Math.min(H - h, footAt(DEPTH) * H - low));
     // reicht das Bild unten nicht weiter, geht er auf der Kante ein Stück zurück (steht höher und ist kleiner)
     this.depth = DEPTH;
@@ -115,6 +113,9 @@ export class MenuStage {
     const st = document.getElementById('app')!.style;
     st.backgroundSize = `${W}px ${H}px`;
     st.backgroundPosition = `${-ox}px ${-oy}px`;
+    // kleines Handy hochkant oder Bestenliste offen: kein Platz für ihn zwischen Liste und Knöpfen
+    const tall = (footAt(this.depth) - 0.5 + this.v.set(0, GROUND + 1.45, this.depth).project(c).y / 2) * H;
+    this.pivot.visible = s === WIDE || top - (box('#lb')?.bottom ?? 0) > tall * 0.86;
     // Fahrer: Mitte der freien Fläche zwischen Spalte links und Bestenliste, neben einem offenen Fenster die freie Seite
     let px = w * 0.5;
     if (s === WIDE) {
