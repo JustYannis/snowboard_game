@@ -258,4 +258,3 @@ export class PropField {
     }
   }
 }
-const M = new THREE.Matrix4(), V = new THREE.Vector3(), Q = new THREE.Quaternion(), Sc = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0);

@@ -384,15 +384,10 @@ export class Pipe implements Feature {
     return uniq([...range(this.s0, this.s0 + 16, 1), ...range(this.s0 + 16, this.s1 - PIPE_OUT, 2), ...range(this.s1 - PIPE_OUT, this.s1, 1)]);
   }
 
-  color(u: number, s: number) {
+  color(u: number) {
     const d = Math.abs(u - this.uc) - this.fw / 2;
     if (d > this.dTop - 0.4 && d < this.dTop + 0.03) return DYE_BLUE;
     if (d > this.dTop + this.deck) return SNOW_D;
-    if (d <= 0) {
-      // Bodenmarkierung alle 20 m
-      const t = s - this.s0;
-      if (t % 20 < 0.6 && Math.abs(u - this.uc) < 1.2) return DYE_LIGHT;
-    }
     return SNOW;
   }
 }

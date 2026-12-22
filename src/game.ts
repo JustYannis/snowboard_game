@@ -1398,8 +1398,8 @@ export class Game {
   startRide(hold = false) {
     if (!this.ready || this.state === 'ride' || this.ads.adBusy) return;
     if (!hold) this.audio.unlock();
-    // von der Bühne auf die Piste: ein kurzer Schneeschleier verdeckt den Schnitt
-    if (!hold && !document.body.classList.contains('riding')) $('wipe').animate([{ opacity: 1 }, { opacity: 0 }], { duration: 480, easing: 'ease-in' });
+    // von der Bühne (oder vom Ladebild) auf die Piste: ein kurzer Schneeschleier verdeckt den Schnitt
+    if (!document.body.classList.contains('riding')) $('wipe').animate([{ opacity: 1 }, { opacity: 0 }], { duration: 480, easing: 'ease-in' });
     this.stage.leave(this.rider.rig, this.scene);
     this.buildStart();
     this.introHold = hold;
