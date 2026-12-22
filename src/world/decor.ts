@@ -99,7 +99,7 @@ export function decorate(c: Course, sec: Section, r: () => number, clear: Clear)
       // einzelne Bäume ragen in die Piste: da will man außen herum oder knapp daneben durch
       for (let i = 0; i < 2; i++) {
         const u = pickOf(r, [-1, 1]) * (28 + r() * 8), s = at();
-        if (r() < 0.6 && clear(u - 2, u + 2, s - 7, s + 4)) tree(u, s, 0.75 + r() * 0.3);
+        if (r() < 0.4 && clear(u - 2, u + 2, s - 7, s + 4)) tree(u, s, 0.75 + r() * 0.3);
       }
     } else if (z === 'village') {
       for (const side of [-1, 1]) {

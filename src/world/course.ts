@@ -346,16 +346,18 @@ export class Course {
   private planStadium() {
     const S = this.stadium, p = this.pipeSide, r = rng((this.seed ^ 0x57ad1a) >>> 0);
     const add = (kind: ObKind, u: number, s: number) => this.plan.push({ kind, u, s });
+    const o = -p, big = (): ObKind => (r() < 0.5 ? 'kL' : 'cat');
     add('pipe', p * 24, S + 13);
-    const o = -p;
-    add('rail', o * (7 + r() * 3), S + 14 + r() * 4);
-    add('rail', o * (30 + r() * 5), S + 12 + r() * 6);
-    add('cat', o * 14, S + 47);
-    add('rail', o * (31 + r() * 5), S + 42 + r() * 3);
-    add('kM', o * (31 + r() * 3), S + 85);
+    add('rail', o * (7 + r() * 3), S + 5);
+    add('rail', o * (30 + r() * 5), S + 12 + r() * 2);
+    add('rail', o * (31 + r() * 5), S + 44);
+    add('cat', o * 11, S + 54);
+    add('kM', o * 35, S + 86);
+    add('rail', p * (29 + r() * 5), S + 128);
     add('xxl', 0, S + 143);
-    add(r() < 0.5 ? 'kL' : 'cat', 29, S + 158 + r() * 5);
-    add(r() < 0.5 ? 'kL' : 'cat', -29, S + 158 + r() * 5);
+    add(big(), o * 29, S + 150);
+    add(big(), p * 29, S + 170);
+    add('rail', o * (27 + r() * 5), S + 214);
     this.plan.sort((a, b) => a.s - b.s);
   }
 
@@ -400,7 +402,7 @@ export class Course {
       if (zone !== 'village' && s0 - this.lastPipe > 300 && s0 > 150 && r() < 0.6) for (let i = 0; i < 4; i++) if (this.place(sec, 'pipe', (r() * 2 - 1) * (w - 22), s0 + r() * BLOCK * 0.6)) break;
       // im Dorf zuerst ein Haus, über das man springt: davon lebt die Zone
       if (zone === 'village') for (let i = 0; i < 6; i++) if (this.place(sec, 'house', (r() * 2 - 1) * (w - 9), s0 + r() * BLOCK)) break;
-      const tries = Math.round((22 + Math.floor(d * 8)) * (w / HALF_W));
+      const tries = Math.round((30 + Math.floor(d * 8)) * (w / HALF_W));
       for (let i = 0; i < tries; i++) {
         const s = s0 + r() * BLOCK, u = (r() * 2 - 1) * (this.lane(s) - 4);
         const kind = this.pick<ObKind>(this.mixOf(this.zoneAt(s), d, s0 - this.lastPipe > 300 && s0 > 100, s0 > 120 && s0 - this.lastXXL > 380));
@@ -410,7 +412,7 @@ export class Course {
     }
 
     // Flocken-Linien im freien Gelände: eine Schlangenlinie lädt zum Carven ein
-    const lines = s0 > this.stadium ? 0 : 1 + (r() < 0.6 ? 1 : 0);
+    const lines = s0 > this.stadium ? 0 : 1 + (r() < 0.85 ? 1 : 0);
     for (let i = 0; i < lines; i++) {
       for (let tr = 0; tr < 8; tr++) {
         const n = 6, step = 3.4, amp = 2 + r() * 3, ph = r() * TAU;
@@ -532,7 +534,8 @@ export class Course {
       return true;
     }
     if (kind === 'rail') {
-      const rk = this.railKind();
+      let rk = this.railKind();
+      if (this.inPlan && rk === 'long') rk = 'rail';
       const L = this.railLen(rk);
       const rc = box(u - 1.2, u + 1.2, s - 8, s + L + 6);
       if (!this.free(rc)) return false;
