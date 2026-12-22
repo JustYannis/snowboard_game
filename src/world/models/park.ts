@@ -161,7 +161,7 @@ export const ZONE_ACC: Record<Zone, [number, number]> = {
 };
 
 /** Verkleidung einer Schanze: Kanten, Pfeile auf der Rampe, Pfosten am Absprung, Rückwand, dazu das Ding in der Lücke */
-export function kickerModel(k: Kicker, cx: (s: number) => number, ground: GroundFn, ox: number, oy: number, oz: number, slope: number): Geo[] {
+export function* kickerModel(k: Kicker, cx: (s: number) => number, ground: GroundFn, ox: number, oy: number, oz: number, slope: number): Generator<void, Geo[]> {
   const p: Geo[] = [], z = k.zone, [acc, acc2] = ZONE_ACC[z], led = z === 'stadium';
   const lip = k.lipS, L = k.Lr, H = k.H;
   const X = (u: number, s: number) => cx(s) + u;
@@ -211,16 +211,18 @@ export function kickerModel(k: Kicker, cx: (s: number) => number, ground: Ground
     }
   }
   // in der Lücke
+  yield;
   const dk = k.deck;
   if (dk) {
     const sm = k.s0 + (dk.a0 + dk.a1) / 2, xm = X(k.uc, sm), D = dk.a1 - dk.a0, gm = ground(xm, sm);
     const yaw = Math.atan2(cx(sm + 4) - cx(sm - 4), 8);
     let gs: Geo[];
-    if (dk.kind === 'house') gs = jumpHouse(dk.hw, D, dk.eave, dk.ridge, dk.am - (dk.a0 + dk.a1) / 2, slope, dk.seed, k.w);
+    if (dk.kind === 'house') gs = yield* jumpHouse(dk.hw, D, dk.eave, dk.ridge, dk.am - (dk.a0 + dk.a1) / 2, slope, dk.seed, k.w);
     else if (dk.kind === 'cat') gs = groomer();
     else if (dk.kind === 'logs') gs = logPile(dk.hw * 2, D, dk.eave, dk.ridge, dk.seed);
     else gs = rockPile(dk.hw * 2, D, dk.eave, dk.ridge, dk.seed);
     const tilt = dk.kind === 'house' ? 0 : Math.atan(slope);
+    yield;
     for (const g of gs) p.push(at(g, xm - ox, gm - oy, sm - oz, tilt, dk.kind === 'house' ? 0 : yaw, 0));
   }
   return p;

@@ -384,9 +384,8 @@ export class RiderRig {
       feet.push([at(sph(1, 12, 8), -0.035, 0.115, z, 0.175, 0.09, 0.098, 0, ry), 'boot']);
       feet.push([at(cyl(0.078, 0.084, 0.13, 10), 0.02, 0.18, z, 1, 1, 1, 0, ry), 'boot']);
       feet.push([at(sph(1, 14, 8), -0.035, 0.074, z, 0.186, 0.034, 0.104, 0, ry), 'sole']);
-      // Ratschen-Riemen über dem Fuß
-      feet.push([at(new THREE.BoxGeometry(0.055, 0.03, 0.2), -0.075, 0.183, z, 1, 1, 1, 0, ry, 0.42), 'trim']);
-      feet.push([at(new THREE.BoxGeometry(0.055, 0.03, 0.19), -0.15, 0.15, z, 1, 1, 1, 0, ry, 0.62), 'trim']);
+      // Ratschen-Riemen über den Zehen
+      feet.push([at(new THREE.BoxGeometry(0.045, 0.03, 0.15), -0.181, 0.151, z, 1, 1, 1, 0, ry, 0.85), 'trim']);
     }
     add(new Body(feet));
 
@@ -397,8 +396,8 @@ export class RiderRig {
     const knee = (): PartDef => [at(sph(0.094 * bg2, 10, 8), 0, 0.36, 0), 'pants'];
     this.thighF = add(limb(0.36, 0.078 * bg2, 0.094 * bg2, 'pants', [knee()]));
     this.thighB = add(limb(0.36, 0.078 * bg2, 0.094 * bg2, 'pants', [knee()]));
-    this.shinF = add(limb(0.36, 0.094 * bg2, 0.122 * bg2, 'pants', [], L.puffer ? 2 : 0));
-    this.shinB = add(limb(0.36, 0.094 * bg2, 0.122 * bg2, 'pants', [], L.puffer ? 2 : 0));
+    this.shinF = add(limb(0.36, 0.094 * bg2, 0.108 * bg2, 'pants', [], L.puffer ? 2 : 0));
+    this.shinB = add(limb(0.36, 0.094 * bg2, 0.108 * bg2, 'pants', [], L.puffer ? 2 : 0));
 
     // Becken
     this.inner.add(this.pelvis);

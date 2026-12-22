@@ -848,7 +848,7 @@ export class WorldView {
     }
     for (const f of sec.features) {
       yield;
-      if (f.kind === 'kicker') parts.push(...kickerModel(f as Kicker, cx, gr, ox, oy, oz, c.slopeOver(f.s0 + 4, f.s1 - 2)));
+      if (f.kind === 'kicker') parts.push(...yield* kickerModel(f as Kicker, cx, gr, ox, oy, oz, c.slopeOver(f.s0 + 4, f.s1 - 2)));
       else if (f.kind === 'pipe') parts.push(...pipeModel(f as Pipe, cx, gr, ox, oy, oz));
     }
     for (const sg of sec.signs) {
@@ -863,6 +863,7 @@ export class WorldView {
     }
     // Zonen-Tore: Wimpelketten über der Piste
     for (const sp of c.spans) if (sp.s0 > 0 && sp.zone !== 'stadium' && sp.s0 >= sec.s0 && sp.s0 < sec.s1) g.add(WorldView.mesh(this.bunting(sp.s0, sp.zone === 'village', ox, oy, oz), false));
+    yield;
     if (parts.length) g.add(WorldView.mesh(parts));
     return g;
   }

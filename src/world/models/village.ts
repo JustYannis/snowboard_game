@@ -405,7 +405,7 @@ export function fence(): Geo {
  * Maße wie im Element (hw halbe Breite, D Tiefe, eave/ridge über dem Hang, zm = Lage des Firsts), slope = Gefälle.
  * x = quer, z = entlang (0 = Mitte), y = 0 am Hang in der Mitte.
  */
-export function jumpHouse(hw: number, D: number, eave: number, ridge: number, zm: number, slope: number, seed: number, rampW: number): Geo[] {
+export function* jumpHouse(hw: number, D: number, eave: number, ridge: number, zm: number, slope: number, seed: number, rampW: number): Generator<void, Geo[]> {
   const p: Geo[] = [], rnd = rng(seed + 3);
   const z0 = -D / 2, z1 = D / 2, gy = (z: number) => -slope * z;
   const woods = [0x9a5f38, 0x7f4a31, 0xb07040], shuts = [0xc4453d, 0x2f7d63, 0x33608f, 0xe0a030];
@@ -429,6 +429,7 @@ export function jumpHouse(hw: number, D: number, eave: number, ridge: number, zm
     // Fenster in der Seite, unter dem First
     const n = Math.max(2, Math.floor((i1 - i0) / 2.6));
     for (let i = 0; i < n; i++) {
+      if (!(i % 2)) yield;
       const z = i0 + ((i + 0.5) / n) * (i1 - i0), top = roofY(z);
       const y = mid + 1.15;
       if (y + 0.75 < top) p.push(...put(win({ w: 0.95, h: 1.05, shut, dark: rnd() < 0.2 }), s * (W + 0.19), y, z, (s * Math.PI) / 2));
@@ -451,7 +452,9 @@ export function jumpHouse(hw: number, D: number, eave: number, ridge: number, zm
       }
     }
   };
+  yield;
   wall(i0, roofY(i0), Math.PI, -1);
+  yield;
   wall(i1, roofY(i1), 0, 1);
   // Dachflächen: Bretter, Schnee, Eiszapfen
   const plane = (za: number, ya: number, zb: number, yb: number, sd: number) => {
@@ -460,8 +463,11 @@ export function jumpHouse(hw: number, D: number, eave: number, ridge: number, zm
     p.push(at(pillow(hw * 2 + 0.4, L + 0.05, T, seed % 91 + sd, 7, Math.max(3, Math.round(L / 1.7)), 0.4), 0, cy - T + 0.02, cz, a));
     for (const s of [-1, 1]) p.push(at(solid(cbox(0.1, 0.34, L + 0.2, 0.02), shade(wood, 0.2)), s * (hw + 0.27), cy - T - 0.03, cz, a));
   };
+  yield;
   plane(z0, Y0, zm, Ym, 1);
+  yield;
   plane(zm, Ym, z1, Y1, 2);
+  yield;
   p.push(at(pillow(hw * 2 + 0.45, 1.0, 0.24, seed % 53, 7, 3, 0.8), 0, Ym - 0.2, zm));
   p.push(at(icicles(hw * 2, 13, 0.5, seed), 0, Y0 - T - 0.1, z0));
   // Lichterkette am Dachrand zeigt den Sprung
@@ -469,6 +475,7 @@ export function jumpHouse(hw: number, D: number, eave: number, ridge: number, zm
   for (let i = 0; i <= nb; i++) p.push(at(lit(new THREE.OctahedronGeometry(0.13, 0), cols[i % 4], 1.6), (i / nb - 0.5) * hw * 2, Y0 - T - 0.16, z0 - 0.16));
   // Kamine außen (nicht in der Flugbahn), Gauben mit Licht
   p.push(...chimney((seed % 2 ? 1 : -1) * (hw - 1.4), Ym - 1.2, zm + 0.9, 2.1, 0.85));
+  yield;
   if (hw > 6) {
     const zg = z0 + (zm - z0) * 0.45, yg = Y0 + (Ym - Y0) * 0.45;
     for (const s of [-1, 1]) {
