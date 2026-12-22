@@ -2966,7 +2966,7 @@ const GHOST_KEY = 'shred-park-ghosts' + ((import.meta.env.VITE_SAVE_SUFFIX as st
 
 /** nur im Vorschau-Build: 10 aufgezeichnete Testspieler statt echter Ghosts vom Server */
 const DEMO_GHOSTS = !!import.meta.env.VITE_DEMO_GHOSTS;
-const DEMO_COURSE = '2026-12-15:0';
+const DEMO_COURSE = '2026-12-22:1';
 let demoCache: { name: string; score: number; data: string }[] | null = null;
 async function demoGhosts() {
   if (demoCache) return demoCache;
