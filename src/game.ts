@@ -1,7 +1,7 @@
 // Spielablauf: oben im Menü starten, 60-Sekunden-Lauf mit Tricks bis zur Ziellinie, Auswertung, nochmal.
 import * as THREE from 'three';
 import { BOARDS, CRATES, CRATE_MULTI, Crate, Skin, SKINS, Rarity, RARITIES, DUPLICATE_REFUND, STARTER, skinById, BoardSkin, OutfitSkin, TrailSkin } from './config';
-import { Course, HALF_W } from './world/course';
+import { Course } from './world/course';
 import { RecapRec, Clip, RecapPose } from './recap';
 import { SIGS, SIG_FIRST, SIG_AGAIN, sigMatch, sigsAt, sigTodo, recipeHtml, SigTrick } from './sigs';
 import { levelOf, runXp, levelReward, Reward, rewardText, bumpMission, refillMissions, missionText, missionReward, Mission, MissionKind, dailyState, dailyIndex, DAILY, RUN_PRICES, courseLength, runLength, FIRST_RUNS, localDay, rookieNext, rookieAt, ROOKIE, ROOKIE_LEN, LADDER, LADDER_LEN, ladderAt, ladderNext, rewardShort, isGolden, streakBonus, trophyReward } from './progress';
@@ -552,7 +552,8 @@ export class Game {
   /** Eine Tagesstrecke für alle Spieler; die Welt (Farben) wechselt nur optisch */
   private dailySeed(_world: number) {
     // Vorschau-Build mit Testspielern: immer die Strecke, auf der sie aufgenommen wurden
-    this.courseKey = DEMO_GHOSTS ? DEMO_COURSE : `${dayKey(Date.now())}:0`;
+    // ":1" seit 7.4 (vier Zonen): Fahrlinien von 7.3 und älter (":0") passen nicht auf diese Strecke
+    this.courseKey = DEMO_GHOSTS ? DEMO_COURSE : `${dayKey(Date.now())}:1`;
     let h = 0x811c9dc5;
     for (let i = 0; i < this.courseKey.length; i++) h = Math.imul(h ^ this.courseKey.charCodeAt(i), 0x01000193) >>> 0;
     return h & 0x7fffffff;
@@ -1435,7 +1436,6 @@ export class Game {
 
   private wireRider() {
     const ph = this.rider.phys;
-    ph.treeQuery = (x, z) => this.view.treesNear(x, z, this.treeBuf);
     ph.onLaunch = (l) => this.onLaunch(l);
     ph.onLand = (l) => this.onLand(l);
     ph.onOllie = () => {
@@ -1463,29 +1463,29 @@ export class Game {
       if (this.firstMinute()) return this.saveRider();
       this.doBail('Slammed');
     };
-    ph.onBonk = () => {
-      this.log({ ev: 'bonk' });
+    ph.onBonk = (kind) => {
+      this.log({ ev: 'bonk', kind });
       this.audio.bonk();
       if (ph.speed > 7 && ph.bailT <= 0 && !this.firstMinute()) {
-        this.doBail('Tree!');
+        this.doBail(kind === 'wall' ? 'Splat!' : 'Bonk!');
         return;
       }
       this.camRig.shake = 0.6;
       this.rider.rig.wobble = 0.6;
     };
   }
-  private treeBuf: { x: number; z: number; r: number }[] = [];
   private stuckT = 0;
 
   /** Fahrer an eine freie Stelle etwas weiter unten setzen. */
   private unstick() {
     const ph = this.rider.phys, c = this.course;
     const z = ph.pos.z + 12;
-    const u0 = Math.max(-HALF_W + 4, Math.min(HALF_W - 4, ph.pos.x - c.cx(z)));
+    const lim = c.lane(z) - 4;
+    const u0 = Math.max(-lim, Math.min(lim, ph.pos.x - c.cx(z)));
     let best = u0;
     for (let i = 0; i < 40; i++) {
       const u = u0 + (i % 2 ? 1 : -1) * Math.ceil(i / 2) * 2;
-      if (Math.abs(u) > HALF_W - 4) continue;
+      if (Math.abs(u) > lim) continue;
       const x = c.cx(z) + u;
       if (Math.abs(c.ground(x, z) - c.groundBase(x, z)) < 0.05 && Math.abs(c.ground(x, z + 6) - c.groundBase(x, z + 6)) < 0.05) {
         best = u;
@@ -1973,7 +1973,7 @@ export class Game {
     if (kind === 'pipe' || kind === 'coping' || kind === 'ramp') return 0;
     const c = this.course;
     const z = ph.pos.z, u = ph.pos.x - c.cx(z);
-    const lim = HALF_W - 12;
+    const lim = c.lane(z + 14) - 11;
     const wantU = Math.max(-lim, Math.min(lim, u));
     const look = 24;
     const want = Math.atan2(c.cx(z + look) + wantU - ph.pos.x, look);

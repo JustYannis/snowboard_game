@@ -720,7 +720,6 @@ export class WorldView {
       const v = 0.78 + h2 * 0.32;
       this.trees.setColorAt(n++, tint.setRGB(v * (0.94 + h1 * 0.08), v, v * (0.96 + h1 * 0.1)));
     };
-    for (const sec of this.course.sections) for (const t of sec.trees) add(t.x, t.z, t.scale, t.rot);
     // Wald am Hang hinter dem Start
     for (let s = -HUB_TREES_FROM; s < -76; s += 4.5) {
       for (let u = -46; u < 46; u += 7) {
@@ -876,17 +875,6 @@ export class WorldView {
     const line = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ map: lineTex, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 }));
     line.userData.ownMat = true;
     g.add(line);
-  }
-
-  /** Bäume in der Nähe für Kollisionen. */
-  treesNear(x: number, z: number, out: { x: number; z: number; r: number }[]) {
-    out.length = 0;
-    const sec = this.course.sectionAt(z);
-    if (!sec) return out;
-    for (const t of sec.trees) {
-      if (Math.abs(t.z - z) < 4 && Math.abs(t.x - x) < 4) out.push({ x: t.x, z: t.z, r: 0.55 * t.scale });
-    }
-    return out;
   }
 }
 

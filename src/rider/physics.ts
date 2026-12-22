@@ -97,13 +97,13 @@ export class RiderPhysics {
   onLand?: (l: Landing) => void;
   onGrindStart?: (r: Rail) => void;
   onGrindEnd?: () => void;
-  onBonk?: () => void;
+  /** gegen etwas Hartes: 'post' = Baum, Fels, Laterne, 'wall' = Haus */
+  onBonk?: (kind: 'post' | 'wall') => void;
   /** am Boden gegen eine steile Wand gefahren */
   onSlam?: () => void;
   onOllie?: () => void;
   /** Fahrt hat sich an der Pipe-Wand umgedreht: Board um 180° mitdrehen */
   onFakie?: (dir: number) => void;
-  treeQuery?: (x: number, z: number) => { x: number; z: number; r: number }[];
 
   // Werte aus dem Board
   private quad = 0.0045;
@@ -202,7 +202,6 @@ export class RiderPhysics {
     if (this.mode === 'ground') this.stepGround(dt, inp, pop);
     else this.stepAir(dt, inp);
     this.checkRails();
-    this.checkTrees();
   }
 
   // ---------------------------------------------------------------- Boden
@@ -385,6 +384,7 @@ export class RiderPhysics {
 
     // Bewegen
     this.pos.addScaledVector(this.vel, dt);
+    this.obstacles();
     const hg = c.ground(this.pos.x, this.pos.z);
     const gap = this.pos.y - hg;
     this.slamAcc *= Math.exp(-dt / 0.06);
@@ -517,6 +517,7 @@ export class RiderPhysics {
       this.vel.applyQuaternion(tmpQ);
     }
     this.pos.addScaledVector(this.vel, dt);
+    this.obstacles();
     const hg = c.ground(this.pos.x, this.pos.z);
     // kurz nach dem Absprung nur landen, wenn man wirklich in den Boden fliegt (z.B. seitlich gegen eine Wand)
     if (this.pos.y <= hg && (this.airT > 0.04 || this.pos.y < hg - 0.03)) {
@@ -602,27 +603,38 @@ export class RiderPhysics {
     }
   }
 
-  // ---------------------------------------------------------------- Bäume
+  // ---------------------------------------------------------------- Bäume, Felsen, Häuser
 
-  private checkTrees() {
-    if (!this.treeQuery || this.mode === 'grind') return;
-    const trees = this.treeQuery(this.pos.x, this.pos.z);
-    for (const t of trees) {
-      const dx = this.pos.x - t.x, dz = this.pos.z - t.z;
-      const d = Math.hypot(dx, dz);
-      const r = t.r + 0.35;
-      if (d < r && this.pos.y < this.course.groundBase(t.x, t.z) + 5) {
-        const nx = dx / (d || 1), nz = dz / (d || 1);
-        this.pos.x = t.x + nx * r;
-        this.pos.z = t.z + nz * r;
-        const vn = this.vel.x * nx + this.vel.z * nz;
-        if (vn < 0) {
-          this.vel.x -= 1.6 * vn * nx;
-          this.vel.z -= 1.6 * vn * nz;
-        }
-        this.vel.multiplyScalar(0.6);
-        this.onBonk?.();
-      }
+  private hitBuf = { nx: 0, nz: 0, d: 0 };
+
+  /** Nach jeder Bewegung: aus allem Harten herausschieben. Frontal gegen eine Wand ist ein Aufprall, streifen nur Rutschen. */
+  private obstacles() {
+    const c = this.course, p = this.pos;
+    // Rand der Strecke
+    const u = p.x - c.cx(p.z), w = c.wall(p.z);
+    if (Math.abs(u) > w) {
+      const sg = Math.sign(u);
+      p.x = c.cx(p.z) + sg * w;
+      const dir = (c.cx(p.z + 1) - c.cx(p.z - 1)) / 2;
+      const out = (this.vel.x - this.vel.z * dir) * sg;
+      if (out > 0) this.vel.x -= out * sg * 1.15;
+    }
+    const h = this.hitBuf;
+    const kind = c.collide(p.x, p.z, p.y, h);
+    if (!kind) return;
+    p.x += h.nx * h.d;
+    p.z += h.nz * h.d;
+    const vn = this.vel.x * h.nx + this.vel.z * h.nz;
+    if (vn >= 0) return;
+    if (kind === 'post' || vn < -7) {
+      this.vel.x -= 1.6 * vn * h.nx;
+      this.vel.z -= 1.6 * vn * h.nz;
+      this.vel.multiplyScalar(0.6);
+      this.onBonk?.(kind);
+    } else {
+      this.vel.x -= 1.05 * vn * h.nx;
+      this.vel.z -= 1.05 * vn * h.nz;
+      if (this.mode === 'ground') this.yaw = yawOf(this.vel);
     }
   }
 }

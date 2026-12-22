@@ -2,6 +2,7 @@
 // eine Markierung für die Physik (Rampe, Coping ...) und Stützstellen für das Mesh.
 // Koordinaten: u = seitlich zur Pistenmitte, s = Strecke hangabwärts (= Welt-z).
 import { G } from '../config';
+import type { Zone } from './zones';
 
 export interface SurfTag {
   kind: 'ramp' | 'coping' | 'pipe' | 'land';
@@ -36,7 +37,18 @@ export interface Feature {
   rowU?(s: number): number[];
   sSamples(): number[];
   color(u: number, s: number): number;
+  /** Höhe nur für das Schnee-Mesh (ohne Haus, Pistenraupe usw., die haben eigene Modelle); fehlt = h */
+  hm?(u: number, s: number): number;
+  /** Zone, in der das Element steht: bestimmt Farben und Verkleidung */
+  zone: Zone;
 }
+
+/**
+ * Etwas Großes in der Lücke zwischen Absprung und Landung, über das man fliegt (Haus, Baumstämme, Felsen, Pistenraupe).
+ * Es ist hart: von oben landet man darauf und fährt weiter, von der Seite prallt man ab.
+ * a0..a1 = Bereich längs ab Beginn des Elements, hw = halbe Breite, eave/ridge = Höhen über dem Hang.
+ */
+export interface Deck { kind: 'house' | 'logs' | 'rocks' | 'cat'; a0: number; a1: number; am: number; hw: number; eave: number; ridge: number; seed: number }
 
 const clamp = (x: number, a: number, b: number) => (x < a ? a : x > b ? b : x);
 export const smooth = (a: number, b: number, x: number) => {
@@ -84,6 +96,8 @@ export class Kicker implements Feature {
   big: boolean;
   /** nur Rampe, keine Landung (vor einer Box) */
   mini = false;
+  zone: Zone = 'summit';
+  deck: Deck | null = null;
   private nTop: number;
 
   constructor(public uc: number, public s0: number, public size: KickerSize, grad: number, public gap = false) {
@@ -148,6 +162,33 @@ export class Kicker implements Feature {
     return this.s0 + this.Lr;
   }
 
+  /** Haus, Stämme, Felsen oder Pistenraupe in die Lücke stellen (nur Gap-Kicker) */
+  setDeck(kind: Deck['kind'], seed: number) {
+    const i = this.size === 'S' ? 0 : this.size === 'M' ? 1 : this.size === 'L' ? 2 : this.size === 'XL' ? 3 : 4;
+    const L = this.Lr, H = this.H;
+    if (kind === 'house') {
+      const a0 = L + [3.4, 4.4, 5, 6, 7][i], a1 = L + [10, 14, 18.5, 26, 33][i];
+      this.deck = { kind, a0, a1, am: a0 + (a1 - a0) * 0.32, hw: this.wl / 2 + [0.2, 0.4, 0.9, 1.6, 2][i], eave: 0.74 * H, ridge: [2.1, 3.3, 5, 8, 10.6][i], seed };
+    } else if (kind === 'cat') {
+      const a0 = L + (i > 2 ? 9 : 6), a1 = a0 + 7.4;
+      this.deck = { kind, a0, a1, am: a0 + 3.7, hw: 2.7, eave: Math.min(3.1, H * 0.95), ridge: Math.min(3.1, H * 0.95), seed };
+    } else {
+      const a0 = L + [3.5, 4.5, 6, 8, 10][i], a1 = a0 + [4, 6, 9, 13, 16][i];
+      this.deck = { kind, a0, a1, am: (a0 + a1) / 2, hw: this.w / 2 + 1, eave: 0.45 * H, ridge: 0.8 * H, seed };
+    }
+    const half = Math.max(this.u1 - this.uc, this.deck.hw + 0.7);
+    this.u0 = this.uc - half;
+    this.u1 = this.uc + half;
+  }
+
+  /** Höhe des Dachs (oder der Stämme …) an der Stelle, 0 = nichts da */
+  deckH(du: number, t: number) {
+    const d = this.deck;
+    if (!d || t < d.a0 || t > d.a1 || du > d.hw) return 0;
+    if (d.kind === 'cat') return d.ridge;
+    return t < d.am ? d.eave + ((d.ridge - d.eave) * (t - d.a0)) / (d.am - d.a0) : d.eave + ((d.ridge - d.eave) * (d.a1 - t)) / (d.a1 - d.am);
+  }
+
   /** Strecke s, an der die Landung beginnt (Knuckle) */
   get knuckleS() {
     return this.s0 + this.Lr + this.dz + this.Lt;
@@ -184,6 +225,11 @@ export class Kicker implements Feature {
   }
 
   h(u: number, s: number) {
+    const top = this.deck ? this.deckH(Math.abs(u - this.uc), s - this.s0) : 0;
+    return top > 0 ? Math.max(top, this.hm(u, s)) : this.hm(u, s);
+  }
+
+  hm(u: number, s: number) {
     const t = s - this.s0;
     const p = this.profile(t);
     if (p <= 0) return 0;
@@ -258,6 +304,7 @@ export const PIPE_DIM = { fw: 11, R: 5.6, th: (80 * Math.PI) / 180 };
 export class Pipe implements Feature {
   kind = 'pipe' as const;
   u0: number; u1: number; s1: number;
+  zone: Zone = 'summit';
   fw = PIPE_DIM.fw; R = PIPE_DIM.R; th = PIPE_DIM.th; deck = 2.6; outer = 6.5;
   dTop: number; Hc: number; half: number;
   design = 15;
@@ -347,6 +394,7 @@ export class Rollers implements Feature {
   u0: number; u1: number; s1: number;
   bumps: { t0: number; len: number; A: number }[] = [];
   w = 10;
+  zone: Zone = 'summit';
 
   constructor(public uc: number, public s0: number, len: number, rand: () => number) {
     let t = 0;
