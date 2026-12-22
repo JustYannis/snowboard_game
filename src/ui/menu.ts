@@ -904,7 +904,8 @@ export class Menu {
       .map((arr, i) => `<div class="mreel" data-i="${i}"><span class="tag${res[i].dupe ? ' dupe' : ''}">${res[i].dupe ? '+' + fmt(DUPLICATE_REFUND[res[i].skin.rarity]) : 'New'}</span><div class="mstrip">${arr.map((s) => this.tileHTML(s, 'mtile', 100)).join('')}</div></div>`)
       .join('')}</div>`;
     const reels = Array.from(this.stage.querySelectorAll<HTMLElement>('.mreel'));
-    const tileH = reels[0].getBoundingClientRect().height;
+    // Höhe der Kachel, nicht der Walze: deren Rahmen zählte mit, dann blieb jede Walze ein Stück zu weit unten stehen
+    const tileH = reels[0].querySelector<HTMLElement>('.mtile')!.offsetHeight;
     const t0 = performance.now();
     const stopped = new Array(n).fill(false);
     let lastTick = 0;

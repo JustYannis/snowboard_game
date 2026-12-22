@@ -63,17 +63,8 @@
     <!-- Start -->
     <div id="menu">
       <span class="m-ver" id="menuVer" aria-hidden="true"></span>
-      <div class="m-fx" aria-hidden="true">
-        <div class="fx-grade"></div>
-        <div class="fx-sun"><div class="fx-rays"></div></div>
-        <canvas id="menuSnow"></canvas>
-        <i class="fx-sp" style="left: 62%; top: 22%"></i>
-        <i class="fx-sp" style="left: 88%; top: 40%; animation-delay: -0.9s"></i>
-        <i class="fx-sp" style="left: 74%; top: 64%; animation-delay: -1.7s"></i>
-        <i class="fx-sp" style="left: 54%; top: 46%; animation-delay: -2.4s"></i>
-        <i class="fx-sp" style="left: 93%; top: 16%; animation-delay: -0.4s"></i>
-      </div>
-      <div class="m-band" aria-hidden="true"></div>
+      <div class="m-shade" aria-hidden="true"></div>
+      <canvas id="menuSnow" aria-hidden="true"></canvas>
       <div class="m-top">
         <div class="m-best chip-st hidden" id="menuBestWrap" title="Best run"><svg><use href="#i-star" /></svg><b id="menuBest">0</b></div>
         <div class="m-lvl chip-st" id="menuLvlWrap" title="Level"><span class="lv-badge"><small>Lv</small><b id="menuLvl">1</b></span><i class="lv-mini"><em id="menuXp"></em></i></div>
@@ -104,10 +95,10 @@
           <p class="m-day" id="menuDay" aria-live="off"></p>
           <button class="b-play" id="rideBtn"><svg><use href="#i-play" /></svg><span id="rideLabel">Loading…</span></button>
           <div class="m-row">
-            <button class="b-tile t-crate" data-panel="crates" aria-label="Crates" title="Crates"><svg><use href="#i-crate" /></svg><em class="badge" id="crateDot"></em></button>
-            <button class="b-tile t-board" data-panel="boards" aria-label="Boards" title="Boards"><svg><use href="#i-board" /></svg><em class="badge" id="boardDot">!</em></button>
-            <button class="b-tile t-locker" data-panel="locker" aria-label="Locker" title="Locker"><svg><use href="#i-jacket" /></svg></button>
-            <button class="b-tile t-miss" data-panel="missions" aria-label="Missions" title="Missions"><svg><use href="#i-target" /></svg></button>
+            <button class="b-tile t-crate" data-panel="crates" aria-label="Crates" title="Crates"><svg><use href="#i-crate" /></svg><span>Crates</span><em class="badge" id="crateDot"></em></button>
+            <button class="b-tile t-board" data-panel="boards" aria-label="Boards" title="Boards"><svg><use href="#i-board" /></svg><span>Boards</span><em class="badge" id="boardDot">!</em></button>
+            <button class="b-tile t-locker" data-panel="locker" aria-label="Locker" title="Locker"><svg><use href="#i-jacket" /></svg><span>Locker</span></button>
+            <button class="b-tile t-miss" data-panel="missions" aria-label="Missions" title="Missions"><svg><use href="#i-target" /></svg><span>Missions</span></button>
             <button class="b-tile t-ad" id="freeCrateBtn" aria-label="Watch an ad for a free crate" title="Watch an ad for a free crate"><svg><use href="#i-tv" /></svg><span>Free</span></button>
           </div>
         </div>
@@ -248,6 +239,7 @@
     </div>
 
     <div id="notice" role="status"></div>
+    <div id="wipe"></div>
     <div id="fade"></div>
     <script type="module" src="/src/main.ts"></script>
   </body>

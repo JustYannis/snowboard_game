@@ -35,9 +35,9 @@ let loadFrame = -Infinity;
 function loop(now: number) {
   const dt = Math.min(0.05, (now - last) / 1000);
   last = now;
-  // 7.0.1: Bis das Spiel bereit ist, nur etwa 8 Bilder pro Sekunde. Das SDK, die Welt und die Shader haben Vorrang.
+  // 7.0.1: Bis das Spiel bereit ist, höchstens 30 Bilder pro Sekunde. Das SDK, die Welt und die Shader haben Vorrang.
   // Übersetzt der Browser die Shader noch im Hintergrund, gar nicht (das erste Bild würde sonst darauf warten).
-  if (!game.ready && (!game.shadersReady || now - loadFrame < 120)) {
+  if (!game.ready && (!game.shadersReady || now - loadFrame < 30)) {
     requestAnimationFrame(loop);
     return;
   }

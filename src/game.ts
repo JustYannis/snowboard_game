@@ -22,10 +22,11 @@ import { Input, Swipe } from './input';
 import { Audio } from './audio';
 import { Hud } from './ui/hud';
 import { Menu, CrateResult } from './ui/menu';
+import { MenuStage } from './menustage';
 import { startMenuSnow } from './ui/menufx';
 import { load, save, flushCloud, linkCloud, cloudMoved, pauseCloud, accountsHere, neverLinked, SaveData } from './save';
 import { clearThumbs, setOutfitRenderer } from './rider/boardart';
-import { RiderRig } from './rider/rig';
+import { RiderRig, COM } from './rider/rig';
 import { Ads, BannerSize } from './ads';
 import { Funnel } from './funnel';
 import { Leaderboard, LbView, MeInfo, dayKey } from './leaderboard';
@@ -107,6 +108,10 @@ export class Game {
   t = 0;
   timeScale = 1;
   private sun: THREE.DirectionalLight;
+  /** 7.4: Bühne im Startmenü (Bild mit dem Fahrer davor) */
+  private stage: MenuStage;
+  /** die Shader der Piste sind übersetzt (geschieht erst, wenn das Menü schon steht) */
+  private worldWarm = false;
   private hemi: THREE.HemisphereLight;
   private palette = 0;
   private combo = { pts: 0, n: 0, timer: 0, names: new Map<string, number>() };
@@ -227,6 +232,7 @@ export class Game {
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
     $('app').appendChild(this.renderer.domElement);
 
+    this.stage = new MenuStage(this.renderer, this.isTouch);
     this.scene.background = new THREE.Color(0x9ed6ff);
     this.scene.fog = new THREE.Fog(0xd8ecff, 120, 330);
     this.hemi = new THREE.HemisphereLight(0xdfeeff, 0x8aa0c8, 1.25);
@@ -653,11 +659,13 @@ export class Game {
     clearThumbs();
     this.view.refreshSigns();
     this.applyLoadout();
-    // Welt um den Start fertig bauen
-    let guard = 0;
-    while (!this.view.ready(this.rider.pos.z) && guard++ < 80) this.view.update(this.rider.pos.z, 6);
-    // neu dazugekommene Teile (Schilder, Ausrüstung aus dem Konto) anstoßen, dann auf den Bau im Hintergrund warten
-    void this.warmShaders();
+    const fresh = this.newcomer;
+    if (fresh) {
+      // ganz neu: es geht gleich an den Start, die Welt dort muss stehen
+      this.buildStart();
+      // neu dazugekommene Teile (Schilder, Ausrüstung aus dem Konto) anstoßen, dann auf den Bau im Hintergrund warten
+      this.shaderJob = this.warmShaders();
+    }
     await Promise.race([this.shaderJob, new Promise((z) => setTimeout(z, 3000))]);
     this.shadersReady = true;
     this.ready = true;
@@ -667,18 +675,35 @@ export class Game {
     this.ads.loadingStop();
     this.menu.setReady(true);
     // allererster Start: kein Menü, gleich an den Start; ein Tipp oder eine Taste fährt los
-    if (this.save.runs === 0 && (this.save.tutAir & 7) !== 7) this.introGate();
-    else this.menu.show(true);
+    if (fresh) {
+      this.worldWarm = true;
+      this.introGate();
+    } else {
+      this.menu.show(true);
+      // das Menü steht: die Piste entsteht jetzt nebenbei
+      setTimeout(() => void this.warmShaders().then(() => (this.worldWarm = true)), 60);
+    }
     this.syncBanners();
+  }
+
+  /** allererster Start: kein Menü, gleich an den Start */
+  private get newcomer() {
+    return this.save.runs === 0 && (this.save.tutAir & 7) !== 7;
+  }
+
+  /** Welt um den Start fertig bauen (falls das nebenbei noch nicht geschehen ist) */
+  private buildStart() {
+    let guard = 0;
+    while (!this.view.ready(this.rider.pos.z) && guard++ < 80) this.view.update(this.rider.pos.z, 6);
   }
 
   /** Rechenarbeit vor dem Abgleich mit dem Konto (mit dem Stand auf dem Gerät; danach wird nur noch ergänzt) */
   private prebuild() {
     try {
       this.applyLoadout();
-      let guard = 0;
-      while (!this.view.ready(this.rider.pos.z) && guard++ < 80) this.view.update(this.rider.pos.z, 6);
-      const job = this.warmShaders();
+      if (this.newcomer) this.buildStart();
+      else this.stage.update(this.rider.rig.root, 1, COM);
+      const job = this.newcomer ? this.warmShaders() : this.warmShaders(this.stage.scene, this.stage.cam);
       this.shaderJob = job;
       void job.then(() => (this.shadersReady = true));
     } catch (e) {
@@ -693,13 +718,13 @@ export class Game {
    * Shader entstanden beim ersten Bild ein zweites Mal (46 statt 26 Programme). Kann der Browser parallel übersetzen
    * (KHR_parallel_shader_compile), geschieht das im Hintergrund, während das SDK lädt; sonst beim ersten Bild wie bisher.
    */
-  private warmShaders(): Promise<unknown> {
+  private warmShaders(scene: THREE.Scene = this.scene, cam: THREE.Camera = this.camRig.cam): Promise<unknown> {
     const r = this.renderer;
     const prev = r.getRenderTarget();
     r.setRenderTarget(this.blur.target);
     try {
-      if (r.extensions.has('KHR_parallel_shader_compile')) return r.compileAsync(this.scene, this.camRig.cam).catch(() => undefined);
-      r.compile(this.scene, this.camRig.cam);
+      if (r.extensions.has('KHR_parallel_shader_compile')) return r.compileAsync(scene, cam).catch(() => undefined);
+      r.compile(scene, cam);
       return Promise.resolve();
     } finally {
       r.setRenderTarget(prev);
@@ -707,6 +732,7 @@ export class Game {
   }
 
   private warmed = 0;
+  private drawn = false;
   /**
    * Alles, was erst später auf der Strecke vorkommt (Stadion, Ghosts, Schilder, Tempo-Striche), einmal zeichnen, auf
    * einem einzigen Bildpunkt: Handys übersetzen Shader und laden Formen sonst mitten in der Fahrt, und das Bild hakt.
@@ -1366,6 +1392,10 @@ export class Game {
   startRide(hold = false) {
     if (!this.ready || this.state === 'ride' || this.ads.adBusy) return;
     if (!hold) this.audio.unlock();
+    // von der Bühne auf die Piste: ein kurzer Schneeschleier verdeckt den Schnitt
+    if (!hold && !document.body.classList.contains('riding')) $('wipe').animate([{ opacity: 1 }, { opacity: 0 }], { duration: 480, easing: 'ease-in' });
+    this.stage.leave(this.rider.rig.root, this.scene);
+    this.buildStart();
     this.introHold = hold;
     this.state = 'ride';
     this.audio.setMusic('ride');
@@ -1950,6 +1980,9 @@ export class Game {
     if (this.recap) this.tickRecap(dtReal);
     else this.rider.update(dt, inp, this.state === 'ride' ? 'ride' : 'menu');
     if (this.replay) this.tickReplay(dtReal);
+    const onStage = this.state === 'menu' && !this.replay && !this.newcomer;
+    if (onStage) this.stage.update(this.rider.rig.root, dtReal, COM);
+    else if (!this.replay) this.stage.leave(this.rider.rig.root, this.scene);
     // im Recap steht die Figur (und alles um sie herum) an der Stelle des Clips; im Replay die des anderen Fahrers
     const pos = this.replay ? this.replay.rig.root.position : this.recap ? this.rider.rig.root.position : this.rider.pos;
     this.view.idle = this.state !== 'ride' || this.introHold;
@@ -2004,7 +2037,7 @@ export class Game {
     const blurK = this.state === 'ride' ? Math.max(0, Math.min(1, (ph.speed - 15) / 14)) * 0.85 + (1 - this.timeScale) * 0.4 + (ph.boosting ? 0.3 : 0) : 0;
     // im Menü, beim Warten am Start und im Bild des Losfahrens: Neues einmal unsichtbar zeichnen
     const ep = this.view.epoch + this.ghosts.epoch;
-    if (ep !== this.warmed && this.ready && !this.recap && !this.replay && (this.state !== 'ride' || this.introHold || this.ghostT < 0.05)) {
+    if (ep !== this.warmed && this.ready && this.worldWarm && !this.recap && !this.replay && (this.state !== 'ride' || this.introHold || this.ghostT < 0.05)) {
       this.warmed = ep;
       this.warmDraw();
     }
@@ -2013,7 +2046,10 @@ export class Game {
     } else if (this.replay) this.renderRecap($('rpCanvas') as HTMLCanvasElement);
     else if (this.recap) this.renderRecap();
     else {
-      this.blur.render(this.scene, this.camRig.cam, blurK, this.flash * 0.25);
+      if (!onStage) this.blur.render(this.scene, this.camRig.cam, blurK, this.flash * 0.25);
+      else if (this.stage.ready) this.blur.render(this.stage.scene, this.stage.cam, 0, 0);
+      // bis dahin zeigt die Seite das Bild hinter der Zeichenfläche
+      if (!this.drawn && (!onStage || this.stage.ready)) document.body.classList.toggle('drawn', (this.drawn = true));
       if (this.replayPend) this.startReplay(this.replayPend);
       // Recap: dieses Bild (Ziel) wird zum ruhigen Hintergrund, ab dem nächsten läuft das Video im Fenster
       if (this.recapPend) {

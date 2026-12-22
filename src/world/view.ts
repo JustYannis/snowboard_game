@@ -445,7 +445,7 @@ export class WorldView {
       }
     }
     // Zeitgrenze pro Bild (beim Laden ohne): schwache Geräte bauen lieber über mehr Bilder verteilt
-    const t0 = performance.now(), lim = budget > 3 ? 1e9 : this.lite ? 2 : 3.5;
+    const t0 = performance.now(), lim = budget > 3 ? 1e9 : (this.lite ? 2 : 3.5) * (this.idle ? 2.5 : 1);
     const spend = () => {
       budget = performance.now() - t0 > lim ? 0 : budget - 1;
     };
