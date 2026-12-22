@@ -17,6 +17,8 @@ CG_GAME_ID = ""
 MAX_SCORE = "300000"
 # höchstens so viele Punkte je Sekunde Laufzeit (wie bisher fest im Code)
 MAX_PER_SEC = "2500"
+# Läufe der alten Version (Strecke ":0", bis 1.810 m) auf die feste Strecke von 7.4 (1.060 m) umrechnen
+SCALE_OLD = "1"
 # TEST_CLOCK hier NIE setzen (nur lokal: npx wrangler dev --var TEST_CLOCK:1)
 
 # Tagespokal: Tagesabschluss per Cron (zusätzlich zum Abschluss beim ersten Request nach Mitternacht)
