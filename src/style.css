@@ -1144,11 +1144,12 @@ body.golden .h-score b::after { content: ' ×2'; font-size: 0.55em; color: #fff;
   .h-prog .bar { height: 12px; border-width: 2px; }
   .h-prog .bar em { width: 20px; height: 20px; border-width: 3px; }
   .h-prog .fin { width: 22px; height: 22px; }
-  .h-score { top: calc(38px + var(--safe-t)); }
+  .h-prog .bar .lastrun { top: calc(100% + 11px); }
+  .h-score { top: calc(48px + var(--safe-t)); }
   .h-pause { top: calc(40px + var(--safe-t)); width: 46px; height: 46px; }
-  .h-combo { top: calc(122px + var(--safe-t)); }
-  .h-goals { top: calc(124px + var(--safe-t)); }
-  .h-goal { top: calc(172px + var(--safe-t)); }
+  .h-combo { top: calc(130px + var(--safe-t)); }
+  .h-goals { top: calc(132px + var(--safe-t)); }
+  .h-goal { top: calc(180px + var(--safe-t)); }
 }
 /* Handy hochkant: Menü-Leiste oben passt in die Breite, Version nicht mehr auf den Knöpfen */
 @media (max-width: 700px) and (min-height: 521px) {
