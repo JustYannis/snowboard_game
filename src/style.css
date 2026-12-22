@@ -2083,3 +2083,14 @@ html, body { background: #cfe0ff; }
   #runEnd .e-card.has-rc:has(.e-rank:not(.hidden)) .e-title { font-size: 40px; }
   #runEnd .e-card.has-rc:has(.e-rank:not(.hidden)) .e-score b { font-size: 48px; }
 }
+/* kleinstes PC-Fenster (z. B. 800×450): Trickname im flachen Replay-Fenster kleiner und nur am unteren Rand, damit der Fahrer frei bleibt */
+@media (min-width: 700px) and (min-height: 440px) and (max-height: 520px) and (min-aspect-ratio: 5/4) {
+  #runEnd .e-card.has-rc .rc-tag { left: 10px; right: 10px; bottom: 7px; flex-wrap: nowrap; gap: 0 6px; }
+  #runEnd .e-card.has-rc .rc-tag b { font-size: 15px; -webkit-text-stroke-width: 4px; white-space: nowrap; min-width: 0; }
+  #runEnd .e-card.has-rc .rc-tag em { flex: none; font-size: 14px; -webkit-text-stroke-width: 4px; }
+  #runEnd .e-card.has-rc .rc-rec { left: 8px; top: 8px; font-size: 9px; padding: 2px 6px 3px 5px; }
+}
+/* Handy quer mit Werbeknopf: etwas Luft zwischen "Double it" und "Ride again" */
+@media (max-height: 439px) and (min-aspect-ratio: 5/4) {
+  #runEnd .e-card.has-rc .b-ad.big { margin-bottom: 5px; }
+}
