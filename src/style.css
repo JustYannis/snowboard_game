@@ -187,8 +187,7 @@ body.touch:not(.riding) #app canvas { filter: none; }
   position: absolute;
   inset: 0;
   background:
-    radial-gradient(ellipse 70% 60% at 100% 100%, rgba(255, 60, 150, 0.15), rgba(255, 60, 150, 0) 70%),
-    linear-gradient(180deg, rgba(20, 110, 240, 0.32) 0%, rgba(60, 150, 255, 0.12) 30%, rgba(60, 150, 255, 0) 55%),
+    linear-gradient(180deg, rgba(20, 110, 240, 0.14) 0%, rgba(60, 150, 255, 0) 40%),
     linear-gradient(0deg, rgba(40, 120, 255, 0.12) 0%, rgba(40, 120, 255, 0) 35%);
   mix-blend-mode: multiply;
 }
@@ -197,10 +196,11 @@ body.touch:not(.riding) #app canvas { filter: none; }
   position: absolute;
   inset: 0;
   mix-blend-mode: normal;
-  background: radial-gradient(ellipse 120% 100% at 65% 55%, rgba(0, 0, 0, 0) 55%, rgba(10, 40, 120, 0.35) 100%);
+  background: radial-gradient(ellipse 120% 100% at 65% 55%, rgba(0, 0, 0, 0) 60%, rgba(10, 40, 120, 0.22) 100%);
 }
-.fx-sun { position: absolute; right: -14vmax; top: -18vmax; width: 60vmax; height: 60vmax; mix-blend-mode: screen; }
-.fx-sun::before { content: ''; position: absolute; inset: 0; border-radius: 50%; background: radial-gradient(closest-side, rgba(255, 244, 200, 0.95), rgba(255, 200, 120, 0.55) 22%, rgba(255, 120, 170, 0.18) 55%, rgba(255, 120, 170, 0) 100%); }
+/* 7.4: kleiner und schwächer, damit die neue Szene klar bleibt */
+.fx-sun { position: absolute; right: -17vmax; top: -20vmax; width: 46vmax; height: 46vmax; mix-blend-mode: screen; opacity: 0.6; }
+.fx-sun::before { content: ''; position: absolute; inset: 0; border-radius: 50%; background: radial-gradient(closest-side, rgba(255, 244, 200, 0.95), rgba(255, 224, 160, 0.5) 22%, rgba(255, 236, 200, 0.14) 55%, rgba(255, 236, 200, 0) 100%); }
 .fx-rays {
   position: absolute;
   inset: -20%;
@@ -1036,6 +1036,7 @@ body.golden .h-score b::after { content: ' ×2'; font-size: 0.55em; color: #fff;
   .e-ups li, .e-miss li { padding: 5px 8px; font-size: 12.5px; gap: 6px; }
   .e-ups b, .e-miss b { font-size: 12px; padding: 3px 7px 4px; }
   .daily-card { gap: 8px; padding: 26px 16px 14px; }
+  .d-row { grid-template-columns: repeat(7, 1fr); }
   .d-gift { width: 48px; height: 48px; top: -26px; }
   .daily-card .card-title { font-size: 36px; }
   .daily-card .b-play { height: 52px; font-size: 26px; margin-top: 2px; }

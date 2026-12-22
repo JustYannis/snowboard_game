@@ -19,7 +19,14 @@ export class Spray {
 
   constructor(scene: THREE.Scene) {
     const g = new THREE.IcosahedronGeometry(0.11, 0);
-    this.mesh = new THREE.InstancedMesh(g, new THREE.MeshLambertMaterial({ color: 0xffffff, flatShading: true, emissive: 0x9fb4cc, emissiveIntensity: 0.35 }), this.n);
+    const mat = new THREE.MeshLambertMaterial({ color: 0xffffff, flatShading: true, emissive: 0x9fb4cc, emissiveIntensity: 0.35 });
+    // bunte Teilchen (Konfetti, Funken) leuchten in ihrer Farbe, auch nachts im Stadion; Schnee bleibt vom Licht abhängig
+    mat.onBeforeCompile = (s) => {
+      s.fragmentShader = s.fragmentShader.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+      float sat = max(vColor.r, max(vColor.g, vColor.b)) - min(vColor.r, min(vColor.g, vColor.b));
+      totalEmissiveRadiance = mix(totalEmissiveRadiance, vColor.rgb * 0.9, smoothstep(0.35, 0.75, sat));`);
+    };
+    this.mesh = new THREE.InstancedMesh(g, mat, this.n);
     this.mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(this.n * 3).fill(1), 3);
     this.mesh.frustumCulled = false;
     this.mesh.count = this.n;
