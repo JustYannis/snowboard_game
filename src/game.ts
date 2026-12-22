@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { BOARDS, CRATES, CRATE_MULTI, Crate, Skin, SKINS, Rarity, RARITIES, DUPLICATE_REFUND, STARTER, skinById, BoardSkin, OutfitSkin, TrailSkin } from './config';
 import { Course } from './world/course';
+import { STADIUM_LEN } from './world/zones';
 import { RecapRec, Clip, RecapPose } from './recap';
 import { SIGS, SIG_FIRST, SIG_AGAIN, sigMatch, sigsAt, sigTodo, recipeHtml, SigTrick } from './sigs';
 import { levelOf, runXp, levelReward, Reward, rewardText, bumpMission, refillMissions, missionText, missionReward, Mission, MissionKind, dailyState, dailyIndex, DAILY, RUN_PRICES, courseLength, runLength, FIRST_RUNS, localDay, rookieNext, rookieAt, ROOKIE, ROOKIE_LEN, LADDER, LADDER_LEN, ladderAt, ladderNext, rewardShort, isGolden, streakBonus, trophyReward } from './progress';
@@ -64,6 +65,10 @@ const END_TAP_WAIT = 0.45;
 const END_KEY_WAIT = 1;
 /** Fahrtasten (wie in input.ts): wer sie beim Zieleinlauf noch hält oder gleich nachdrückt, will nicht anhalten */
 const RIDE_KEYS = new Set(['arrowleft', 'arrowright', 'arrowup', 'arrowdown', 'a', 'd', 'q', 'w', 's', 'z']);
+
+/** Lauflänge, zu der eine Fahrlinie gehört, die bei lastZ endet */
+const LENGTHS = [...FIRST_RUNS, ...RUN_PRICES.map((_, i) => runLength(i)), runLength(RUN_PRICES.length)].sort((a, b) => a - b);
+const lengthOf = (lastZ: number) => LENGTHS.find((l) => l >= lastZ - 4);
 
 export class Game {
   renderer: THREE.WebGLRenderer;
@@ -574,7 +579,12 @@ export class Game {
     const tracks: GhostTrack[] = [];
     const own = ownGhosts()[key];
     if (own) tracks.push({ name: 'You', score: own.s, me: true, data: own.d });
-    this.ghosts.set(tracks);
+    // Ghosts mit anderer Lauflänge: kurz vor dem früheren Stadion trennen sich die Strecken
+    const finish = this.course.finish, stopAt = (z: number) => {
+      const l = lengthOf(z);
+      return !l || l === finish ? Infinity : Math.min(l, finish) - STADIUM_LEN - 95;
+    };
+    this.ghosts.set(tracks, stopAt);
     this.hud.setGhostDots(this.ghosts.dots);
     if (this.save.ghostsOff) return;
     // 7.3: die Fahrlinien (bis 250 KB) erst nach dem Laden holen: beim Start zählt jedes Byte fürs Menü
@@ -583,7 +593,7 @@ export class Game {
     if (key !== this.courseKey || !others.length || this.save.ghostsOff) return;
     // Pokale am Namensschild (7.0) erst nach dem ersten Lauf: Lauf 1 bleibt wie 6.2.3
     const tro = this.save.runs > 0;
-    this.ghosts.set([...tracks, ...others.map((o) => ({ ...o, me: false, ...(tro ? {} : { tr: undefined }) }))]);
+    this.ghosts.set([...tracks, ...others.map((o) => ({ ...o, me: false, ...(tro ? {} : { tr: undefined }) }))], stopAt);
     this.hud.setGhostDots(this.ghosts.dots);
   }
 
@@ -2427,8 +2437,7 @@ export class Game {
     st.height = Math.max(2, Math.round(gl.height / 2));
     st.getContext('2d')!.drawImage(gl, 0, 0, st.width, st.height);
     // Strecke wie bei diesem Fahrer: gleiche Tagesstrecke, Länge nach seinem Ziel (nur das Ende hängt davon ab)
-    const lens = [...FIRST_RUNS, ...RUN_PRICES.map((_, i) => runLength(i)), runLength(RUN_PRICES.length)].sort((a, b) => a - b);
-    const finish = lens.find((l) => l >= pl.lastZ - 4) ?? Math.max(this.course.finish, Math.ceil(pl.lastZ));
+    const finish = lengthOf(pl.lastZ) ?? Math.max(this.course.finish, Math.ceil(pl.lastZ));
     const course = new Course(this.course.seed, finish);
     this.view.reset(course);
     this.camRig.setCourse(course);

@@ -173,6 +173,8 @@ class Ghost {
   z = 0;
   /** Abstand zur Kamera beim letzten Update */
   dist = 99;
+  /** ab hier (z) fährt er auf einer anderen Strecke als der Spieler (andere Lauflänge): vorher ausblenden */
+  stop = Infinity;
 
   constructor(
     readonly track: Decoded,
@@ -243,7 +245,7 @@ class Ghost {
     // weit weg: nur die Position mitführen (für die Leiste), Figur nicht zeichnen
     const d = cam ? cam.distanceTo(p) : 99;
     this.dist = d;
-    if (d > 90) {
+    if (d > 90 || p.z > this.stop) {
       this.rig.root.visible = this.tag.visible = false;
       return true;
     }
@@ -252,9 +254,9 @@ class Ghost {
     const mode = MODES[dv.getUint16(a + 20, true)] ?? 'ride';
     this.rig.update(dt, { mode, grab: null, grabW: 0, charge: 0, lean: 0, speed: 20 });
     // direkt vor der Kamera fast unsichtbar, damit nichts die Sicht verdeckt
-    const op = GHOST_OP * Math.min(1, Math.max(0.15, (d - 2) / 6));
+    const op = GHOST_OP * Math.min(1, Math.max(0.15, (d - 2) / 6)) * Math.min(1, (this.stop - p.z) / 25);
     for (const m of this.mats) m.opacity = op;
-    (this.tag.material as THREE.SpriteMaterial).opacity = Math.min(1, Math.max(0, (d - 3) / 5));
+    (this.tag.material as THREE.SpriteMaterial).opacity = Math.min(1, Math.max(0, (d - 3) / 5), (this.stop - p.z) / 25);
     this.rig.root.visible = this.tag.visible = true;
     return true;
   }
@@ -278,7 +280,7 @@ export class GhostView {
   constructor(private scene: THREE.Scene) {}
 
   /** Ghosts für den nächsten Lauf. Wer schon da ist (gleiche Linie, gleicher Name), bleibt: nur Neue werden gebaut. */
-  set(tracks: GhostTrack[]) {
+  set(tracks: GhostTrack[], stopAt: (lastZ: number) => number = () => Infinity) {
     const old = this.list;
     this.list = [];
     let ci = 1;
@@ -296,6 +298,7 @@ export class GhostView {
         if (d) g = new Ghost(d, tr.data, label, color, tr.me, this.scene, rank, cups, tr.tr);
       }
       if (!g) continue;
+      g.stop = stopAt(g.track.dv.getFloat32((g.track.n - 1) * BYTES + 8, true));
       this.list.push(g);
       if (!tr.me) ci++;
     }
