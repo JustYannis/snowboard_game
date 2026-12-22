@@ -860,7 +860,7 @@ export class WorldView {
       g.add(board);
     }
     // Zonen-Tore: Wimpelketten über der Piste
-    for (const sp of c.spans) if (sp.s0 > 0 && sp.zone !== 'stadium' && sp.s0 >= sec.s0 && sp.s0 < sec.s1) parts.push(...this.bunting(sp.s0, sp.zone === 'village', ox, oy, oz));
+    for (const sp of c.spans) if (sp.s0 > 0 && sp.zone !== 'stadium' && sp.s0 >= sec.s0 && sp.s0 < sec.s1) g.add(WorldView.mesh(this.bunting(sp.s0, sp.zone === 'village', ox, oy, oz), false));
     if (parts.length) g.add(WorldView.mesh(parts));
     return g;
   }
@@ -868,7 +868,7 @@ export class WorldView {
   /** Lichter- oder Wimpelkette quer über die Piste zwischen zwei Masten */
   private bunting(s: number, night: boolean, ox: number, oy: number, oz: number): Geo[] {
     const c = this.course, p: Geo[] = [], w = c.lane(s) + 2.5, cols = night ? [C.glassHot, C.yellow, C.pink, C.cyan] : [C.pink, C.yellow, C.cyan, C.white];
-    for (let row = 0; row < 3; row++) {
+    for (let row = 0; row < 1; row++) {
       const ss = s + row * 5, x0 = c.cx(ss), yl = c.groundBase(x0 - w, ss), yr = c.groundBase(x0 + w, ss), H = 15;
       for (const [x, y] of [[x0 - w, yl], [x0 + w, yr]] as const) {
         p.push(solid(new THREE.CylinderGeometry(0.13, 0.24, H + 2, 7).translate(x - ox, y + H / 2 - 1 - oy, ss - oz), night ? C.iron : C.wood));

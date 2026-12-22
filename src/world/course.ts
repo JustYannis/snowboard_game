@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { rng } from '../util/noise';
 import { G } from '../config';
-import { Deck, Feature, Kicker, KickerSize, Pipe, PIPE_LAST_AIR, Rollers, SurfTag, smooth } from './features';
+import { Deck, Feature, Kicker, KickerSize, Pipe, PIPE_CLEAR, Rollers, SurfTag, smooth } from './features';
 import { LANE, RUNOUT, STADIUM_LEN, Zone, ZoneSpan, zoneMix, zoneSpans } from './zones';
 import { decorate } from './decor';
 
@@ -356,10 +356,8 @@ export class Course {
     add('pipe', p * 24, S + 13);
     add('rail', o * (7 + r() * 3), S + 5);
     add('rail', o * (30 + r() * 5), S + 12 + r() * 2);
-    add('rail', o * (31 + r() * 5), S + 44);
     add('cat', o * 11, S + 54);
     add('kM', o * 35, S + 86);
-    add('rail', p * (29 + r() * 5), S + 128);
     add('xxl', 0, S + 143);
     add(big(), o * 29, S + 150);
     add(big(), p * 29, S + 170);
@@ -408,7 +406,7 @@ export class Course {
       if (zone !== 'village' && s0 - this.lastPipe > 300 && s0 > 150 && r() < 0.6) for (let i = 0; i < 4; i++) if (this.place(sec, 'pipe', (r() * 2 - 1) * (w - 22), s0 + r() * BLOCK * 0.6)) break;
       // im Dorf zuerst ein Haus, über das man springt: davon lebt die Zone
       if (zone === 'village') for (let i = 0; i < 6; i++) if (this.place(sec, 'house', (r() * 2 - 1) * (w - 9), s0 + r() * BLOCK)) break;
-      const tries = Math.round((30 + Math.floor(d * 8)) * (w / HALF_W));
+      const tries = Math.round((24 + Math.floor(d * 6)) * (w / HALF_W));
       for (let i = 0; i < tries; i++) {
         const s = s0 + r() * BLOCK, u = (r() * 2 - 1) * (this.lane(s) - 4);
         const kind = this.pick<ObKind>(this.mixOf(this.zoneAt(s), d, s0 - this.lastPipe > 300 && s0 > 100, s0 > 120 && s0 - this.lastXXL > 380));
@@ -418,10 +416,11 @@ export class Course {
     }
 
     // Flocken-Linien im freien Gelände: eine Schlangenlinie lädt zum Carven ein
-    const lines = s0 > this.stadium ? 0 : 1 + (r() < 0.85 ? 1 : 0);
+    // (eine lange statt vieler kurzer: die Piste bleibt ruhig)
+    const lines = s0 > this.stadium ? 0 : 1;
     for (let i = 0; i < lines; i++) {
       for (let tr = 0; tr < 8; tr++) {
-        const n = 6, step = 3.4, amp = 2 + r() * 3, ph = r() * TAU;
+        const n = 11, step = 3.5, amp = 2.5 + r() * 3.5, ph = r() * TAU;
         const s = s0 + r() * BLOCK, u = (r() * 2 - 1) * (this.lane(s) - 8);
         const rc = { u0: u - amp - 1.5, u1: u + amp + 1.5, s0: s - 3, s1: s + n * step + 3 };
         if (s < START_FREE + 12 || !this.free(rc)) continue;
@@ -441,22 +440,14 @@ export class Course {
     for (const rl of sec.rails) sec.reach = Math.max(sec.reach, rl.maxZ);
 
     // Landschaft: Bäume, Felsen, Häuser, Tribünen (eigener Zufall, damit neue Deko nie die Strecke verschiebt)
-    decorate(this, sec, rng((Math.imul(this.seed, 17) + Math.imul(id + 1, 0x51ed270b)) >>> 0), (u0, u1, a, b) => this.clear(u0, u1, a, b));
+    decorate(this, sec, rng((Math.imul(this.seed, 17) + Math.imul(id + 1, 0x51ed270b)) >>> 0));
     return sec;
-  }
-
-  /** Fläche frei von Elementen (samt Anlauf und Auslauf)? Für harte Deko auf der Piste. Belegt sie auch gleich. */
-  private clear(u0: number, u1: number, a: number, b: number) {
-    const rc = { u0, u1, s0: a, s1: b };
-    for (const o of this.occ) if (u0 < o.u1 && u1 > o.u0 && a < o.s1 && b > o.s0) return false;
-    this.occ.push(rc);
-    return true;
   }
 
   /** Versucht ein Element an (u, s) zu setzen (s = Beginn des Elements). */
   private place(sec: Section, kind: ObKind, u: number, s: number): boolean {
     const r = this.rand;
-    const PAD = 2.5;
+    const PAD = 3.5;
     const zone = this.zoneAt(s);
     const box = (u0: number, u1: number, a: number, b: number): Rect => ({ u0: u0 - PAD, u1: u1 + PAD, s0: a, s1: b });
     const kicker = (size: KickerSize, uu: number, ss: number, gap = false) => {
@@ -482,8 +473,9 @@ export class Course {
       sec.features.push(k);
       this.flakesKicker(sec, k);
       if (size === 'XXL') this.lastXXL = s;
-      if (size === 'XL' || size === 'XXL' || gap) {
-        const label = size === 'XXL' ? 'XXL' : k.deck?.kind === 'house' ? 'ROOF GAP' : size === 'XL' ? (gap ? 'BIG GAP' : 'BIG AIR') : 'GAP';
+      // nur die ganz großen bekommen ein Schild (Häuser und kleine Gaps sieht man von selbst)
+      if ((size === 'XL' && k.deck?.kind !== 'house') || (size === 'XXL' && !this.inPlan)) {
+        const label = size === 'XXL' ? 'XXL' : gap ? 'BIG GAP' : 'BIG AIR';
         // Schild neben der Anfahrt, nicht darüber: sonst fährt die Kamera durch
         const sz = s - APPROACH[size] * 0.7, su = u > 0 ? k.u0 - 2.2 : k.u1 + 2.2;
         sec.signs.push({ x: this.cx(sz) + su, z: sz, label, kind: 'bigair' });
@@ -569,7 +561,7 @@ export class Course {
       const len = this.inPlan ? 100 : 95 + r() * 55;
       const p = new Pipe(u, s, len);
       p.zone = zone;
-      const rc = box(p.u0, p.u1, s - 12, p.s1 + 6);
+      const rc = box(p.u0, p.u1, s - 12, p.s1 + PIPE_CLEAR);
       if (this.inPlan) rc.u0 += PAD, (rc.u1 -= PAD);
       if (!this.free(rc)) return false;
       this.occ.push(rc);
@@ -577,7 +569,7 @@ export class Course {
       if (!this.inPlan) sec.signs.push({ x: this.cx(s - 6) + (u > 0 ? p.u0 - 2.2 : p.u1 + 2.2), z: s - 6, label: 'HALFPIPE', kind: 'pipe' });
       // über den Kanten, abwechselnd links und rechts: wer hoch genug airt, sammelt sie
       let side = r() < 0.5 ? -1 : 1;
-      for (let ss = s + 12; ss < p.s1 - PIPE_LAST_AIR + 6; ss += 9) {
+      for (let ss = s + 12; ss < p.s1 - 5; ss += 9) {
         const x = this.cx(ss) + u + side * (p.fw / 2 + p.dTop - 0.4);
         sec.flakes.push({ x, y: this.groundBase(x, ss) + p.Hc + 1.3, z: ss, got: false });
         side = -side;

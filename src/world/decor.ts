@@ -4,13 +4,11 @@
 import type { Course, Section } from './course';
 import { LIFT_U } from './course';
 
-export type Clear = (u0: number, u1: number, s0: number, s1: number) => boolean;
-
 const pickOf = <T>(r: () => number, a: T[]) => a[Math.floor(r() * a.length)];
 /** freie Gasse für den Sessellift */
 const lift = (u: number, w: number) => Math.abs(u - LIFT_U) < w;
 
-export function decorate(c: Course, sec: Section, r: () => number, clear: Clear) {
+export function decorate(c: Course, sec: Section, r: () => number) {
   const S = sec.s0, L = sec.s1 - sec.s0;
   if (S > c.stadium) return;
   const prop = (m: string, u: number, s: number, rot = 0, k = 1, dy = 0, sy = k, tint = 1) => {
@@ -18,8 +16,11 @@ export function decorate(c: Course, sec: Section, r: () => number, clear: Clear)
     sec.props.push({ m, x, y: c.groundBase(x, s) + dy, z: s, rot, sx: k, sy, sz: k, tint });
     return x;
   };
+  /** nichts steht auf der Piste: was zu weit innen liegt, rückt an den Rand */
+  const edge = (u: number, s: number, gap = 2) => Math.sign(u) * Math.max(Math.abs(u), c.lane(s) + gap);
   const hit = (u: number, s: number, rad: number, h: number) => sec.hits.push({ x: c.cx(s) + u, z: s, r: rad, h });
   const tree = (u: number, s: number, k: number, kind?: string) => {
+    u = edge(u, s);
     const q = r(), m = kind ?? (q < 0.42 ? 'spruceA' : q < 0.72 ? 'spruceB' : 'spruceC');
     prop(m, u, s, r() * 6.28, k * (0.9 + r() * 0.2), -0.25, k * (0.9 + r() * 0.35), 0.84 + r() * 0.26);
     if (Math.abs(u) < 62) hit(u, s, 0.34 * k, 6 * k);
@@ -86,7 +87,7 @@ export function decorate(c: Course, sec: Section, r: () => number, clear: Clear)
           if (!lift(u, 4.6)) tree(u, s, 1.05 + r() * 0.85);
         }
         for (let i = 0; i < 3; i++) {
-          const s = at(), u = side * (39.5 + r() * 9);
+          const s = at(), u = edge(side * (39.5 + r() * 9), s, 1.2);
           if (nearHouse(u, s)) continue;
           const m = pickOf(r, ['bush', 'bush', 'sapling', 'stump', 'rockS', 'log']);
           prop(m, u, s, r() * 6.28, 0.8 + r() * 0.5, m === 'log' ? 0.32 : -0.05);
@@ -96,11 +97,6 @@ export function decorate(c: Course, sec: Section, r: () => number, clear: Clear)
       }
       if (r() < 0.3) prop('dead', pickOf(r, [-1, 1]) * (41 + r() * 4), at(), r() * 6, 1 + r() * 0.3, -0.2);
       if (r() < 0.3) prop('deer', pickOf(r, [-1, 1]) * (39.6 + r() * 1.5), at(), r() * 6.28, 1);
-      // einzelne Bäume ragen in die Piste: da will man außen herum oder knapp daneben durch
-      for (let i = 0; i < 2; i++) {
-        const u = pickOf(r, [-1, 1]) * (28 + r() * 8), s = at();
-        if (r() < 0.4 && clear(u - 2, u + 2, s - 7, s + 4)) tree(u, s, 0.75 + r() * 0.3);
-      }
     } else if (z === 'village') {
       for (const side of [-1, 1]) {
         // erste Reihe an der Piste

@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import { G, SUBSTEP, BoardTier } from '../config';
 import { Course, Rail, railClosest, railPoint } from '../world/course';
-import { PIPE_DIM, PIPE_LAST_AIR, SurfTag } from '../world/features';
+import { PIPE_DIM, PIPE_OUT, SurfTag } from '../world/features';
 
 /** so lange nach dem Verlassen der Schanzenfläche gilt man noch als "an der Kante" (s) */
 const RAMP_GRACE = 0.15;
@@ -85,6 +85,8 @@ export class RiderPhysics {
   }
   private lastRampTag: SurfTag | null = null;
   private airKind: LaunchKind = 'ollie';
+  /** letzte Air der Pipe: trägt über das Ende hinaus auf die freie Piste */
+  private exitAir = false;
   private lift = 0;
   private brakeSide = 0;
   private slamAcc = 0;
@@ -336,19 +338,13 @@ export class RiderPhysics {
       const { fw, R, th } = PIPE_DIM;
       const dw = Math.abs(u) - fw / 2;
       // im Ein- und Auslauf (Wand noch flach) kein Schwung: sonst fliegt man seitlich raus
-      const pf = clamp(((tag!.pf ?? 1) - 0.75) / 0.2, 0, 1);
+      // (am Ende länger als am Anfang: dort fängt die letzte Air jeden auf, siehe unten)
+      const pf = clamp(((tag!.pf ?? 1) - (tag!.rem! < 30 ? 0.3 : 0.75)) / 0.2, 0, 1);
       if (dw > 0 && dw < R * Math.sin(th)) {
         // Tempo quer über den Querschnitt (in der Fläche); aufwärts, wenn es zur Kante zeigt
         const vt = this.vel.dot(pT);
         const upward = vt * Math.sign(u) > 0;
-        // kurz vor dem Ende keine Airs mehr: nicht über die Kante schieben, sondern drin halten
-        const ending = tag!.rem !== undefined && tag!.rem < PIPE_LAST_AIR + 2;
-        const direct = ending ? 0 : clamp((Math.abs(vt) / Math.max(sp, 0.1) - 0.22) / 0.28, 0, 1) * pf;
-        if (ending && upward) {
-          const top = (R * (1 - Math.cos(th)) - (R - Math.sqrt(R * R - dw * dw))) * (tag!.pf ?? 1) - 0.7;
-          const vmax = Math.sqrt(2 * G * Math.max(0, top));
-          if (Math.abs(vt) > vmax) this.vel.addScaledVector(pT, -Math.sign(vt) * (Math.abs(vt) - vmax) * Math.min(1, dt * 10));
-        }
+        const direct = clamp((Math.abs(vt) / Math.max(sp, 0.1) - 0.22) / 0.28, 0, 1) * pf;
         if (upward && Math.abs(vt) > 2.5 && direct > 0) {
           const hh = R - Math.sqrt(R * R - dw * dw);
           const exit = PIPE_TUNE.exit;
@@ -367,10 +363,23 @@ export class RiderPhysics {
         const along = Math.max(this.vel.dot(pA), PIPE_TUNE.air);
         // Höhe der Air begrenzt: gleichmäßige, faire Airs (sonst landet man nach zu hohen Airs hart auf der Rundung)
         let up = Math.min(PIPE_TUNE.up, tmpV.copy(this.vel).addScaledVector(pA, -this.vel.dot(pA)).length());
-        // nicht über das Pipe-Ende hinaus fliegen: Flugzeit so, dass man vor dem Auslauf landet
-        if (tag.rem !== undefined) up = Math.min(up, Math.max(4, ((tag.rem - 8) * G) / (2 * along)));
-        this.vel.copy(pA).multiplyScalar(along).addScaledVector(pN, up).addScaledVector(pL, -out * PIPE_TUNE.inward);
+        const aim = (inward: number) => this.vel.copy(pA).multiplyScalar(along).addScaledVector(pN, up).addScaledVector(pL, -out * inward);
+        aim(PIPE_TUNE.inward);
+        let exit = false;
+        // Die Wände laufen vor der Landung aus: letzte Air mit voller Höhe, schräg nach innen und hinaus auf die Piste
+        if (tag.rem !== undefined && this.predict().z - this.pos.z > tag.rem - PIPE_OUT - 2) {
+          exit = true;
+          up = PIPE_TUNE.up;
+          const u = Math.abs(this.pos.x - c.cx(this.pos.z) - tag.pc);
+          let inward = 5;
+          for (let i = 0; i < 3; i++) {
+            aim(inward);
+            inward = clamp((u - 4) / this.predict().T, 2, 7);
+          }
+          aim(inward);
+        }
         this.launch('pipe', false, false, 1);
+        this.exitAir = exit;
         return;
       }
     }
@@ -428,6 +437,11 @@ export class RiderPhysics {
         }
       } else {
         const kick = fromRamp && this.lastRampTag;
+        // wo die Pipe-Wand ausläuft, wirft sie niemanden seitlich hinaus
+        if (inPipe && tag!.rem! < PIPE_OUT + 2) {
+          const o = this.vel.dot(pL), s = Math.sign(this.pos.x - c.cx(this.pos.z) - tag!.pc!);
+          if (o * s > 0) this.vel.addScaledVector(pL, -o * 0.9);
+        }
         this.launch(kick ? 'kicker' : 'bump', !!(kick && this.lastRampTag?.big), false, 0);
         return;
       }
@@ -444,6 +458,7 @@ export class RiderPhysics {
 
   private launch(kind: LaunchKind, big: boolean, perfect: boolean, charged: number) {
     this.airKind = kind;
+    this.exitAir = false;
     this.lift = 0;
     // Absprung an einer Kicker-Kante: automatischer Pop, dann genau in den Sweet Spot der Landung zielen
     if (kind === 'kicker') {
@@ -525,7 +540,8 @@ export class RiderPhysics {
       const n = c.normal(this.pos.x, this.pos.z, tmpN);
       this.normal.copy(n);
       const vn = this.vel.dot(n);
-      const impact = Math.max(0, -vn);
+      // die letzte Air der Pipe landet weich im Auslauf (dort ist keine Schräge, die den Aufprall schluckt)
+      const impact = Math.max(0, -vn) * (this.exitAir ? 0.55 : 1);
       if (vn < 0) this.vel.addScaledVector(n, -vn);
       // Landen kostet kaum Tempo: einen Teil des Aufpralls in Fahrt umwandeln
       const keep = this.vel.length();
@@ -539,7 +555,7 @@ export class RiderPhysics {
         pT.crossVectors(n, pA).normalize();
         this.yaw = yawOf(pA) + Math.atan2(this.vel.dot(pT), this.vel.dot(pA));
       }
-      this.onLand?.({ impact, onLandingZone: tag?.kind === 'land' || tag?.kind === 'pipe' || tag?.kind === 'coping', speed: this.vel.length() });
+      this.onLand?.({ impact, onLandingZone: this.exitAir || tag?.kind === 'land' || tag?.kind === 'pipe' || tag?.kind === 'coping', speed: this.vel.length() });
     } else if (this.airT % 0.25 < dt) {
       // Vorhersage nachführen (Luftsteuerung)
       this.airTotal = this.airT + this.predict().T;

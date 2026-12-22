@@ -306,8 +306,11 @@ export class Kicker implements Feature {
 
 // ---------------------------------------------------------------- Halfpipe
 
-/** letzte Air: so weit vor dem Ende, dass man noch in der Pipe landet */
-export const PIPE_LAST_AIR = 26;
+/** Pipe-Ende: auf dieser Länge laufen die Wände aus; Airs gehen bis PIPE_AIR_MIN (Anteil der Wandhöhe) */
+export const PIPE_OUT = 10;
+export const PIPE_AIR_MIN = 0.3;
+/** dahinter bleibt so viel Piste frei: dort landet die letzte Air */
+export const PIPE_CLEAR = 30;
 export const PIPE_DIM = { fw: 11, R: 5.6, th: (80 * Math.PI) / 180 };
 
 export class Pipe implements Feature {
@@ -343,7 +346,7 @@ export class Pipe implements Feature {
   }
 
   fade(t: number) {
-    return smooth(0, 16, t) * smooth(this.len, this.len - 16, t);
+    return smooth(0, 16, t) * smooth(this.len, this.len - PIPE_OUT, t);
   }
 
   h(u: number, s: number) {
@@ -360,8 +363,8 @@ export class Pipe implements Feature {
     // am Ende, wo die Wände schon flach sind, ist es keine Pipe mehr (sonst fährt sie unsichtbar weiter)
     if (f < 0.2 && t > this.len / 2) return null;
     const rem = this.len - t;
-    // Airs nur, solange man noch in der Pipe landet
-    if (f > 0.8 && rem > PIPE_LAST_AIR && d > this.dTop - 0.7 && d <= this.dTop + 0.08) return { kind: 'coping', out: Math.sign(u - this.uc), design: this.design, pc: this.uc, pf: f, rem };
+    // Airs vom Einlauf bis ganz ans Ende (die letzte trägt aus der Pipe hinaus, siehe physics.ts)
+    if ((t < this.len / 2 ? f > 0.8 : f > PIPE_AIR_MIN) && d > this.dTop - 0.7 && d <= this.dTop + 0.08) return { kind: 'coping', out: Math.sign(u - this.uc), design: this.design, pc: this.uc, pf: f, rem };
     if (d < this.dTop) return { kind: 'pipe', design: this.design, pc: this.uc, pf: f, rem };
     return null;
   }
@@ -378,7 +381,7 @@ export class Pipe implements Feature {
   }
 
   sSamples() {
-    return uniq([...range(this.s0, this.s0 + 16, 1), ...range(this.s0 + 16, this.s1 - 16, 2), ...range(this.s1 - 16, this.s1, 1)]);
+    return uniq([...range(this.s0, this.s0 + 16, 1), ...range(this.s0 + 16, this.s1 - PIPE_OUT, 2), ...range(this.s1 - PIPE_OUT, this.s1, 1)]);
   }
 
   color(u: number, s: number) {
