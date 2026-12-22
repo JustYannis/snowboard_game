@@ -66,6 +66,15 @@ const kept = [];
 r = await call(fakeDb({ closed: y }), 'GET', '/top?period=day', { waitUntil: (p) => kept.push(p) });
 ok(r.status === 200 && r.j.api === 7 && kept.length === 1 && typeof kept[0]?.then === 'function', 'Abschluss mit ctx.waitUntil', { r, kept: kept.length });
 
+// 7.4: Läufe aus offenen Tabs der alten Version werden auf 1060 m umgerechnet, sonst nichts
+const { scaleOld } = await import(pathToFileURL(out));
+const on = { SCALE_OLD: '1' };
+ok(scaleOld(178772, 97.2, '2026-12-21:0', on) === Math.round((178772 * 1060) / 1810), 'scaleOld: lange Strecke');
+ok(scaleOld(100360, 55.8, '2026-12-20:0', on) === 100360, 'scaleOld: kurze Strecke bleibt');
+ok(scaleOld(100360, 97, '2026-12-23:1', on) === 100360, 'scaleOld: neue Version bleibt');
+ok(scaleOld(12000, 97, '2026-12-20:0', on) === 12000, 'scaleOld: kleine Werte bleiben');
+ok(scaleOld(178772, 97.2, '2026-12-21:0', {}) === 178772, 'scaleOld: ohne Schalter aus');
+
 fs.rmSync(dir, { recursive: true, force: true });
 console.log(`unit: ${pass} ok, ${fail} Fehler`);
 process.exit(fail ? 1 : 0);

@@ -222,6 +222,8 @@ kbd {
 /* Titelbild: erst als Bild der Seite (steht sofort), dann zeichnet die Bühne (menustage.ts) dasselbe mit dem Fahrer davor */
 #app { background: #cdbdf4 url('./assets/menu-wide.webp') 50% 55% / cover no-repeat; }
 @media (max-aspect-ratio: 85/100) { #app { background-image: url('./assets/menu-tall.webp'); } }
+/* auf der Piste nie das Menübild dahinter (sonst blitzt es auf, wenn die Zeichenfläche einmal leer ist) */
+body.drawn.riding #app { background-image: none; }
 #app canvas { opacity: 0; }
 body.drawn #app canvas { opacity: 1; }
 #wipe { position: fixed; inset: 0; z-index: 4; background: #f6f1ff; opacity: 0; pointer-events: none; }
@@ -979,16 +981,6 @@ body.golden .h-score b::after { content: ' ×2'; font-size: 0.55em; color: #fff;
 .m-rw small { font: 900 12px/1 var(--body); color: var(--muted); }
 
 /* Upgrade "Longer runs" */
-.upcard { margin-top: 16px; display: flex; align-items: center; gap: 14px; background: #fff; border: 4px solid #fff; border-radius: 18px; box-shadow: 0 5px 0 var(--edge); padding: 12px 14px; }
-.up-ic { flex: none; width: 56px; height: 56px; border-radius: 16px; background: var(--cyan); border: 4px solid #fff; display: grid; place-items: center; color: var(--ink); }
-.up-ic svg { width: 32px; height: 32px; }
-.up-txt { flex: 1; min-width: 0; }
-.up-txt h3 { margin: 0 0 2px; font: 400 22px/1.05 var(--display); }
-.up-txt p { margin: 0 0 8px; font: 700 14px/1.3 var(--body); color: var(--muted); }
-.pips { display: flex; gap: 5px; }
-.pips i { width: 22px; height: 10px; border-radius: 5px; border: 2px solid #fff; background: var(--soft); }
-.pips i.on { background: var(--green); }
-.upcard .btn { flex: none; min-width: 110px; }
 
 /* Tagesbonus */
 #daily { position: fixed; inset: 0; z-index: 9; background: rgba(27, 20, 70, 0.55); display: flex; flex-direction: column; align-items: center; padding: calc(16px + var(--safe-t)) 16px calc(16px + var(--safe-b)); overflow-y: auto; }
@@ -1055,8 +1047,6 @@ body.golden .h-score b::after { content: ' ×2'; font-size: 0.55em; color: #fff;
   .lv-num { width: 58px; height: 58px; }
   .mlist li { padding: 10px 12px; gap: 10px; }
   .m-txt h3 { font-size: 17px; }
-  .upcard { flex-wrap: wrap; }
-  .upcard .btn { width: 100%; }
   
   
   
@@ -2075,3 +2065,10 @@ html, body { background: #cfe0ff; }
 #rpStill { filter: brightness(1.04) blur(3px); }
 #rcStill { filter: brightness(0.96) saturate(1.05) blur(3px); }
 #lbReplay { background: rgba(176, 204, 255, 0.4); }
+
+/* Flocken zurück für das alte Upgrade: ein Betrag statt der sieben Tage */
+.refund .d-row { display: flex; justify-content: center; margin: 6px 0; }
+.refund .d-row li { flex-direction: row; gap: 10px; padding: 12px 26px; transform: none; }
+.refund .d-row li .ic { width: 44px; height: 44px; margin: 0; }
+.refund .d-row li b { font-size: 34px; }
+.refund .d-streak { max-width: 34ch; }

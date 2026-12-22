@@ -1,12 +1,12 @@
 // Spielablauf: oben im Menü starten, 60-Sekunden-Lauf mit Tricks bis zur Ziellinie, Auswertung, nochmal.
 import * as THREE from 'three';
 import { BOARDS, CRATES, CRATE_MULTI, Crate, Skin, SKINS, Rarity, RARITIES, DUPLICATE_REFUND, STARTER, skinById, BoardSkin, OutfitSkin, TrailSkin } from './config';
-import { Course } from './world/course';
+import { Course, FINISH_S } from './world/course';
 import { STADIUM_LEN } from './world/zones';
 import { worldU } from './world/models/mat';
 import { RecapRec, Clip, RecapPose } from './recap';
 import { SIGS, SIG_FIRST, SIG_AGAIN, sigMatch, sigsAt, sigTodo, recipeHtml, SigTrick } from './sigs';
-import { levelOf, runXp, levelReward, Reward, rewardText, bumpMission, refillMissions, missionText, missionReward, Mission, MissionKind, dailyState, dailyIndex, DAILY, RUN_PRICES, courseLength, runLength, FIRST_RUNS, localDay, rookieNext, rookieAt, ROOKIE, ROOKIE_LEN, LADDER, LADDER_LEN, ladderAt, ladderNext, rewardShort, isGolden, streakBonus, trophyReward } from './progress';
+import { levelOf, runXp, levelReward, Reward, rewardText, bumpMission, refillMissions, missionText, missionReward, Mission, MissionKind, dailyState, dailyIndex, DAILY, courseLength, FIRST_RUNS, localDay, rookieNext, rookieAt, ROOKIE, ROOKIE_LEN, LADDER, LADDER_LEN, ladderAt, ladderNext, rewardShort, isGolden, streakBonus, trophyReward } from './progress';
 import { DailyBox } from './ui/daily';
 import { TrophyBox } from './ui/trophybox';
 import { RunGoals, Goal, goalTier } from './goals';
@@ -69,7 +69,7 @@ const END_KEY_WAIT = 1;
 const RIDE_KEYS = new Set(['arrowleft', 'arrowright', 'arrowup', 'arrowdown', 'a', 'd', 'q', 'w', 's', 'z']);
 
 /** Lauflänge, zu der eine Fahrlinie gehört, die bei lastZ endet */
-const LENGTHS = [...FIRST_RUNS, ...RUN_PRICES.map((_, i) => runLength(i)), runLength(RUN_PRICES.length)].sort((a, b) => a - b);
+const LENGTHS = [FINISH_S, ...FIRST_RUNS].sort((a, b) => a - b);
 const lengthOf = (lastZ: number) => LENGTHS.find((l) => l >= lastZ - 4);
 
 export class Game {
@@ -248,7 +248,7 @@ export class Game {
 
     refillMissions(this.save);
     const w0 = (this.save.runs || 0) % WORLDS.length;
-    this.course = new Course(this.dailySeed(w0), courseLength(this.save.runs, this.save.runLen));
+    this.course = new Course(this.dailySeed(w0), courseLength(this.save.runs));
     this.view = new WorldView(this.course, this.scene, this.isTouch);
     this.sky = buildSky(this.scene, this.isTouch);
     this.ghosts = new GhostView(this.scene);
@@ -282,7 +282,6 @@ export class Game {
       onOpenCrates: (c, n, free) => this.openCrates(c, n, free),
       onOpenGift: (id) => this.openGift(id),
       onFreeCrate: () => this.freeCrate(),
-      onBuyRunLen: () => this.buyRunLen(),
       onLayout: () => this.syncBanners(),
       click: () => this.audio.click(),
       deny: () => this.audio.deny(),
@@ -306,6 +305,13 @@ export class Game {
     this.lb.setOnlyMe((name) => name === '' && accountsHere().length === 0);
     this.menu.onIdle = () => this.menuIdle();
     this.daily.onClaim = (double) => this.claimDaily(double);
+    // Fahrer im Menü antippen: er macht gleich die nächste Einlage
+    this.renderer.domElement.addEventListener('pointerdown', (e) => {
+      if (this.state !== 'menu' || !this.ready || this.replay || this.menu.busy || !this.stage.hit(e.clientX, e.clientY)) return;
+      this.audio.unlock();
+      this.audio.click();
+      this.rider.rig.poke();
+    });
     this.tro.onCollect = (shelf) => this.claimTrophies(shelf);
     // Pokal-Regal (7.0): Zähler oben, Reiter im Locker, Link im Pokal-Moment. Beim Öffnen die eigenen Pokale nachladen
     this.menu.onTrophies = () => this.trophyMenu(true);
@@ -822,7 +828,7 @@ export class Game {
     $('ghostsBtn').setAttribute('aria-checked', String(!this.save.ghostsOff));
     // Welt und Streckenlänge hängen an der Zahl der Läufe
     this.applyPalette(this.save.runs % WORLDS.length);
-    if (this.course.finish !== courseLength(this.save.runs, this.save.runLen)) this.rebuildCourse();
+    if (this.course.finish !== courseLength(this.save.runs)) this.rebuildCourse();
     else this.loadGhosts();
     this.applyLoadout();
     this.menu.refresh();
@@ -1252,26 +1258,12 @@ export class Game {
   }
 
   private rebuildCourse() {
-    this.course = new Course(this.dailySeed(this.palette), courseLength(this.save.runs, this.save.runLen));
+    this.course = new Course(this.dailySeed(this.palette), courseLength(this.save.runs));
     this.view.reset(this.course);
     this.loadGhosts();
     this.placeAtStart();
     let guard = 0;
     while (!this.view.ready(this.rider.pos.z) && guard++ < 80) this.view.update(this.rider.pos.z, 6);
-  }
-
-  /** Upgrade "Longer runs": nächste Stufe kaufen, Strecke gleich neu bauen */
-  private buyRunLen() {
-    const lvl = this.save.runLen;
-    const price = RUN_PRICES[lvl];
-    if (price === undefined || this.save.points < price || this.state !== 'menu') return false;
-    this.save.points -= price;
-    this.save.runLen = lvl + 1;
-    this.audio.buy();
-    this.rebuildCourse();
-    this.persist();
-    this.menu.refresh();
-    return true;
   }
 
   // ---------------------------------------------------------------- Level, Missionen, Tagesbonus
@@ -1321,6 +1313,19 @@ export class Game {
     if (this.state !== 'menu' || this.fading || !this.ready || this.menu.busy || this.daily.open || this.tro.open) return;
     // 7.0: erst ein gewonnener Pokal (nach dem ersten Lauf), der Tagesbonus kommt nach dem Abholen
     if (this.trophyMoment()) return;
+    // 7.4: das Upgrade "Longer runs" gibt es nicht mehr, die Flocken dafür sind schon gutgeschrieben (save.ts)
+    if (this.save.runBack > 0) {
+      this.daily.refund(this.save.runBack, () => {
+        this.save.runBack = 0;
+        this.persist();
+        this.audio.buy();
+        this.menu.refresh();
+        this.syncBanners();
+        this.menuIdle();
+      });
+      this.syncBanners();
+      return;
+    }
     const d = dailyState(this.save);
     // 5.5: Tagesbonus erst ab dem zweiten Spieltag (am ersten Tag nur fahren)
     if (d.ready && this.rodeOn === d.today && this.save.firstDay !== d.today) {
@@ -1399,6 +1404,8 @@ export class Game {
     this.buildStart();
     this.introHold = hold;
     this.state = 'ride';
+    // nur der allererste Lauf fährt mit Hilfe, der zweite und dritte noch mit etwas
+    this.rider.phys.help = this.rider.tricks.help = [1, 0.5, 0.25][this.save.runs] ?? 0;
     this.audio.setMusic('ride');
     this.menu.show(false);
     this.syncBanners();
@@ -1719,7 +1726,7 @@ export class Game {
   private onLand(l: Landing) {
     const tr = this.rider.tricks;
     const assist = this.firstMinute();
-    const res = tr.plan ? tr.finish(l.impact, l.onLandingZone, assist) : null;
+    const res = tr.plan ? tr.finish(l.impact, l.onLandingZone, assist, this.rider.phys.clean) : null;
     this.input.air = false;
     this.input.landed();
     this.hud.setLive('');
@@ -1728,7 +1735,7 @@ export class Game {
     // Board quer oder Salto nicht fertig: Sturz (quer nur, wenn man selbst gedreht hat)
     const le = this.rider.landingError();
     const err = Math.max(le.tilt, tr.usedSpin ? le.yaw : 0);
-    if (res && !res.bail && err > 0.95 && !assist) {
+    if (res && !res.bail && err > 0.85 && !assist) {
       res.bail = true;
       res.bailReason = 'Under-rotated';
       res.points = 0;
@@ -1939,6 +1946,8 @@ export class Game {
   // ---------------------------------------------------------------- Bild
 
   frame(dtRaw: number) {
+    // vor dem Zeichnen: eine andere Auflösung leert die Zeichenfläche, danach schiene für ein Bild das Menübild durch
+    this.trackFps(dtRaw);
     const dtReal = this.paused || this.introHold ? 0 : Math.min(dtRaw, 0.05);
     const ph = this.rider.phys;
     // Zeitlupe am höchsten Punkt großer Sprünge; im Tutorial fast Stillstand, bis gewischt wird
@@ -2059,13 +2068,12 @@ export class Game {
         if (this.state === 'ride' && this.endShown) this.startRecap(clips);
       }
     }
-    this.trackFps(dtRaw);
     if (import.meta.env.VITE_DEMO === '1' && this.isTouch) this.showFps(dtRaw);
   }
 
   /**
-   * Spurhilfe ohne Finger/Taste: der Fahrer folgt sanft der Piste und hält Abstand zum Waldrand.
-   * Sobald man selbst lenkt, ist sie aus.
+   * Ohne Finger/Taste fährt man geradeaus weiter, wohin man gelenkt hat. Nur kurz vor dem Waldrand dreht der
+   * Fahrer sanft zurück. Im ersten Lauf (help) folgt er noch der Piste.
    */
   private laneAssist() {
     const ph = this.rider.phys;
@@ -2074,14 +2082,17 @@ export class Game {
     if (kind === 'pipe' || kind === 'coping' || kind === 'ramp') return 0;
     const c = this.course;
     const z = ph.pos.z, u = ph.pos.x - c.cx(z);
-    const lim = c.lane(z + 14) - 11;
+    const lim = c.lane(z + 14) - (6 + 5 * ph.help);
     const wantU = Math.max(-lim, Math.min(lim, u));
+    const over = Math.max(0, Math.abs(u) - lim) / 5;
+    const gain = Math.max(ph.help, Math.min(1, over));
+    if (gain <= 0) return 0;
     const look = 24;
     const want = Math.atan2(c.cx(z + look) + wantU - ph.pos.x, look);
     let d = want - Math.atan2(ph.vel.x, ph.vel.z);
     while (d > Math.PI) d -= Math.PI * 2;
     while (d < -Math.PI) d += Math.PI * 2;
-    const st = Math.max(-0.6, Math.min(0.6, -d * 2.2));
+    const st = Math.max(-0.6, Math.min(0.6, -d * 2.2)) * gain;
     return Math.abs(st) < 0.06 ? 0 : st;
   }
 
@@ -2989,8 +3000,13 @@ export class Game {
   }
 
   private trackFps(dt: number) {
-    if (this.state !== 'ride' || this.paused || dt > 0.25) return;
     const a = this.fpsAcc;
+    // beim Warten am Start und in den ersten Sekunden wird noch gebaut und geladen: das zählt nicht
+    if (this.state !== 'ride' || this.paused || this.introHold || this.run.t < 1.5) {
+      a.t = a.n = 0;
+      return;
+    }
+    if (dt > 0.25) return;
     a.t += dt;
     a.n++;
     if (a.t < 2) return;

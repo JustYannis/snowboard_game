@@ -153,9 +153,91 @@ export class MenuStage {
     this.pivot.position.set(this.x, GROUND, this.depth);
     if (root.parent !== this.pivot) this.pivot.add(root);
     // rutscht er zur Seite (Fenster geht auf), kippt er leicht mit
-    root.position.set(0, com + rig.hop * 0.42, 0);
-    root.quaternion.setFromAxisAngle(UP, TURN + rig.spin);
-    root.rotateZ(Math.max(-0.16, Math.min(0.16, d * 0.12)));
+    const a = rig.act, yaw = TURN + a.spin, fx = -com * Math.sin(a.fall);
+    // Drehpunkt ist die Körpermitte: umgefallen liegt sie knapp über dem Schnee, im Kopfstand höher
+    root.position.set(fx * Math.cos(yaw), com * Math.cos(a.fall) + 0.14 * Math.abs(Math.sin(a.fall)) + (1 - Math.cos(a.flip)) * 0.21 + a.hop * 0.42, -fx * Math.sin(yaw));
+    root.quaternion.setFromAxisAngle(UP, yaw);
+    root.rotateX(a.flip);
+    root.rotateZ(a.fall + Math.max(-0.16, Math.min(0.16, d * 0.12)));
+    this.word(rig, dt);
+    this.throw(rig, a.ball);
+  }
+
+  /** Comic-Wort neben dem Kopf */
+  private say = new THREE.Sprite(new THREE.SpriteMaterial({ transparent: true, depthTest: false, depthWrite: false, fog: false }));
+  private said = '';
+  private sayT = 0;
+  private words = new Map<string, { t: THREE.Texture; w: number }>();
+  private word(rig: RiderRig, dt: number) {
+    const s = rig.act.say, o = this.say;
+    if (s !== this.said) {
+      this.said = s;
+      this.sayT = 0;
+      if (s) {
+        let e = this.words.get(s);
+        if (!e) this.words.set(s, (e = wordArt(s)));
+        o.material.map = e.t;
+        o.material.needsUpdate = true;
+        o.userData.w = e.w;
+        this.pivot.add(o);
+      }
+    }
+    if (!s) return void this.pivot.remove(o);
+    this.sayT += dt;
+    // ploppt auf und schwebt leicht; steht immer über dem Kopf, egal wie die Figur gerade liegt
+    const p = Math.min(1, this.sayT / 0.22), k = (p < 1 ? 1.18 * p : 1 + 0.18 * Math.max(0, 1 - (this.sayT - 0.22) / 0.12)) * 0.3;
+    const up = Math.cos(rig.act.flip) * Math.cos(rig.act.fall), y = rig.root.position.y + (up > 0 ? up * 1.13 : -up * 0.72);
+    o.position.set(rig.root.position.x * 0.6 + 0.16, Math.max(0.5, y) + 0.4 + Math.sin(this.sayT * 3) * 0.015, 0.3);
+    o.scale.set(k * (o.userData.w as number), k, 1);
+    o.material.rotation = 0.07 + Math.sin(this.sayT * 4) * 0.02;
+  }
+
+  /** Schneeball: aus der Hand an die Scheibe, dort zerplatzt er und rutscht ab */
+  private ball: THREE.Sprite | null = null;
+  private splat: THREE.Sprite | null = null;
+  private throw(rig: RiderRig, f: number) {
+    if (f < 0) {
+      if (this.ball) this.ball.visible = this.splat!.visible = false;
+      return;
+    }
+    if (!this.ball) {
+      const mk = (map: THREE.Texture) => {
+        const o = new THREE.Sprite(new THREE.SpriteMaterial({ map, transparent: true, depthTest: false, depthWrite: false, fog: false }));
+        o.renderOrder = 20;
+        this.scene.add(o);
+        return o;
+      };
+      this.ball = mk(ballArt());
+      this.splat = mk(splatArt());
+    }
+    const b = this.ball, s = this.splat!, c = this.cam, v = this.v, w = this.w;
+    b.visible = f < 1;
+    s.visible = f >= 1 && f < 4.6;
+    // Ziel: kurz vor der Kamera, auf dem Bild etwas über dem Fahrer
+    this.pivot.getWorldPosition(w).add(v.set(0.62, 1.35, 0)).project(c);
+    w.z = 0.5;
+    w.unproject(c).sub(c.position).setLength(1).add(c.position);
+    if (f < 1) {
+      rig.handB(v);
+      b.position.lerpVectors(v, w, f * f * 0.98);
+      b.position.y += Math.sin(f * Math.PI) * 0.22;
+      b.scale.setScalar(0.17);
+    } else {
+      const g = f - 1, k = (Math.min(1, 0.55 + g * 3) * 0.44 * c.fov) / 42;
+      s.position.copy(w);
+      s.position.y -= g * g * 0.012;
+      s.scale.set(k, k * (1 + g * 0.05), 1);
+      s.material.opacity = Math.min(1, (4.6 - f) / 1.6);
+    }
+  }
+  private w = new THREE.Vector3();
+
+  /** Klick oder Tipp auf den Fahrer? */
+  hit(x: number, y: number) {
+    if (!this.pivot.visible) return false;
+    const v = this.v, at = (h: number) => ((v.set(0, h, 0).applyMatrix4(this.pivot.matrixWorld).project(this.cam)), [((v.x + 1) / 2) * innerWidth, ((1 - v.y) / 2) * innerHeight]);
+    const [ax, ay] = at(0), [, by] = at(1.75), h = ay - by;
+    return Math.abs(x - ax) < h * 0.36 && y < ay + h * 0.05 && y > by - h * 0.05;
   }
 
   /** zurück auf die Piste */
@@ -164,3 +246,60 @@ export class MenuStage {
     if (rig.root.parent === this.pivot) scene.add(rig.root);
   }
 }
+
+const art = (w: number, h: number, draw: (g: CanvasRenderingContext2D) => void) => {
+  const c = document.createElement('canvas');
+  c.width = w;
+  c.height = h;
+  draw(c.getContext('2d')!);
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+};
+/** Wort in der Schrift des Spiels: gelb mit dunklem Rand, wie das Logo */
+function wordArt(s: string) {
+  const font = "96px 'Lilita One', 'Arial Black', sans-serif", m = document.createElement('canvas').getContext('2d')!;
+  m.font = font;
+  const w = Math.ceil(m.measureText(s).width) + 48, h = 140;
+  return {
+    w: w / h,
+    t: art(w, h, (g) => {
+      g.font = font;
+      g.textAlign = 'center';
+      g.textBaseline = 'middle';
+      g.lineJoin = 'round';
+      g.lineWidth = 26;
+      g.strokeStyle = '#231a63';
+      g.strokeText(s, w / 2, h / 2 + 8);
+      g.strokeText(s, w / 2, h / 2 + 2);
+      g.fillStyle = '#ffd21f';
+      g.fillText(s, w / 2, h / 2 + 2);
+    }),
+  };
+}
+const ballArt = () => art(64, 64, (g) => {
+  g.fillStyle = '#b9c9f7';
+  g.beginPath(); g.arc(32, 32, 30, 0, 7); g.fill();
+  g.fillStyle = '#ffffff';
+  g.beginPath(); g.arc(35, 28, 24, 0, 7); g.fill();
+});
+/** zerplatzter Schneeball: Klecks mit Spritzern in alle Richtungen, unten etwas mehr */
+const splatArt = () => art(256, 256, (g) => {
+  const dots: number[][] = [[126, 122, 50], [108, 108, 34], [150, 134, 36], [118, 146, 34]];
+  for (let i = 0; i < 17; i++) {
+    const a = i * 2.399, far = 54 + ((i * 37) % 23), x = Math.cos(a), y = Math.sin(a) * 0.94, thick = 15 - (i % 4) * 3;
+    for (let k = 0; k < 4; k++) dots.push([128 + x * (far - 26 + k * 9), 124 + y * (far - 26 + k * 9), thick - k * 2.4]);
+    if (i % 2) dots.push([128 + x * (far + 24), 124 + y * (far + 24), 3 + (i % 5)]);
+  }
+  dots.push([104, 186, 9], [104, 200, 7], [146, 194, 8], [146, 210, 6]);
+  const blob = (col: string, dx: number, dy: number, k: number) => {
+    g.fillStyle = col;
+    for (const [x, y, r] of dots) {
+      g.beginPath();
+      g.arc(x + dx, y + dy, Math.max(1, r * k), 0, 7);
+      g.fill();
+    }
+  };
+  blob('#b3c4f5', 0, 6, 1);
+  blob('#ffffff', 0, 0, 0.94);
+});

@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { Course, Section, ModuleKind, LIFT_U, Prop } from './course';
 import { Feature, Kicker, Pipe, SNOW } from './features';
 import { Mood, WORLDS } from './mood';
-import { PropField, rayMat } from './props';
+import { PropField } from './props';
 import { Geo, at, bar, box, C, join, lit, solid } from './models/kit';
 import { bakeMat, worldMat, worldU } from './models/mat';
 import { LIFT, ZONE_ACC, chair, kickerModel, pipeModel, railModel, signpost, station } from './models/park';
@@ -542,7 +542,6 @@ export class WorldView {
     for (const m of [this.terrainMat, this.featMat]) add(new THREE.Mesh(vc, m), true, true);
     for (const rs of [true, false]) add(new THREE.Mesh(vc, worldMat), rs, rs);
     add(new THREE.Mesh(bk, bakeMat), true, true);
-    add(new THREE.Mesh(vc, rayMat));
     for (const m of Object.values(MATS)) if (m !== MATS.cone) add(new THREE.Mesh(uv, m));
     add(new THREE.Mesh(uv, SIGN0));
     for (const s of this.course.sections) for (const q of s.signs) this.signMat(q.label, q.kind);
@@ -626,6 +625,8 @@ export class WorldView {
     for (const sec of c.sections) {
       if (sec.s1 < s0 - 12 || sec.s0 > s0 + CH + 12) continue;
       for (const q of sec.props) {
+        // im hellen Wald brennt kein Licht
+        if (c.zones(q.z).forest > 0.5) continue;
         if (q.m === 'lantern') lamps.push([q.x, q.z, 8.5, 1]);
         else if (q.m.startsWith('stall')) lamps.push([q.x + Math.sin(q.rot) * 2.4, q.z + Math.cos(q.rot) * 2.4, 7, 1.1]);
         else if (LIT_HOUSES.has(q.m) && Math.abs(q.x - c.cx(q.z)) < 60) lamps.push([q.x + Math.sin(q.rot) * 7, q.z + Math.cos(q.rot) * 7, 8, 0.7]);

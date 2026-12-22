@@ -93,7 +93,6 @@ export function decorate(c: Course, sec: Section, r: () => number) {
           prop(m, u, s, r() * 6.28, 0.8 + r() * 0.5, m === 'log' ? 0.32 : -0.05);
           if (m !== 'bush') hit(u, s, 0.6, 1);
         }
-        if (r() < 0.55) prop('ray', side * (34 + r() * 9), at(), 0, 0.9 + r() * 0.5, 0);
       }
       if (r() < 0.3) prop('dead', pickOf(r, [-1, 1]) * (41 + r() * 4), at(), r() * 6, 1 + r() * 0.3, -0.2);
       if (r() < 0.3) prop('deer', pickOf(r, [-1, 1]) * (39.6 + r() * 1.5), at(), r() * 6.28, 1);

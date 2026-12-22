@@ -13,23 +13,6 @@ import { C } from './models/kit';
 
 interface Def { hi: () => Geo; lo?: () => Geo; /** ab diesem Abstand zur Pistenmitte nur die einfache Form (Faktor zur Nah-Grenze) */ near?: number; /** nur im nahen Block zeigen */ small?: boolean }
 
-const rayMat = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false, forceSinglePass: true });
-/** Sonnenstrahlen zwischen den Bäumen: schmale Bahnen in Richtung der Sonne, an beiden Enden ausgeblendet */
-function rays(): Geo {
-  const pos: number[] = [], col: number[] = [], d = [0.62, 0.62, 0.48], c = [1.0, 0.78, 0.42];
-  for (const [x, z, w, L, k] of [[0, 0, 1.5, 15, 0.2], [2.4, 1.6, 0.8, 13, 0.15], [-2.2, -1.2, 1.1, 16, 0.17], [4.2, -0.6, 0.6, 14, 0.12]]) {
-    const at = (t: number, s: number) => [x + d[0] * L * t + s * w * 0.55, d[1] * L * t, z + d[2] * L * t - s * w * 0.7];
-    for (const [t0, t1, a, b] of [[0, 0.3, 0, 1], [0.3, 1, 1, 0]]) {
-      const A = at(t0, -1), B = at(t0, 1), C2 = at(t1, 1), D = at(t1, -1);
-      pos.push(...A, ...B, ...C2, ...A, ...C2, ...D);
-      for (const q of [a, a, b, a, b, b]) col.push(c[0] * k * q, c[1] * k * q, c[2] * k * q);
-    }
-  }
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
-  return g;
-}
 
 let cols: TreeCols = { cones: [0x17594f, 0x1f7457, 0x359664], cap: 0xf6f9ff, trunk: 0x5d4034 };
 const DEFS: Record<string, Def> = {
@@ -91,7 +74,7 @@ function pack(g0: Geo): Src {
 const BK = 24;
 /** Reichweite der gepackten Ankerpunkte (m, Bakes liegen immer innerhalb) */
 export const ANC = 160;
-interface Block { far: THREE.Mesh | null; near: THREE.Mesh | null; ray: THREE.Mesh | null; done: 0 | 1 | 2 }
+interface Block { far: THREE.Mesh | null; near: THREE.Mesh | null; done: 0 | 1 | 2 }
 
 export class PropField {
   group = new THREE.Group();
@@ -158,7 +141,7 @@ export class PropField {
   private drop(k: number) {
     const b = this.blocks.get(k);
     if (!b) return;
-    for (const m of [b.far, b.near, b.ray]) if (m) {
+    for (const m of [b.far, b.near]) if (m) {
       this.group.remove(m);
       m.geometry.dispose();
     }
@@ -214,11 +197,10 @@ export class PropField {
   }
 
   private *bake(c: Course, k: number, lv: 1 | 2): Generator<void, void> {
-    const z0 = k * BK, z1 = z0 + BK, ox = c.cx(z0), oy = c.baseY(z0), list: [Prop, Src][] = [], sun: Prop[] = [];
+    const z0 = k * BK, z1 = z0 + BK, ox = c.cx(z0), oy = c.baseY(z0), list: [Prop, Src][] = [];
     let n = 0;
     const take = (p: Prop): boolean => {
       if (p.z < z0 || p.z >= z1) return false;
-      if (p.m === 'ray') return sun.push(p), false;
       const d = DEFS[p.m], u = Math.abs(p.x - c.cx(p.z));
       if (d.small && lv === 1) return false;
       if (this.thin && u > 58 && p.m.startsWith('spruce') && Math.abs(p.x * 7.31 + p.z * 3.7) % 1 < 0.45) return false;
@@ -255,7 +237,7 @@ export class PropField {
       }
     }
     let b = this.blocks.get(k);
-    if (!b) this.blocks.set(k, (b = { far: null, near: null, ray: null, done: 0 }));
+    if (!b) this.blocks.set(k, (b = { far: null, near: null, done: 0 }));
     b.done = lv;
     if (n) {
       const g = new THREE.BufferGeometry();
@@ -274,23 +256,6 @@ export class PropField {
       else b.far = m;
       if (lv === 2 && b.far) b.near!.visible = false;
     }
-    if (sun.length && !b.ray && !this.thin) {
-      const one = rays(), RP = one.attributes.position.array as Float32Array, RC = one.attributes.color.array as Float32Array, L = RP.length;
-      const pp = new Float32Array(L * sun.length), cc = new Float32Array(L * sun.length);
-      sun.forEach((p, i) => {
-        M.compose(V.set(p.x - ox, p.y - oy, p.z - z0), Q.setFromAxisAngle(UP, p.rot), Sc.set(p.sx, p.sy, p.sz));
-        const q = one.attributes.position.clone().applyMatrix4(M);
-        pp.set(q.array as Float32Array, i * L);
-        cc.set(RC, i * L);
-      });
-      const g = new THREE.BufferGeometry();
-      g.setAttribute('position', new THREE.BufferAttribute(pp, 3));
-      g.setAttribute('color', new THREE.BufferAttribute(cc, 3));
-      b.ray = new THREE.Mesh(g, rayMat);
-      b.ray.position.set(ox, oy, z0);
-      this.group.add(b.ray);
-    }
   }
 }
 const M = new THREE.Matrix4(), V = new THREE.Vector3(), Q = new THREE.Quaternion(), Sc = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0);
-export { rayMat };

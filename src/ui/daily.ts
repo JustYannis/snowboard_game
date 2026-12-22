@@ -29,13 +29,41 @@ export class DailyBox {
 
   private press(double: boolean) {
     if (this.claim.disabled) return;
+    const back = this.back;
+    if (back) {
+      this.back = null;
+      this.hide();
+      back();
+      return;
+    }
     this.claim.disabled = this.dbl.disabled = true;
     this.onClaim(double);
   }
 
+  private back: (() => void) | null = null;
+  private words(title: string, line: string, btn: string, back: boolean) {
+    $('dailyTitle').textContent = title;
+    $('dailyStreak').textContent = line;
+    this.claim.querySelector('span')!.textContent = btn;
+    this.el.classList.toggle('refund', back);
+  }
+
+  /** 7.4: Flocken für ein Upgrade zurück, das es nicht mehr gibt (gleiches Fenster, ein Knopf) */
+  refund(n: number, done: () => void) {
+    this.back = done;
+    this.words('Flakes back!', 'Every run is the same length now, so the Longer runs upgrade is gone. Here is everything you paid for it.', 'Nice!', true);
+    $('dailyRow').innerHTML = `<li class="now">${rewardHTML({ kind: 'points', n })}</li>`;
+    this.dbl.classList.add('hidden');
+    this.claim.disabled = false;
+    this.el.classList.remove('hidden');
+    this.open = true;
+    this.claim.focus({ preventScroll: true });
+  }
+
   show(streak: number, canAd: boolean) {
+    this.back = null;
     const today = dailyIndex(streak);
-    $('dailyStreak').textContent = streak > 1 ? `Day ${streak} in a row` : 'Come back every day for bigger rewards';
+    this.words('Daily bonus', streak > 1 ? `Day ${streak} in a row` : 'Come back every day for bigger rewards', 'Claim', false);
     const row = $('dailyRow');
     row.innerHTML = '';
     DAILY.forEach((r, i) => {

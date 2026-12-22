@@ -23,6 +23,8 @@
 export interface Env {
   DB: D1Database;
   CG_GAME_ID?: string;
+  /** "1" = Läufe der alten Version auf die Streckenlänge von 7.4 umrechnen */
+  SCALE_OLD?: string;
   MAX_SCORE?: string;
   /** höchstens so viele Punkte je Sekunde Laufzeit (Standard 2500) */
   MAX_PER_SEC?: string;
@@ -554,6 +556,17 @@ async function ipHit(env: Env, req: Request, prefix: string, now: number, max: n
   return (hit?.n ?? 0) <= max;
 }
 
+/**
+ * Ab Version 7.4 sind alle Strecken gleich lang (1060 m). In offenen Tabs läuft noch eine Weile 7.3 mit Strecken bis
+ * 1810 m (Streckenname endet auf ":0"): solche Läufe zählen auf 1060 m umgerechnet, wie die alten Bestwerte
+ * (tools/scale74.mjs). Nur mit SCALE_OLD = "1", also erst, wenn 7.4 online ist.
+ */
+export function scaleOld(score: number, secs: number, course: unknown, env: { SCALE_OLD?: string }) {
+  if (env.SCALE_OLD !== '1' || score < 40_000 || typeof course !== 'string' || !course.endsWith(':0')) return score;
+  const steps = Math.max(0, Math.min(5, Math.round((secs - 56) / 7.5)));
+  return Math.round((score * 1060) / (1060 + 150 * steps));
+}
+
 async function submit(req: Request, env: Env, now: number) {
   let body: { pid?: unknown; token?: unknown; score?: unknown; secs?: unknown; course?: unknown; ghost?: unknown };
   try {
@@ -564,7 +577,8 @@ async function submit(req: Request, env: Env, now: number) {
   const on = await hasV7(env);
   const maxScore = num(env.MAX_SCORE, DEF_MAX_SCORE);
   const maxPs = num(env.MAX_PER_SEC, DEF_MAX_PER_SEC);
-  const score = Number(body.score), secs = Number(body.secs);
+  const secs = Number(body.secs);
+  const score = scaleOld(Number(body.score), secs, body.course, env);
   let bad = '', val = 0;
   if (!Number.isInteger(score) || score <= 0 || score > maxScore) [bad, val] = ['score', score];
   else if (!(secs >= MIN_SECS && secs <= MAX_SECS)) [bad, val] = ['secs', secs];

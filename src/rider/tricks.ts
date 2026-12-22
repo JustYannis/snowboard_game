@@ -44,6 +44,8 @@ export interface TrickResult {
 
 /** Aufprall-Grenzen (m/s senkrecht zur Landefläche) */
 export const IMPACT_SKETCHY = 12.5;
+/** neben der Landung ist ab hier Schluss: Sturz */
+export const IMPACT_BAIL = 14;
 /** ab hier landet man schwer: mehr Wackeln und Tempoverlust */
 export const IMPACT_HARD = 19;
 
@@ -64,6 +66,8 @@ export class TrickRunner {
   private grabHeld = false;
   private grabMin = 0;
   private grabIdx = Math.floor(Math.random() * GRABS.length);
+  /** Fahrhilfe 0..1 (physics.ts): wie sehr knappe Drehungen vor dem Boden beschleunigen */
+  help = 0;
   private spinRate = 14;
   private flipRate = 11.5;
 
@@ -139,12 +143,13 @@ export class TrickRunner {
     this.t += dt;
     p.T = Math.max(T, this.t + 0.02);
     const left = p.T - this.t;
-    // Drehung: feste Geschwindigkeit, wird knapp vor dem Boden schneller (bis 1.9×), damit es reicht
+    // Drehung: feste Geschwindigkeit, knapp vor dem Boden etwas schneller. Zu spät gewischt = Sturz
+    const rush = 1.35 + 0.55 * this.help;
     const turn = (cur: number, target: number, rate: number) => {
       const d = target - cur;
       if (Math.abs(d) < 1e-4) return target;
       const need = Math.abs(d) / Math.max(0.05, left - 0.06);
-      const r = Math.min(rate * 1.9, Math.max(rate, need));
+      const r = Math.min(rate * rush, Math.max(rate, need));
       const step = r * dt;
       return Math.abs(d) <= step ? target : cur + Math.sign(d) * step;
     };
@@ -196,7 +201,8 @@ export class TrickRunner {
   }
 
   /** Auswertung bei der Landung. */
-  finish(impact: number, onLandingZone: boolean, assist = false): TrickResult {
+  /** clean: die Schanze war sauber angefahren, dann ist eine harte Landung nie ein Sturz */
+  finish(impact: number, onLandingZone: boolean, assist = false, clean = false): TrickResult {
     const plan = this.plan!;
     const l = this.launch!;
     // 7.2: erste Minute des allerersten Laufs: nicht fertig gedrehte Tricks werden sauber zu Ende gedreht
@@ -208,10 +214,11 @@ export class TrickRunner {
     const restFlip = Math.abs(this.flipT - this.flip);
     const T = Math.min(this.t, plan.T + 0.2);
     let bailReason = '';
-    // Stürze nur durch eigene Fehler (zu spät/zu viel gedreht). In der Luft lenkt man nicht,
-    // also wird eine harte Landung nur wackelig, nie ein Sturz.
-    if (restFlip > 0.55) bailReason = 'Over-rotated';
-    else if (restSpin > 0.7) bailReason = 'Too late!';
+    // Stürze durch eigene Fehler: zu spät oder zu viel gedreht, oder so schief/langsam angefahren,
+    // dass man neben oder vor der Landung hart im Flachen aufkommt.
+    if (restFlip > 0.45) bailReason = 'Over-rotated';
+    else if (restSpin > 0.5) bailReason = 'Too late!';
+    else if (!assist && !(clean && l.kind === 'kicker') && !onLandingZone && impact > IMPACT_BAIL) bailReason = l.kind === 'kicker' ? 'Missed the landing!' : 'Too hard!';
     const bail = bailReason !== '';
     const sketchy = !bail && (restSpin > 0.3 || impact > IMPACT_SKETCHY);
     const flips = Math.round(this.flipT / TAU);

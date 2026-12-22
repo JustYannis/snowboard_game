@@ -231,16 +231,9 @@ export function* kickerModel(k: Kicker, cx: (s: number) => number, ground: Groun
 /** Kanten, Linien und Fahnen der Halfpipe */
 export function pipeModel(f: Pipe, cx: (s: number) => number, ground: GroundFn, ox: number, oy: number, oz: number): Geo[] {
   const p: Geo[] = [], z = f.zone, [acc, acc2] = ZONE_ACC[z], led = z === 'stadium';
-  const du = f.fw / 2 + f.dTop, n = Math.round(f.len / 4);
+  const du = f.fw / 2 + f.dTop;
   const Y = (u: number, s: number) => ground(cx(s) + u, s) + f.h(u, s);
   for (const sg of [-1, 1]) {
-    const pts: V[] = [];
-    for (let i = 0; i <= n; i++) {
-      const s = f.s0 + 5 + ((f.len - 10) * i) / n, u = f.uc + sg * (du + 0.12);
-      pts.push([cx(s) + u - ox, Y(f.uc + sg * (du + 0.3), s) + 0.04 - oy, s - oz]);
-    }
-    if (z === 'forest') for (let i = 0; i < n; i++) p.push(bar(pts[i], pts[i + 1], 0.26, i % 2 ? C.bark : C.barkL, 6));
-    else p.push(tube(pts, led ? 0.1 : 0.09, sg > 0 ? acc : led ? acc2 : acc, 5, led ? 2 : 0));
     // Fahnen auf dem Deck
     for (let i = 1; i < f.len / 14; i++) {
       const s = f.s0 + i * 14, u = f.uc + sg * (du + f.deck - 0.3), x = cx(s) + u - ox, y = Y(u, s) - oy, zz = s - oz;

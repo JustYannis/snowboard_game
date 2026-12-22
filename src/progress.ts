@@ -172,18 +172,14 @@ export function dailyState(s: SaveData, now = Date.now()) {
 
 export const dailyIndex = (streak: number) => (Math.max(1, streak) - 1) % 7;
 
-// ---------------------------------------------------------------- Längere Läufe
+// ---------------------------------------------------------------- Länge der Läufe
 
-/** Jede Stufe verlängert die Strecke bis zum Ziel */
-export const RUN_STEP = 150;
-export const RUN_PRICES = [4000, 10000, 22000, 45000, 90000];
-export const runLength = (lvl: number) => FINISH_S + Math.max(0, Math.min(RUN_PRICES.length, lvl)) * RUN_STEP;
 /**
  * Erster Lauf etwas länger als normal: so fährt jeder, der ihn beendet, sicher über eine Minute
- * (CrazyGames zählt "Gameplay Conversion" erst ab 1 Minute reiner Fahrzeit). Danach normal.
+ * (CrazyGames zählt "Gameplay Conversion" erst ab 1 Minute reiner Fahrzeit). Danach für alle gleich lang.
  */
 export const FIRST_RUNS = [1200];
-export const courseLength = (runs: number, lvl: number) => FIRST_RUNS[runs] ?? runLength(lvl);
+export const courseLength = (runs: number) => FIRST_RUNS[runs] ?? FINISH_S;
 
 // ---------------------------------------------------------------- Rookie Road
 
@@ -220,5 +216,3 @@ export const rewardShort = (r: Reward) => (r.kind === 'crate' ? r.name.replace('
 export const isGolden = (runNo: number) => runNo >= 4 && runNo % 4 === 0;
 /** Serie in einer Sitzung: ab dem 2. Lauf +10 % je Lauf, höchstens +50 % */
 export const streakBonus = (sessionRun: number) => Math.min(0.5, Math.max(0, sessionRun - 1) * 0.1);
-/** grob in Sekunden (für die Anzeige): 150 m bei rund 20 m/s */
-export const RUN_SECS = 7;

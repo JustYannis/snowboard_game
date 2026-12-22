@@ -6,7 +6,7 @@ import { BOARDS, CRATES, CRATE_MULTI, Crate, RARITIES, Rarity, SKINS, Skin, DUPL
 import { SaveData } from '../save';
 
 import { skinThumb } from '../rider/boardart';
-import { levelOf, levelReward, rewardText, missionText, missionReward, missionProgress, RUN_PRICES, RUN_STEP, RUN_SECS, MISSION_XP } from '../progress';
+import { levelOf, levelReward, rewardText, missionText, missionReward, missionProgress, MISSION_XP } from '../progress';
 import { TrophyEntry, TIER_NAME, Tier, dayLabel } from '../trophy';
 import type { LbView } from '../leaderboard';
 import { SIGS, SIG_FIRST, SIG_AGAIN, recipeHtml } from '../sigs';
@@ -66,8 +66,6 @@ export interface MenuHooks {
   onOpenGift(id: string): void;
   /** Gratis-Kiste per Belohnungs-Video */
   onFreeCrate(): void;
-  /** Upgrade "Longer runs" kaufen */
-  onBuyRunLen(): boolean;
   /** Fenster auf/zu: Werbe-Banner neu setzen */
   onLayout(): void;
   click(): void;
@@ -406,35 +404,6 @@ export class Menu {
     note.className = 'panel-note';
     note.textContent = 'Each board rides faster, pops higher and spins quicker than the one before. Buy them in order.';
     this.body.appendChild(note);
-    this.renderRunLen(s);
-  }
-
-  /** Upgrade-Karte "Longer runs" unter den Boards */
-  private renderRunLen(s: SaveData) {
-    const lvl = s.runLen, max = RUN_PRICES.length;
-    const el = document.createElement('div');
-    el.className = 'upcard';
-    const pips = Array.from({ length: max }, (_, k) => `<i class="${k < lvl ? 'on' : ''}"></i>`).join('');
-    el.innerHTML = `<div class="up-ic"><svg aria-hidden="true"><use href="#i-flag"/></svg></div>
-      <div class="up-txt"><h3>Longer runs</h3><p>${lvl >= max ? 'Maxed out. Every run is as long as it gets.' : `+${RUN_STEP} m to the finish, about ${RUN_SECS} s more to score`}</p><div class="pips" aria-label="Level ${lvl} of ${max}">${pips}</div></div>`;
-    const btn = document.createElement('button');
-    if (lvl >= max) {
-      btn.className = 'btn sm';
-      btn.textContent = 'Max';
-      btn.disabled = true;
-    } else {
-      const price = RUN_PRICES[lvl];
-      btn.className = 'btn sm primary';
-      btn.innerHTML = `<span class="price">${FLAKE} ${fmt(price)}</span>`;
-      btn.disabled = s.points < price;
-      btn.setAttribute('aria-label', `Make runs longer for ${fmt(price)} flakes`);
-      btn.onclick = () => {
-        if (this.h.onBuyRunLen()) this.render();
-        else this.h.deny();
-      };
-    }
-    el.appendChild(btn);
-    this.body.appendChild(el);
   }
 
   /** Level und drei Missionen */

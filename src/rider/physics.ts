@@ -43,7 +43,9 @@ const yawOf = (v: THREE.Vector3) => Math.atan2(v.x, v.z);
 const clamp = (x: number, a: number, b: number) => (x < a ? a : x > b ? b : x);
 const NO_INPUT: InputState = { steer: 0, pop: false, brake: false };
 /** Halfpipe-Tempo: entlang der Pipe höchstens max, darunter schiebt sie sanft bis min an; exit = Tempo über die Kante */
-export const PIPE_TUNE = { max: 17, min: 14, push: 7, exit: 9, air: 12, inward: 1, up: 10 };
+/** ab dieser Güte des Anlaufs trägt eine Schanze sicher bis in die Landung */
+const CLEAN = 0.55;
+export const PIPE_TUNE = { max: 17, min: 12.5, push: 6, exit: 9, air: 12, inward: 1, up: 10 };
 export const wrapPi = (a: number) => {
   a = (a + Math.PI) % (Math.PI * 2);
   if (a < 0) a += Math.PI * 2;
@@ -90,6 +92,18 @@ export class RiderPhysics {
   private lift = 0;
   private brakeSide = 0;
   private slamAcc = 0;
+  /**
+   * Fahrhilfe 0..1. 1 = allererster Lauf (Schanzen bringen einen immer in die Landung, Rails greifen weit),
+   * 0 = man fährt selbst: wer schief oder zu langsam anfährt, kommt zu kurz.
+   */
+  help = 0;
+  /** wie sauber die letzte Schanze angefahren wurde (0 = schief oder zu langsam, 1 = gerade und mit Tempo) */
+  approach = 1;
+  private rampIn = false;
+  /** sauber genug angefahren: dann reicht der Flug sicher bis in die Landung */
+  get clean() {
+    return this.approach >= CLEAN;
+  }
   /** Tempomat: Grundtempo (m/s) und kurzer Schub nach sauberen Landungen */
   cruise = 20;
   private boostT = 0;
@@ -323,11 +337,19 @@ export class RiderPhysics {
       }
     }
     // Anlauf-Hilfe: das Tempo an der Kante liegt nahe am Sollwert der Schanze (nur Betrag, keine Richtung)
+    // Den Schwung bekommt nur, wer die Schanze gerade und mit Tempo anfährt.
     if (onRamp && tag?.design && !bailing && sp > 3) {
+      const axis = Math.atan2(c.cx(this.pos.z + 3) - c.cx(this.pos.z - 3), 6);
+      const straight = clamp(1 - (Math.abs(wrapPi(yawOf(this.vel) - axis)) - 0.2) / 0.3, 0, 1);
+      if (!this.rampIn) this.approach = clamp((sp / Math.min(this.cruise, 22) - 0.55) / 0.25, 0, 1);
+      this.rampIn = true;
+      this.approach = Math.max(this.help, Math.min(this.approach, straight));
       const want = tag.design;
-      if (sp < want - 0.5) this.vel.multiplyScalar((sp + (want - 0.5 - sp) * Math.min(1, dt * 5)) / sp);
+      const low = want - 0.5 - (1 - this.approach) * want * 0.22;
+      if (sp < low) this.vel.multiplyScalar((sp + (low - sp) * Math.min(1, dt * 5)) / sp);
       else if (sp > want + 1.5) this.vel.multiplyScalar((sp - (sp - want - 1.5) * Math.min(1, dt * 5)) / sp);
     }
+    if (!onRamp) this.rampIn = false;
     // Halfpipe: man lenkt selbst. Die Pipe hilft nur beim Schwung (wie Pumpen):
     // wer ziemlich direkt die Wand hochfährt, kommt über die Kante; Halten lädt eine höhere Air
     if (inPipe && !bailing) {
@@ -347,7 +369,8 @@ export class RiderPhysics {
         const direct = clamp((Math.abs(vt) / Math.max(sp, 0.1) - 0.22) / 0.28, 0, 1) * pf;
         if (upward && Math.abs(vt) > 2.5 && direct > 0) {
           const hh = R - Math.sqrt(R * R - dw * dw);
-          const exit = PIPE_TUNE.exit;
+          // schräg angefahren gibt es nur eine kleine Air, steil hoch eine große
+          const exit = PIPE_TUNE.exit * (0.7 + 0.3 * direct);
           const need = Math.sqrt(exit * exit + 2 * G * Math.max(0, R * (1 - Math.cos(th)) - hh));
           if (Math.abs(vt) < need) this.vel.addScaledVector(pT, Math.sign(vt) * (need - Math.abs(vt)) * Math.min(1, dt * 8) * direct);
         }
@@ -497,7 +520,8 @@ export class RiderPhysics {
       if (this.predict().z < targetS) lo = k;
       else hi = k;
     }
-    const k = clamp((lo + hi) / 2, 0.7, 1.35);
+    // zu weit fliegt man nie, zu kurz schon: das liegt am Anlauf
+    const k = clamp((lo + hi) / 2, 0.7, this.clean ? 1.35 : 1.03 + 0.4 * this.approach);
     this.vel.x = hx * k;
     this.vel.z = hz * k;
   }
@@ -572,14 +596,14 @@ export class RiderPhysics {
     for (const r of rails) {
       if (r === this.lastRail && this.railCooldown > -0.6) continue;
       const cl = railClosest(r, this.pos.x, this.pos.z);
-      const reach = r.kind === 'box' ? 1.15 : 1.0;
+      const reach = r.kind === 'box' ? 0.85 + 0.3 * this.help : 0.7 + 0.3 * this.help;
       if (cl.dist > reach) continue;
       if (cl.d > r.total - 1.5) continue;
       const dy = this.pos.y - cl.y;
       if (dy < -1.6 || dy > 0.9) continue;
       const vh = Math.hypot(this.vel.x, this.vel.z);
       const al = (this.vel.x * cl.dirX + this.vel.z * cl.dirZ) / Math.max(0.01, vh * Math.hypot(cl.dirX, cl.dirZ));
-      if (al < 0.72) continue;
+      if (al < 0.8 - 0.08 * this.help) continue;
       if (this.mode === 'air' && dy > 0.2 && this.vel.y > 1) continue;
       this.mode = 'grind';
       this.rail = r;

@@ -8,8 +8,8 @@ export const STADIUM_LEN = 260;
 /** Länge des Auslaufs hinter der Ziellinie */
 export const RUNOUT = 64;
 
-/** Beginn jeder Zone (m). Hinter dem ersten Dorf wechseln sich Wald und Dorf ab (nur Läufe mit "Longer runs") */
-const PLAN: [number, Zone][] = [[-1e9, 'summit'], [250, 'forest'], [520, 'village'], [950, 'forest'], [1250, 'village']];
+/** Beginn jeder Zone (m); das Stadion sind immer die letzten 260 m */
+const PLAN: [number, Zone][] = [[-1e9, 'summit'], [250, 'forest'], [520, 'village']];
 
 export interface ZoneSpan { zone: Zone; s0: number; s1: number }
 

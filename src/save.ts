@@ -41,8 +41,8 @@ export interface SaveData {
   /** Tagesbonus: zuletzt abgeholt (lokales Datum) und Serie */
   dailyDay: string;
   dailyStreak: number;
-  /** Upgrade "Longer runs" (0..5) */
-  runLen: number;
+  /** Flocken, die es für das Upgrade "Longer runs" (bis 7.3) zurückgab und die das Menü noch zeigen soll */
+  runBack: number;
   /** noch zu öffnende Geschenk-Kisten (Level, Tagesbonus) */
   gifts: string[];
   /** Tagesziel: Abfahrten heute (lokales Datum), bei 5 gibt es eine Gratis-Kiste */
@@ -384,7 +384,7 @@ export const DEFAULT_SAVE: SaveData = {
   missionsDone: 0,
   dailyDay: '',
   dailyStreak: 0,
-  runLen: 0,
+  runBack: 0,
   gifts: [],
   todayDay: '',
   todayRuns: 0,
@@ -424,6 +424,9 @@ function withSid(s: SaveData) {
   return s;
 }
 
+/** was die fünf Stufen von "Longer runs" bis 7.3 gekostet haben */
+const RUN_PRICES = [4000, 10000, 22000, 45000, 90000];
+
 export function parseSave(raw: string | null): SaveData {
   const out = structuredClone(DEFAULT_SAVE);
   try {
@@ -452,6 +455,14 @@ export function parseSave(raw: string | null): SaveData {
       if (!(d.scoreVer === 0 && out.firstDay >= V3_SINCE)) out.bestRun = 0;
       out.scoreVer = SCORE_VER;
     }
+    // 7.4: Alle Läufe sind gleich lang. Wer "Longer runs" hatte, bekommt alles zurück, was er bezahlt hat. Das Feld runLen
+    // wird nicht mehr gespeichert, also passiert das genau einmal; Stand vom Gerät und von der Plattform rechnen es
+    // beide gleich, und nur einer von beiden gilt.
+    const back = RUN_PRICES.slice(0, typeof d.runLen === 'number' ? Math.max(0, d.runLen) : 0).reduce((a, b) => a + b, 0);
+    out.points += back;
+    out.runBack += back;
+    // ... und der eigene Bestwert zählt ab jetzt auf der festen Strecke (wie die Bestenliste, server/tools/scale74.mjs)
+    if (back) out.bestRun = Math.round((out.bestRun * 1060) / (1060 + 150 * Math.min(5, d.runLen)));
     // Pokal-Felder (7.0): der Typ-Abgleich oben prüft den Inhalt von Listen nicht
     out.trophies = cleanCounts(out.trophies);
     out.trophySeen = cleanDay(out.trophySeen);

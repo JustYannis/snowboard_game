@@ -3,6 +3,7 @@
 // Jeder starre Körperteil ist ein einziges Mesh mit Vertex-Farben; das Outfit färbt nur die Farben um.
 // Board-Raum: +z = Nose, +y = oben, Fahrer schaut nach -x (Zehenkante).
 import * as THREE from 'three';
+import { EMOTE, EMOTES, Playlist, Show, emptyPose } from './emotes';
 import { mergeGeometries, mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { BoardSkin, OutfitSkin } from '../config';
 import { Grab } from './tricks';
@@ -11,7 +12,7 @@ import { boardTexture } from './boardart';
 const UPY = new THREE.Vector3(0, 1, 0);
 export const COM = 0.62; // Drehpunkt über dem Board
 
-interface Pose {
+export interface Pose {
   hipY: number;
   hipX: number;
   pitch: number; // Oberkörper nach vorn (Richtung -x)
@@ -55,13 +56,8 @@ function lerpPose(out: Pose, a: Pose, b: Pose, t: number) {
   out.handF.lerpVectors(a.handF, b.handF, t);
   out.handB.lerpVectors(a.handB, b.handB, t);
 }
-/** Startmenü: Hand in der Hüfte, winken, jubeln */
-const SHOW: Record<'cool' | 'wave' | 'cheer', Pose> = {
-  cool: { hipY: 0.74, hipX: 0.03, pitch: -0.04, twist: 0.3, roll: 0, handF: V(-0.17, 0.92, 0.35), handB: V(-0.1, 0.9, -0.33) },
-  wave: { hipY: 0.74, hipX: 0.03, pitch: -0.02, twist: 0.34, roll: -0.1, handF: V(-0.16, 1.62, 0.6), handB: V(-0.12, 0.89, -0.3) },
-  cheer: { hipY: 0.77, hipX: 0.02, pitch: -0.05, twist: 0.36, roll: 0, handF: V(-0.12, 1.66, 0.52), handB: V(0.0, 1.66, -0.52) },
-};
-const newPose = (): Pose => ({ hipY: 0, hipX: 0, pitch: 0, twist: 0, roll: 0, handF: new THREE.Vector3(), handB: new THREE.Vector3() });
+/** Startmenü: lässig, eine Hand in der Hüfte (alles andere in emotes.ts) */
+const COOL: Pose = { hipY: 0.74, hipX: 0.03, pitch: -0.04, twist: 0.3, roll: 0, handF: V(-0.17, 0.92, 0.35), handB: V(-0.1, 0.9, -0.33) };
 
 const tIk = new THREE.Vector3(), tDir = new THREE.Vector3();
 /** Zwei-Knochen-IK: liefert Ellbogen/Knie und den erreichbaren Endpunkt. */
@@ -311,9 +307,9 @@ export class RiderRig {
   private head = new THREE.Group();
   private scarf: THREE.Object3D[] = [];
   private look!: Look;
-  private pose = newPose();
-  private target = newPose();
-  private tmpPose = newPose();
+  private pose = emptyPose();
+  private target = emptyPose();
+  private tmpPose = emptyPose();
   private t = 0;
   private boardTex: THREE.Texture | null = null;
   private boardInk: THREE.Mesh;
@@ -329,10 +325,14 @@ export class RiderRig {
   wobble = 0;
   celebrate = 0;
   squash = 0;
-  /** Startmenü: Sprunghöhe (0–1) und Drehung, die Bühne hebt und dreht damit die Figur */
-  hop = 0;
-  spin = 0;
-  private showT = 1.2;
+  /** Startmenü: die laufende Einlage; die Bühne hebt, dreht und kippt damit die ganze Figur */
+  act: Show = { T: emptyPose(), hop: 0, spin: 0, flip: 0, fall: 0, sway: 0, look: 0, tilt: 0, nod: 0, squash: 0, say: '', ball: -1, snap: false };
+  private list = new Playlist();
+  private emote: (typeof EMOTES)[number] | null = null;
+  private emoteT = 0;
+  private idle = 1;
+  private sway = 0;
+  private turnH = 0;
   private tilt = 0;
   private nod = 0;
 
@@ -632,7 +632,8 @@ export class RiderRig {
       this.target.handF.y += sw;
       this.target.handB.y -= sw;
     }
-    this.tilt = this.nod = 0;
+    this.turnH = this.tilt = this.nod = this.sway = 0;
+    this.act.snap = false;
     if (s.mode === 'stand') {
       if (this.isSoft) this.show(dt);
       else {
@@ -674,53 +675,80 @@ export class RiderRig {
       m.rotation.x = 0.15 + wind * 1.05 + Math.sin(this.t * (this.isSoft ? 5 : 11 + i * 3) + i) * (0.05 + wind * 0.18);
       m.rotation.z = 0.25 + wind * 0.2;
     }
-    const k = Math.min(1, dt * (s.mode === 'air' || this.hop > 0 ? 16 : 11));
+    const k = Math.min(1, dt * (this.isSoft ? (this.act.snap ? 34 : 15) : s.mode === 'air' ? 16 : 11));
     lerpPose(this.pose, this.pose, this.target, k);
     this.apply();
   }
 
-  /** Startmenü: im Takt wippen, winken und ab und zu ein 360er mit Grab, danach jubeln */
+  /** Startmenü: im Takt wippen und immer wieder eine zufällige Einlage (emotes.ts) */
   private show(dt: number) {
-    const t = (this.showT += dt), c = t % 12, T = this.target;
+    const a = this.act, T = a.T, t = this.t;
     const b = Math.sin(t * 5.2), side = Math.sin(t * 2.6);
-    const calm = CALM.matches;
-    this.hop = this.spin = 0;
-    if (c > 2 && c < 4.4) {
-      copyPose(T, SHOW.wave);
-      T.handF.z += Math.sin(t * 12) * 0.13;
-      this.tilt = 0.14;
-    } else if (!calm && c > 7.2 && c < 7.6) copyPose(T, POSES.crouch);
-    else if (!calm && c >= 7.6 && c < 8.4) {
-      const f = (c - 7.6) / 0.8, g = Math.sin(f * Math.PI);
-      lerpPose(T, POSES.air, GRAB_POSES.melon, Math.min(1, g * 1.6));
-      this.hop = g;
-      this.spin = (f * f * (3 - 2 * f)) * Math.PI * 2;
-      if (f > 0.93) this.squash = 0.8;
-    } else if (!calm && c >= 8.7 && c < 10.1) {
-      copyPose(T, SHOW.cheer);
-      T.handF.y -= Math.abs(b) * 0.12;
-      T.handB.y -= Math.abs(b) * 0.12;
+    a.hop = a.spin = a.flip = a.fall = a.sway = a.squash = 0;
+    a.say = '';
+    a.ball = -1;
+    copyPose(T, COOL);
+    if (!this.emote && (this.idle -= dt) <= 0) this.play(this.greeted ? this.list.next(CALM.matches) : EMOTE.wave);
+    const e = this.emote;
+    if (e) {
+      a.look = a.tilt = a.nod = 0;
+      this.emoteT += dt;
+      e.run(a, this.emoteT, this.emoteT / e.dur);
+      if (a.squash) this.squash = a.squash;
+      if (this.emoteT >= e.dur) {
+        this.emote = null;
+        this.idle = 1.1 + Math.random() * 1.7;
+      }
     } else {
-      copyPose(T, SHOW.cool);
       T.roll += side * 0.09;
       T.twist += side * 0.07;
       T.handF.y += b * 0.03;
       T.handF.z += side * 0.03;
-      this.tilt = side * 0.07;
-      this.nod = b * 0.035;
+      a.look = 0;
+      a.tilt = side * 0.07;
+      a.nod = b * 0.035;
     }
     T.hipY += b * 0.013;
+    copyPose(this.target, T);
+    // Kopf und Hüfte weich nachziehen
+    const k = Math.min(1, dt * (a.snap ? 30 : 13)), h = this.headS;
+    h.x += (a.look - h.x) * k;
+    h.y += (a.tilt - h.y) * k;
+    h.z += (a.nod - h.z) * k;
+    h.w += (a.sway - h.w) * k;
+    this.turnH = h.x;
+    this.tilt = h.y;
+    this.nod = h.z;
+    this.sway = h.w;
+  }
+  private headS = new THREE.Vector4();
+  private greeted = false;
+
+  /** wo die hintere Hand gerade ist (Welt) */
+  handB(out: THREE.Vector3) {
+    return this.mittB.mesh.getWorldPosition(out);
+  }
+
+  /** eine Einlage sofort starten (ohne Angabe: die nächste zufällige) */
+  play(e = this.list.next(CALM.matches)) {
+    this.greeted = true;
+    this.emote = e;
+    this.emoteT = 0;
+  }
+  /** angetippt: gleich die nächste, außer es läuft gerade eine */
+  poke() {
+    if (!this.emote) this.play();
   }
 
   private apply() {
     const P = this.pose;
-    const hip = this.vHip.set(P.hipX, P.hipY, 0);
+    const hip = this.vHip.set(P.hipX, P.hipY, this.sway);
     this.pelvis.position.copy(hip);
     this.pelvis.rotation.set(0, P.twist * 0.4, 0);
     // Oberkörper: nach vorn (-x) kippen, zur Nose drehen
     this.torso.position.set(hip.x, hip.y + 0.06, hip.z);
     this.torso.rotation.set(P.roll * 0.6, P.twist, P.pitch, 'YXZ');
-    this.head.rotation.set(this.tilt, -P.twist * 0.6 + 0.4, -P.pitch * 0.5 + this.nod - (this.isSoft ? 0.16 : 0));
+    this.head.rotation.set(this.tilt, -P.twist * 0.6 + 0.4 + this.turnH, -P.pitch * 0.5 + this.nod - (this.isSoft ? 0.16 : 0));
     this.torso.updateMatrix();
 
     // Beine
