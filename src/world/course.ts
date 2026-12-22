@@ -190,7 +190,9 @@ export class Course {
   private hillY(s: number) {
     if (s <= 0) {
       let y = -HUB * s;
-      if (s < -HUB_LEN) y += (-HUB_LEN - s) ** 2 * 0.25;
+      // hinter dem Start ein verschneiter Rücken mit Kuppe
+      const d = -HUB_LEN - s;
+      if (d > 0) y += d < 5 ? d * d * 0.25 : 6.25 + (d - 5) * 0.4 - Math.max(0, d - 26) ** 2 * 0.012;
       return y;
     }
     if (s < BLEND) return -(HUB * s + this.blendInt(s));
@@ -222,6 +224,10 @@ export class Course {
   }
 
   und(x: number, s: number) {
+    if (s < -HUB_LEN) {
+      const d = Math.min(1, (-HUB_LEN - s) / 16);
+      return d * (1.7 * Math.sin(0.052 * x + 1) + 1.0 * Math.sin(0.13 * x + 0.1 * s));
+    }
     const k = smooth(10, 70, s) * (1 - smooth(this.finish - 14, this.finish + 4, s));
     if (k <= 0) return 0;
     const [, , , , q1, q2, q3] = this.ph;

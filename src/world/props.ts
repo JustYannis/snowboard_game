@@ -185,11 +185,12 @@ export class PropField {
     for (const b of this.hi.values()) b.begin();
     for (const b of this.lo.values()) b.begin();
     let i = 0;
-    const xc = c.cx(s);
+    // im Menü schaut die Kamera zurück zum Gipfel
+    const xc = c.cx(s), back = s < 20 ? -110 : -48;
     const put = (p: Prop) => {
       i++;
       const dz = p.z - s, dx = p.x - xc;
-      if (dz < -48 || dz > ahead) return;
+      if (dz < back || dz > ahead) return;
       const d = DEFS[p.m], a = Math.hypot(dx * 0.85, dz);
       if (d.max && dz > d.max) return;
       const far = !!d.lo && a > this.near * (d.near ?? 1);

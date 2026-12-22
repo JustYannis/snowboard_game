@@ -611,10 +611,13 @@ export class WorldView {
       put('pylon', c.cx(s) + LIFT_U, s, Math.atan2(c.cx(s + 20) - c.cx(s - 20), 40));
     }
     // Start: lockerer Baumbestand, Felsen am Grat
-    for (let s = -112; s < -72; s += 4.5) for (let u = -52; u < 52; u += 6.5) {
-      const h = hash2(Math.round(u), Math.round(s));
-      if (h < 0.4) continue;
-      put(h < 0.6 ? 'spruceA' : h < 0.8 ? 'spruceC' : 'spruceB', u + (hash2(Math.round(s), Math.round(u)) - 0.5) * 4, s, h * 40, 0.75 + h * 0.6, -0.2);
+    for (let s = -108; s < -73; s += 5) for (let u = -78; u < 80; u += 7) {
+      const h = hash2(Math.round(u), Math.round(s)), q = hash2(Math.round(s) + 3, Math.round(u));
+      // zwei Baumgruppen, dazwischen frei: dort sieht man den Gipfel dahinter
+      const dens = 0.12 + 0.62 * Math.abs(Math.sin(u * 0.055 + 0.6));
+      if (h > dens) continue;
+      const m = q < 0.1 ? 'rockM' : q < 0.18 ? 'spire' : q < 0.5 ? 'spruceA' : q < 0.72 ? 'spruceB' : q < 0.92 ? 'spruceC' : 'sapling';
+      put(m, u + (q - 0.5) * 5, s, q * 40, m === 'spire' ? 0.7 : 0.75 + q * 0.6, -0.25);
     }
     for (let s = -70; s < 44; s += 6) for (const side of [-1, 1]) {
       const h = hash2(s | 0, side + 5), u = side * (38 + h * 34);
