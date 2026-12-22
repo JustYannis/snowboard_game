@@ -173,6 +173,8 @@ class Ghost {
   z = 0;
   /** Abstand zur Kamera beim letzten Update */
   dist = 99;
+  /** wird gerade gezeichnet (Handy: nur die nächsten) */
+  lod = true;
   /** ab hier (z) fährt er auf einer anderen Strecke als der Spieler (andere Lauflänge): vorher ausblenden */
   stop = Infinity;
 
@@ -201,6 +203,7 @@ class Ghost {
       // dunkle Umrisse (Rückseiten) weglassen
       if (src.every((x) => x.side === THREE.BackSide)) {
         m.visible = false;
+        m.userData.noWarm = true;
         return;
       }
       const out = src.map((x) => {
@@ -223,7 +226,7 @@ class Ghost {
   }
 
   /** Stand zur Laufzeit t; false, wenn der Lauf vorbei ist */
-  update(t: number, dt: number, cam: THREE.Vector3 | null) {
+  update(t: number, dt: number, cam: THREE.Vector3 | null, far = 90) {
     const { n, dv } = this.track;
     const f = t * GHOST_HZ;
     const i = Math.floor(f);
@@ -245,7 +248,7 @@ class Ghost {
     // weit weg: nur die Position mitführen (für die Leiste), Figur nicht zeichnen
     const d = cam ? cam.distanceTo(p) : 99;
     this.dist = d;
-    if (d > 90 || p.z > this.stop) {
+    if (d > far || p.z > this.stop) {
       this.rig.root.visible = this.tag.visible = false;
       return true;
     }
@@ -277,6 +280,10 @@ class Ghost {
 /** Alle Ghosts eines Laufs */
 export class GhostView {
   private list: Ghost[] = [];
+  /** zählt neu gebaute Figuren (game.ts, warmDraw) */
+  epoch = 0;
+  /** so viele Figuren höchstens gleichzeitig zeichnen */
+  max = 99;
   constructor(private scene: THREE.Scene) {}
 
   /** Ghosts für den nächsten Lauf. Wer schon da ist (gleiche Linie, gleicher Name), bleibt: nur Neue werden gebaut. */
@@ -295,6 +302,7 @@ export class GhostView {
       if (i >= 0) g = old.splice(i, 1)[0];
       else {
         const d = decode(tr.data);
+        if (d) this.epoch++;
         if (d) g = new Ghost(d, tr.data, label, color, tr.me, this.scene, rank, cups, tr.tr);
       }
       if (!g) continue;
@@ -321,7 +329,12 @@ export class GhostView {
   }
 
   update(t: number, dt: number, cam: THREE.Vector3 | null) {
-    for (const g of this.list) g.update(t, dt, cam);
+    if (this.max < 9) {
+      // Handy: nur die nächsten Figuren zeichnen (jede besteht aus rund 20 Teilen), der eigene Lauf zuerst
+      const near = this.list.filter((g) => g.z < Infinity).sort((a, b) => Number(b.me) - Number(a.me) || a.dist - b.dist);
+      near.forEach((g, i) => (g.lod = i < this.max));
+    }
+    for (const g of this.list) g.update(t, dt, cam, g.lod ? (this.max < 9 ? 60 : 90) : 0);
     // Namensschilder: am Start (alle auf einem Haufen) keine, danach nur die 4 nächsten, der eigene Lauf zuerst
     const shown = this.list.filter((g) => g.tag.visible);
     if (t < 3) {

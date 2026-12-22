@@ -4,9 +4,9 @@ import * as THREE from 'three';
 import { Course, Section, ModuleKind, LIFT_U, Prop } from './course';
 import { Feature, Kicker, Pipe, SNOW } from './features';
 import { Mood, WORLDS } from './mood';
-import { PropField } from './props';
+import { PropField, rayMat } from './props';
 import { Geo, at, bar, box, C, join, lit, solid } from './models/kit';
-import { worldMat, worldU } from './models/mat';
+import { bakeMat, worldMat, worldU } from './models/mat';
 import { LIFT, ZONE_ACC, chair, kickerModel, pipeModel, railModel, signpost, station } from './models/park';
 import * as HUB from './models/hub';
 import { ROWS, U_WALL, endBowl, fan, fanFar, lightCone, seats, stands, truss, videoWall } from './models/stadium';
@@ -253,6 +253,23 @@ function drawWall(score: number) {
   wallTex.needsUpdate = true;
 }
 
+// Ein Material je Bildfläche, einmal angelegt und nie verworfen: so übersetzt die Grafikkarte jedes nur ein Mal
+// (vor dem Start, siehe warm), nicht mitten in der Fahrt.
+const pic = (o: THREE.MeshBasicMaterialParameters) => new THREE.MeshBasicMaterial(o);
+const MATS = {
+  wall: pic({ map: wallTex, fog: false }),
+  gate: pic({ map: gateTex }),
+  led: pic({ map: ledTex, side: THREE.DoubleSide }),
+  finish: pic({ map: finishTex, side: THREE.DoubleSide }),
+  line: pic({ map: lineTex, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 }),
+  banner: pic({ map: bannerTex }),
+  // additiv ohne Tiefe: die Reihenfolge der Seiten ist egal, also ein Durchgang statt zwei
+  cone: pic({ color: 0xcfe0ff, transparent: true, opacity: 0.05, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false, forceSinglePass: true }),
+};
+/** Muster für die Schilder (jedes Schild hat sein eigenes Bild, aber denselben Shader) */
+const SIGN0 = pic({ map: bannerTex, transparent: true });
+
+
 export class WorldView {
   group = new THREE.Group();
   private chunks = new Map<number, THREE.Mesh>();
@@ -260,7 +277,7 @@ export class WorldView {
   private secObjs = new Map<number, THREE.Group>();
   private terrainMat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
   private featMat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -4 });
-  private field = new PropField();
+  private field: PropField;
   private signTex = new Map<string, { tex: THREE.CanvasTexture; cv: HTMLCanvasElement; kind: ModuleKind }>();
   private hub: THREE.Group;
   private arena: THREE.Group | null = null;
@@ -270,6 +287,7 @@ export class WorldView {
   private lazy: (() => void)[] = [];
   private crowd: { im: THREE.InstancedMesh; s: number; n: number; geo: [THREE.BufferGeometry, THREE.BufferGeometry] }[] = [];
   private cones: THREE.InstancedMesh | null = null;
+  private lamps: Prop[] = [];
   private chairs: THREE.InstancedMesh;
   private flakes: THREE.InstancedMesh;
   /** Kameraposition (Referenz), damit Flocken direkt vor der Linse verschwinden */
@@ -291,6 +309,7 @@ export class WorldView {
 
   constructor(public course: Course, scene: THREE.Scene, lite: boolean) {
     this.lite = lite;
+    this.field = new PropField(lite);
     if (lite) this.setDetail(1);
     scene.add(this.group);
     snowify(this.terrainMat, true);
@@ -311,14 +330,14 @@ export class WorldView {
 
   /** Detailstufe 2 = alles, 1 = Handy, 0 = schwaches Gerät, -1 = zusätzlich ohne Schatten der Landschaft */
   setDetail(q: number) {
-    if (q < 0) return this.field.noShadows();
-    this.field.near = [30, 42, 66][q];
-    this.ahead = [240, 280, 340][q];
+    this.field.shadows(q >= 0);
+    if (q < 0) return;
+    this.field.near = [26, 40, 60][q];
+    this.ahead = [190, 240, 340][q];
     this.fogK = this.ahead / 340;
-    this.field.thin = q < 2;
-    this.field.dirty = true;
-    if (q === 0 && this.cones) this.cones.visible = false;
-    if (q === 0) for (const b of this.crowd) b.im.count = Math.ceil(b.n * 0.6);
+    this.field.thin = q < 1;
+    if (this.cones) this.cones.visible = q > 0 && !this.lite;
+    for (const b of this.crowd) b.im.count = q ? b.n : Math.ceil(b.n * 0.6);
   }
 
   /** Flocken in Sichtweite drehen und wippen lassen; eingesammelte verschwinden. */
@@ -370,6 +389,8 @@ export class WorldView {
 
   /** Neuer Lauf: alles verwerfen. */
   reset(course: Course) {
+    // gleiche Strecke noch einmal (Ride again): Stadion und Gelände-Farben bleiben stehen
+    const same = course.seed === this.course.seed && course.finish === this.course.finish;
     this.course = course;
     for (const m of this.chunks.values()) this.disposeMesh(m);
     for (const m of this.feats.values()) this.disposeMesh(m);
@@ -378,11 +399,15 @@ export class WorldView {
     this.feats.clear();
     this.secObjs.clear();
     this.tops.clear();
-    this.jobs.length = this.lazy.length = 0;
+    this.lazy.length = 0;
+    this.field.clear();
     this.work = null;
-    if (this.arena) this.disposeGroup(this.arena);
-    this.arena = this.cones = null;
-    this.crowd = [];
+    if (!same) {
+      this.jobs.length = 0;
+      if (this.arena) this.disposeGroup(this.arena);
+      this.arena = this.cones = null;
+      this.crowd = [];
+    }
     this.group.remove(this.hub);
     this.disposeGroup(this.hub);
     this.setupLift();
@@ -398,9 +423,8 @@ export class WorldView {
     ledTex.offset.x = (this.liftT * 0.035) % 1;
     this.updateChairs(s);
     this.updateFlakes(s);
-    const made = c.ensure(s + AHEAD + 60);
+    c.ensure(s + AHEAD + 90);
     const gone = c.prune(s - BEHIND - 40);
-    if (made.length || gone.length) this.field.dirty = true;
     for (const sec of gone) {
       for (const f of sec.features) {
         const m = this.feats.get(f);
@@ -420,6 +444,11 @@ export class WorldView {
         this.chunks.delete(k);
       }
     }
+    // Zeitgrenze pro Bild (beim Laden ohne): schwache Geräte bauen lieber über mehr Bilder verteilt
+    const t0 = performance.now(), lim = budget > 3 ? 1e9 : this.lite ? 2 : 3.5;
+    const spend = () => {
+      budget = performance.now() - t0 > lim ? 0 : budget - 1;
+    };
     const want: number[] = [];
     for (let k = k0; k <= k1; k++) if (!this.chunks.has(k)) want.push(k);
     want.sort((a, b) => Math.abs(a * CH - s) - Math.abs(b * CH - s));
@@ -428,7 +457,7 @@ export class WorldView {
       const m = this.buildChunk(k);
       this.chunks.set(k, m);
       this.group.add(m);
-      budget--;
+      spend();
     }
 
     // Elemente, Verkleidung, Rails, Schilder
@@ -439,41 +468,93 @@ export class WorldView {
         const m = this.buildFeature(f);
         this.feats.set(f, m);
         this.group.add(m);
-        budget--;
+        spend();
       }
       while (budget > 0 && !this.secObjs.has(sec.id)) {
         // Stück für Stück über mehrere Bilder, damit es nie hakt
         if (this.work?.id !== sec.id) this.work = { id: sec.id, it: this.buildSectionObjs(sec) };
         const r = this.work.it.next();
-        budget--;
+        spend();
         if (!r.done) continue;
         this.work = null;
         this.secObjs.set(sec.id, r.value);
         this.group.add(r.value);
       }
     }
-    this.field.update(c, s, AHEAD - 10);
+    let bake = this.field.update(s, AHEAD - 10);
+    while (bake && budget > 0) {
+      this.field.step(c);
+      spend();
+      bake = this.field.update(s, AHEAD - 10);
+    }
     for (const b of this.crowd) {
       const d = b.s - s;
       b.im.geometry = b.geo[d > (this.lite ? 45 : 85) ? 1 : 0];
       b.im.visible = d < 250;
     }
     if (!this.arena && s + AHEAD > c.stadium - 10) this.planArena();
+    // vorgebaut, aber noch weit weg: nicht zeichnen
+    if (this.arena) this.arena.visible = s + AHEAD > c.stadium - 30;
     if (budget > 0) {
-      const j = this.jobs.shift();
-      if (j) j();
-      else if ((this.idle || dt > 0) && (this.warmT -= dt || 1 / 60) <= 0) {
+      // Stadion-Teile im Menü mit kleinen Pausen, während der Fahrt nur, wenn sie noch fehlen
+      const j = !this.idle || (this.warmT -= dt || 1 / 60) <= 0 ? this.jobs.shift() : undefined;
+      if (j) {
+        this.warmT = 0.03;
+        j();
+        // Stadion fertig: im Menü einmal vorab zur Grafikkarte schicken
+        if (!this.jobs.length) this.epoch++;
+      } else if (this.jobs.length) {
+        /* gleich weiter */
+      } else if ((this.idle || dt > 0) && (this.warmT -= dt || 1 / 60) <= 0) {
         this.warmT = this.idle ? 0.03 : 0.2;
         const l = this.lazy.shift();
         if (l) l();
-        else this.field.prewarm();
+        else if (!this.field.prewarm() && !this.arena && this.idle) this.planArena();
       }
     }
   }
   private warmT = 0.5;
+  /** zählt hoch, wenn etwas Neues vorgewärmt werden kann (game.ts, warmDraw) */
+  epoch = 1;
   private work: { id: number; it: Generator<void, THREE.Group> } | null = null;
   /** Menü oder Warten am Start: Zeit zum Vorbauen, bevor gefahren wird */
   idle = false;
+
+  /**
+   * Winzige Muster aller Materialien, die erst später auf der Strecke vorkommen. Einmal gezeichnet (game.ts, warmDraw),
+   * sind alle Shader und Bilder auf der Grafikkarte, bevor die Fahrt losgeht.
+   */
+  warmKit(): THREE.Group {
+    const g = new THREE.Group(), flat = (a: Record<string, number>) => {
+      const q = new THREE.BufferGeometry();
+      for (const [k, n] of Object.entries(a)) q.setAttribute(k, new THREE.Float32BufferAttribute(new Float32Array(n * 3), n));
+      return q;
+    };
+    const vc = flat({ position: 3, normal: 3, color: 3, fx: 2 }), uv = flat({ position: 3, normal: 3, uv: 2 }), bk = flat({ position: 3, normal: 3, cg: 4, anw: 4 });
+    const add = (m: THREE.Mesh, rs = false, cs = false) => {
+      m.receiveShadow = rs;
+      m.castShadow = cs;
+      m.frustumCulled = false;
+      g.add(m);
+    };
+    for (const m of [this.terrainMat, this.featMat]) add(new THREE.Mesh(vc, m), true, true);
+    for (const rs of [true, false]) add(new THREE.Mesh(vc, worldMat), rs, rs);
+    add(new THREE.Mesh(bk, bakeMat), true, true);
+    add(new THREE.Mesh(vc, rayMat));
+    for (const m of Object.values(MATS)) if (m !== MATS.cone) add(new THREE.Mesh(uv, m));
+    add(new THREE.Mesh(uv, SIGN0));
+    for (const s of this.course.sections) for (const q of s.signs) this.signMat(q.label, q.kind);
+    for (const m of this.signMats.values()) add(new THREE.Mesh(uv, m));
+    const inst = (geo: THREE.BufferGeometry, m: THREE.Material, col: boolean) => {
+      const im = new THREE.InstancedMesh(geo, m, 1);
+      if (col) im.setColorAt(0, new THREE.Color(1, 1, 1));
+      add(im);
+    };
+    inst(vc, worldMat, true);
+    inst(vc, worldMat, false);
+    if (!this.lite) inst(uv, MATS.cone, false);
+    return g;
+  }
 
   /** Ist um s herum schon alles gebaut? (für Ladebildschirm) */
   ready(s: number) {
@@ -484,7 +565,7 @@ export class WorldView {
       if (!this.secObjs.has(sec.id)) return false;
       for (const f of sec.features) if (f.s0 < s + 110 && !this.feats.has(f)) return false;
     }
-    return !this.jobs.length;
+    return (!this.jobs.length || !this.arena?.visible) && this.field.ready(s, 110);
   }
 
   private disposeMesh(m: THREE.Mesh) {
@@ -609,6 +690,15 @@ export class WorldView {
       const s = LIFT_S0 + k * LIFT_STEP;
       put('pylon', c.cx(s) + LIFT_U, s, Math.atan2(c.cx(s + 20) - c.cx(s - 20), 40));
     }
+    // Stadion: Flutlicht und Fahnen
+    const S = c.stadium, E = c.finish + 52;
+    const stad = (m: string, u: number, s: number, rot: number, dy: number) => ex.push({ m, x: c.cx(s) + u, y: c.baseY(s) + dy, z: s, rot, sx: 1, sy: 1, sz: 1, tint: 1 });
+    this.lamps = [];
+    for (let i = 0; i < 5; i++) for (const side of [-1, 1]) {
+      stad('flood', side * 66, S + 22 + (i * (E - S - 30)) / 4, side > 0 ? 0 : Math.PI, 0.5);
+      this.lamps.push(ex[ex.length - 1]);
+    }
+    for (let s = S + 10, i = 0; s < E; s += 17, i++) for (const side of [-1, 1]) stad(i % 2 ? 'flagP' : 'flagC', side * 62.6, s, 0.4 + side * 0.3, 9.6);
     // Start: lockerer Baumbestand, Felsen am Grat
     for (let s = -108; s < -73; s += 5) for (let u = -78; u < 80; u += 7) {
       const h = hash2(Math.round(u), Math.round(s)), q = hash2(Math.round(s) + 3, Math.round(u));
@@ -627,7 +717,6 @@ export class WorldView {
     }
     for (const [u, s, m, k] of [[-74, -22, 'spire', 1.5], [-88, 18, 'cliff', 1.9], [94, 26, 'spire', 1.8], [84, -70, 'cliff', 1.7], [-66, 34, 'cliff', 1.2]] as const) put(m, c.cx(s) + u, s, u, k, -1);
     for (let s = -4; s < 36; s += 16) for (const side of [-1, 1]) put('pole', c.cx(s) + side * (c.lane(s) + 1.4), s);
-    this.field.dirty = true;
   }
 
   /** Oberer Seilpunkt der Stütze k (k = -1: Bergstation, k = liftN + 1: Talstation). */
@@ -765,8 +854,7 @@ export class WorldView {
       for (const s of [-1, 1]) parts.push(box(0.22, 4.7, 0.22, x + s * 1.9, y - 0.5, z + 0.1, stad ? C.navyL : C.wood, 0.03));
       parts.push(box(4.9, 1.5, 0.16, x, y + 2.72, z + 0.06, stad ? C.navy : C.woodD, 0.03), box(5.1, 0.14, 0.3, x, y + 4.2, z + 0.04, a1, 0.03));
       if (stad) parts.push(lit(new THREE.BoxGeometry(4.9, 0.08, 0.06).translate(x, y + 2.7, z - 0.05), a1, 2));
-      const board = new THREE.Mesh(new THREE.PlaneGeometry(4.6, 1.115), new THREE.MeshBasicMaterial({ map: this.signTexture(sg.label, sg.kind), transparent: true }));
-      board.userData.ownMat = true;
+      const board = new THREE.Mesh(new THREE.PlaneGeometry(4.6, 1.115), this.signMat(sg.label, sg.kind));
       board.position.set(x, y + 3.47, z - 0.045);
       board.rotation.y = Math.PI;
       g.add(board);
@@ -800,6 +888,13 @@ export class WorldView {
       }
     }
     return p;
+  }
+
+  private signMats = new Map<string, THREE.MeshBasicMaterial>();
+  private signMat(label: string, kind: ModuleKind) {
+    let m = this.signMats.get(label);
+    if (!m) this.signMats.set(label, (m = pic({ map: this.signTexture(label, kind), transparent: true })));
+    return m;
   }
 
   private signTexture(label: string, kind: ModuleKind) {
@@ -898,8 +993,7 @@ export class WorldView {
       const p = endBowl(c, E), xe = c.cx(E), ye = c.baseY(E), zw = E + (U_WALL + 2 + ROWS * 1.28) * 0.62 + 3;
       for (const q of videoWall()) p.push(at(q, ...local(xe, ye + 1.5, zw), 0, 0, 0, 1.75));
       g.add(WorldView.mesh(p, false));
-      const wall = new THREE.Mesh(new THREE.PlaneGeometry(15.4 * 1.75, 8.66 * 1.75), new THREE.MeshBasicMaterial({ map: wallTex, fog: false }));
-      wall.userData.ownMat = true;
+      const wall = new THREE.Mesh(new THREE.PlaneGeometry(15.4 * 1.75, 8.66 * 1.75), MATS.wall);
       wall.position.set(...local(xe, ye + 1.5 + 11 * 1.75, zw - 0.02));
       wall.rotation.y = Math.PI;
       g.add(wall);
@@ -916,8 +1010,7 @@ export class WorldView {
       const [gx, gy] = gate(S + 1, 15.5, C.pink);
       for (let i = 0; i < 9; i++) p.push(at(lit(new THREE.BoxGeometry(1.3, 0.5, 0.2), C.glassHot, 2), ...local(gx - 40 + i * 10, gy + 15.1, S + 0.1)));
       g.add(WorldView.mesh(p, false));
-      const sign = new THREE.Mesh(new THREE.PlaneGeometry(30, 3.75), new THREE.MeshBasicMaterial({ map: gateTex }));
-      sign.userData.ownMat = true;
+      const sign = new THREE.Mesh(new THREE.PlaneGeometry(30, 3.75), MATS.gate);
       sign.position.set(...local(gx, gy + 18.6, S - 0.1));
       sign.rotation.y = Math.PI;
       g.add(sign);
@@ -933,22 +1026,9 @@ export class WorldView {
       this.buildFinish(g, fx, fy + 13.5, local);
     });
     this.jobs.push(() => {
-      // Flutlicht, Fahnen
-      const ex = this.field.extra;
-      const put = (m: string, u: number, s: number, rot: number, dy: number) => ex.push({ m, x: c.cx(s) + u, y: c.baseY(s) + dy, z: s, rot, sx: 1, sy: 1, sz: 1, tint: 1 });
-      const lamps: Prop[] = [];
-      for (let i = 0; i < 5; i++) {
-        const s = S + 22 + (i * (E - S - 30)) / 4;
-        for (const side of [-1, 1]) {
-          put('flood', side * 66, s, side > 0 ? 0 : Math.PI, 0.5);
-          lamps.push(ex[ex.length - 1]);
-        }
-      }
-      for (let s = S + 10, i = 0; s < E; s += 17, i++) for (const side of [-1, 1]) put(i % 2 ? 'flagP' : 'flagC', side * 62.6, s, 0.4 + side * 0.3, 9.6);
-      this.field.dirty = true;
-      const cm = new THREE.MeshBasicMaterial({ color: 0xcfe0ff, transparent: true, opacity: 0.05, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false });
-      const cones = (this.cones = new THREE.InstancedMesh(lightCone(), cm, lamps.length));
-      cones.userData.ownMat = true;
+      // Lichtkegel der Flutlichter
+      const lamps = this.lamps;
+      const cones = (this.cones = new THREE.InstancedMesh(lightCone(), MATS.cone, lamps.length));
       cones.frustumCulled = false;
       lamps.forEach((l, i) => cones.setMatrixAt(i, this.tmpM.compose(this.tmpP.set(...local(l.x, l.y, l.z)), this.tmpQ.setFromAxisAngle(UP_Y, l.rot), ONE)));
       cones.visible = !this.lite;
@@ -990,16 +1070,14 @@ export class WorldView {
     g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
     g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
     g.setIndex(idx);
-    const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ map: ledTex, side: THREE.DoubleSide }));
-    m.userData.ownMat = true;
+    const m = new THREE.Mesh(g, MATS.led);
     return m;
   }
 
   /** Zielbanner an der Brücke und karierte Linie im Schnee */
   private buildFinish(g: THREE.Group, x0: number, yTop: number, local: (x: number, y: number, z: number) => readonly [number, number, number]) {
     const c = this.course, s = c.finish, bw = 85;
-    const ban = new THREE.Mesh(new THREE.PlaneGeometry(bw, 2.66), new THREE.MeshBasicMaterial({ map: finishTex, side: THREE.DoubleSide }));
-    ban.userData.ownMat = true;
+    const ban = new THREE.Mesh(new THREE.PlaneGeometry(bw, 2.66), MATS.finish);
     finishTex.repeat.set(5, 1);
     ban.position.set(...local(x0, yTop - 1.35, s - 0.9));
     ban.rotation.y = Math.PI;
@@ -1012,8 +1090,7 @@ export class WorldView {
     }
     geo.computeVertexNormals();
     lineTex.repeat.set(W / 3.6, 1);
-    const line = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ map: lineTex, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 }));
-    line.userData.ownMat = true;
+    const line = new THREE.Mesh(geo, MATS.line);
     g.add(line);
   }
 
@@ -1031,8 +1108,7 @@ export class WorldView {
     for (const q of HUB.startGate(gy(-7.7, z0), gy(7.7, z0))) p.push(at(q, 0, 0, z0));
     const top = Math.max(gy(-7.7, z0), gy(7.7, z0));
     p.push(box(14.0, 1.98, 0.16, 0, top + 4.83, z0 - 0.26, C.navy, 0.03));
-    const banner = new THREE.Mesh(new THREE.PlaneGeometry(13.7, 1.82), new THREE.MeshBasicMaterial({ map: bannerTex }));
-    banner.userData.ownMat = true;
+    const banner = new THREE.Mesh(new THREE.PlaneGeometry(13.7, 1.82), MATS.banner);
     banner.rotation.y = Math.PI;
     banner.position.set(0, top + 5.82, z0 - 0.36);
     g.add(banner);

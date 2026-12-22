@@ -246,6 +246,7 @@ export class Game {
     this.view = new WorldView(this.course, this.scene, this.isTouch);
     this.sky = buildSky(this.scene, this.isTouch);
     this.ghosts = new GhostView(this.scene);
+    if (this.isTouch) this.ghosts.max = 3;
     this.applyPalette(w0);
     this.loadGhosts();
     this.rider = new Rider(this.course, this.scene);
@@ -703,6 +704,38 @@ export class Game {
     } finally {
       r.setRenderTarget(prev);
     }
+  }
+
+  private warmed = 0;
+  /**
+   * Alles, was erst später auf der Strecke vorkommt (Stadion, Ghosts, Schilder, Tempo-Striche), einmal zeichnen, auf
+   * einem einzigen Bildpunkt: Handys übersetzen Shader und laden Formen sonst mitten in der Fahrt, und das Bild hakt.
+   */
+  private warmDraw() {
+    const kit = this.view.warmKit(), cam = this.camRig.cam, back: (() => void)[] = [];
+    kit.position.copy(cam.position);
+    this.scene.add(kit);
+    this.scene.traverse((o) => {
+      if (o.userData.noWarm) return;
+      const { visible, frustumCulled } = o, im = o as THREE.InstancedMesh, n = im.isInstancedMesh ? im.count : 1;
+      if (visible && !frustumCulled && n) return;
+      o.visible = true;
+      o.frustumCulled = false;
+      if (!n) im.count = 1;
+      back.push(() => {
+        o.visible = visible;
+        o.frustumCulled = frustumCulled;
+        if (!n) im.count = 0;
+      });
+    });
+    const r = this.renderer;
+    r.setScissorTest(true);
+    r.setScissor(0, 0, 1, 1);
+    this.blur.render(this.scene, cam, 0.5, 0);
+    r.setScissorTest(false);
+    for (const f of back) f();
+    this.scene.remove(kit);
+    kit.traverse((o) => (o as THREE.Mesh).geometry?.dispose());
   }
 
   /**
@@ -1969,6 +2002,12 @@ export class Game {
     this.hud.update(dtReal);
     this.flash = Math.max(0, this.flash - dtReal * 3);
     const blurK = this.state === 'ride' ? Math.max(0, Math.min(1, (ph.speed - 15) / 14)) * 0.85 + (1 - this.timeScale) * 0.4 + (ph.boosting ? 0.3 : 0) : 0;
+    // im Menü, beim Warten am Start und im Bild des Losfahrens: Neues einmal unsichtbar zeichnen
+    const ep = this.view.epoch + this.ghosts.epoch;
+    if (ep !== this.warmed && this.ready && !this.recap && !this.replay && (this.state !== 'ride' || this.introHold || this.ghostT < 0.05)) {
+      this.warmed = ep;
+      this.warmDraw();
+    }
     if ((window as unknown as { __noRender?: boolean }).__noRender) {
       /* Tests ohne Bild */
     } else if (this.replay) this.renderRecap($('rpCanvas') as HTMLCanvasElement);
@@ -1984,6 +2023,7 @@ export class Game {
       }
     }
     this.trackFps(dtRaw);
+    if (import.meta.env.VITE_DEMO === '1' && this.isTouch) this.showFps(dtRaw);
   }
 
   /**
@@ -2912,33 +2952,64 @@ export class Game {
   }
 
   private trackFps(dt: number) {
-    if (this.state !== 'ride') return;
-    this.fpsAcc.t += dt;
-    this.fpsAcc.n++;
-    if (this.fpsAcc.t > 4) {
-      const fps = this.fpsAcc.n / this.fpsAcc.t;
-      this.fpsAcc = { t: 0, n: 0 };
-      if (fps < 42 && this.quality > -1) {
-        this.quality--;
-        this.view.setDetail(this.quality);
-        if (this.quality === 1) this.blur.enabled = false;
-        if (this.quality === 0) {
-          this.renderer.setPixelRatio(1);
-          this.sun.shadow.mapSize.set(1024, 1024);
-          this.sun.shadow.map?.dispose();
-          this.sun.shadow.map = null;
-          this.resize();
-        }
-        if (this.quality === -1) {
-          // letzte Stufe für sehr schwache Geräte: gröberes Bild, nur Fahrer und Rampen werfen Schatten
-          this.renderer.setPixelRatio(0.75);
-          this.sun.shadow.mapSize.set(512, 512);
-          this.sun.shadow.map?.dispose();
-          this.sun.shadow.map = null;
-          this.resize();
-        }
-      }
+    if (this.state !== 'ride' || this.paused || dt > 0.25) return;
+    const a = this.fpsAcc;
+    a.t += dt;
+    a.n++;
+    if (a.t < 2) return;
+    const fps = a.n / a.t;
+    this.fpsAcc = { t: 0, n: 0 };
+    if (this.fpsLock) return;
+    // Schon gesenkt, aber kein Bild mehr pro Sekunde gewonnen, und zwar bei ruhigen 30: das Gerät deckelt selbst
+    // (Stromsparmodus). Dann zurück zum schönen Bild und nicht weiter abbauen.
+    if (this.fpsWas && Math.abs(fps - 30) < 1.6 && Math.abs(this.fpsWas - 30) < 1.6 && ++this.fpsSame >= 2) {
+      this.fpsLock = true;
+      this.setQuality(this.isTouch ? 1 : 2, 0);
+      return;
     }
+    if (fps >= 48) return;
+    this.fpsWas = fps;
+    // erst die Auflösung in kleinen Schritten, dann Sichtweite, Unschärfe und Schatten
+    if (this.resStep < 2 && this.quality > 0 && window.devicePixelRatio > 1.05) this.setQuality(this.quality, this.resStep + 1);
+    else if (this.quality > -1) this.setQuality(this.quality - 1, 2);
+  }
+  /** nur im Vorschau-Artefakt auf dem Handy: Bilder pro Sekunde, tiefster Wert dieser Fahrt, Qualitätsstufe */
+  private showFps(dt: number) {
+    const f = this.fpsUi;
+    if (this.state !== 'ride' || this.introHold) f.low = 999;
+    f.t += dt;
+    f.n++;
+    if (f.t < 1) return;
+    const v = Math.round(f.n / f.t);
+    f.t = f.n = 0;
+    if (this.state === 'ride' && !this.introHold && !this.finished) f.low = Math.min(f.low, v);
+    if (!f.el) {
+      f.el = document.body.appendChild(document.createElement('div'));
+      f.el.style.cssText = 'position:fixed;right:8px;bottom:4px;z-index:9;font:700 11px Nunito,sans-serif;color:#fff;text-shadow:0 1px 2px #1b1446;pointer-events:none';
+    }
+    f.el.textContent = `${v} fps${f.low < 999 ? `, lowest ${f.low}` : ''}, detail ${this.quality}.${2 - this.resStep}`;
+  }
+  private fpsUi: { t: number; n: number; low: number; el?: HTMLElement } = { t: 0, n: 0, low: 999 };
+  private fpsWas = 0;
+  private fpsSame = 0;
+  private fpsLock = false;
+  private resStep = 0;
+
+  private setQuality(q: number, res: number) {
+    const was = this.quality;
+    this.quality = q;
+    this.resStep = res;
+    if (q !== was) this.view.setDetail(q);
+    this.blur.enabled = q === 2;
+    const full = Math.min(window.devicePixelRatio, this.isTouch ? 1.5 : 2);
+    this.renderer.setPixelRatio(q < 0 ? 0.75 : q === 0 ? Math.min(1, full) : Math.max(1, full * [1, 0.86, 0.72][res]));
+    const sh = q < 0 ? 512 : q === 0 || this.isTouch ? 1024 : 2048, S = this.sun.shadow;
+    if (S.mapSize.x !== sh) {
+      S.mapSize.set(sh, sh);
+      S.map?.dispose();
+      S.map = null;
+    }
+    this.resize();
   }
 
   private resize() {
