@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { defineConfig, Plugin } from 'vite';
 import pkg from './package.json';
 
@@ -12,6 +13,7 @@ function platformScript(mode: string): Plugin {
   return {
     name: 'platform-script',
     transformIndexHtml(html) {
+      if (mode === 'poki') html = html.replace('<body>', () => '<body>\n' + readFileSync('src/ui/loading.html', 'utf8'));
       return html.replace('<!--crazygames-sdk-->', mode === 'crazygames' ? SDK_TAG : mode === 'poki' ? POKI_TAG : '');
     },
   };

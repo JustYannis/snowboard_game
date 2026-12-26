@@ -1,0 +1,256 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+    <meta name="theme-color" content="#4d95ff" />
+    <title>Shred Park</title>
+    
+    <script type="module" crossorigin src="./assets/index-Dw7E7lsu.js"></script>
+    <link rel="stylesheet" crossorigin href="./assets/index-DH3eytbs.css">
+    <link rel="preload" href="./assets/lilita-one-latin-400-normal-87r-Z-Re.woff2" as="font" type="font/woff2" crossorigin="">
+    <link rel="preload" href="./assets/nunito-latin-800-normal-Dz8SOQK_.woff2" as="font" type="font/woff2" crossorigin="">
+    <link rel="preload" href="./assets/nunito-latin-900-normal-BVB1fGs6.woff2" as="font" type="font/woff2" crossorigin="">
+  </head>
+  <body>
+<!-- Ladebildschirm der Poki-Fassung (vite.config.ts setzt ihn an den Anfang von <body>). Steht fertig im HTML, damit er vor
+     dem JavaScript zu sehen ist. Die Horizontlinie von Low Polar ist der Ladebalken; src/loading.ts schiebt ihn weiter.
+     Poki erlaubt kein eigenes Intro, das Studio-Logo aber hier. Darum keine Mindestzeit: weg, sobald das Spiel steht. -->
+<style>
+#lpLoad{position:fixed;inset:0;z-index:9999;display:grid;place-items:center;overflow:hidden;background:#1746ff;transition:opacity .25s;touch-action:none}
+#lpLoad.out{opacity:0;pointer-events:none}
+#lpLoad .k{position:relative;width:min(66vw,66vh,460px);aspect-ratio:411/310}
+#lpLoad svg{display:block;width:100%;height:100%;overflow:visible}
+#lpLoad .t{position:absolute;left:50%;top:34.2%;width:100vw;height:4.2%;margin-left:-50vw;background:#ffffff40}
+#lpLoad .t i{display:block;height:100%;background:#fff;transform-origin:0 0;transform:scaleX(.45);transition:transform .5s cubic-bezier(.2,.7,.3,1);animation:lpT 6s cubic-bezier(.1,.7,.3,1)}
+#lpLoad .b{animation:lpB .55s .05s cubic-bezier(.2,1.25,.4,1) both}
+#lpLoad .e{transition:transform .5s;transform:translateX(-5px)}
+@keyframes lpT{from{transform:scaleX(.03)}}
+@keyframes lpB{from{transform:translateY(100px)}}
+@media (prefers-reduced-motion:reduce){#lpLoad .b{animation:none}}
+</style>
+<div id="lpLoad" role="progressbar" aria-label="Loading" aria-valuemin="0" aria-valuemax="100"><div class="k"><svg viewBox="-2 40 411 310" aria-hidden="true"><defs><clipPath id="lpUp"><rect x="0" y="-100" width="420" height="238.5" /></clipPath></defs><g clip-path="url(#lpUp)"><g class="b"><g transform="translate(103.9 0)" fill="#fff"><circle cx="54" cy="68" r="23" /><circle cx="146" cy="68" r="23" /><path d="M34 138V118C34 78 62 48 100 48S166 78 166 118V138Z" /><g class="e" fill="#1746ff"><circle cx="76" cy="103" r="7" /><circle cx="124" cy="103" r="7" /></g><rect x="86" y="112" width="28" height="18" rx="9" fill="#1746ff" /></g></g></g><path d="M6.2 290V228.7H21.8V290ZM20.2 290V276.4H45V290ZM72.2 291.7Q66 291.7 61.3 289.8Q56.5 288 53.2 284.7Q49.8 281.4 48.1 277.1Q46.4 272.9 46.4 268V266Q46.4 260.9 48.2 256.6Q50 252.2 53.4 248.9Q56.7 245.6 61.5 243.8Q66.3 242 72.2 242Q78.1 242 82.9 243.8Q87.6 245.6 91 248.9Q94.4 252.2 96.2 256.6Q98 260.9 98 266V268Q98 272.9 96.2 277.1Q94.5 281.4 91.2 284.7Q87.9 288 83.1 289.8Q78.3 291.7 72.2 291.7ZM72.2 278.9Q75.7 278.9 78 277.4Q80.3 275.9 81.5 273.2Q82.7 270.4 82.7 267Q82.7 263.4 81.5 260.6Q80.2 257.9 77.9 256.3Q75.5 254.7 72.2 254.7Q68.8 254.7 66.5 256.3Q64.1 257.9 62.9 260.6Q61.7 263.4 61.7 267Q61.7 270.4 62.9 273.2Q64 275.9 66.4 277.4Q68.7 278.9 72.2 278.9ZM120.3 290 128.6 245.1H144.5L153.9 290H142.3L132.6 245.5H139.7L130.8 290ZM117.5 290 117.4 277.2H126.6L126.7 290ZM110 290 97.8 243.6H112.8L124 290ZM146.5 290 146.5 277.2H155.8L155.7 290ZM150.2 290 160.3 243.6H174.3L163.2 290ZM207.4 273.7V260.3H217.5Q220.3 260.3 222.4 259.1Q224.5 258 225.7 255.9Q226.9 253.8 226.9 250.9Q226.9 248 225.7 245.9Q224.5 243.8 222.4 242.7Q220.3 241.6 217.5 241.6H207.4V228.2H217.1Q225 228.2 230.7 230.8Q236.5 233.5 239.6 238.4Q242.7 243.4 242.7 250.3V251.6Q242.7 258.4 239.6 263.4Q236.5 268.3 230.7 271Q225 273.7 217.1 273.7ZM193.5 290V228.2H209.1V290ZM269.2 291.7Q263 291.7 258.3 289.8Q253.5 288 250.1 284.7Q246.8 281.4 245.1 277.1Q243.4 272.9 243.4 268V266Q243.4 260.9 245.2 256.6Q247 252.2 250.4 248.9Q253.7 245.6 258.5 243.8Q263.3 242 269.2 242Q275.1 242 279.9 243.8Q284.6 245.6 288 248.9Q291.3 252.2 293.2 256.6Q295 260.9 295 266V268Q295 272.9 293.2 277.1Q291.5 281.4 288.2 284.7Q284.9 288 280.1 289.8Q275.3 291.7 269.2 291.7ZM269.2 278.9Q272.7 278.9 275 277.4Q277.3 275.9 278.5 273.2Q279.7 270.4 279.7 267Q279.7 263.4 278.5 260.6Q277.2 257.9 274.9 256.3Q272.5 254.7 269.2 254.7Q265.8 254.7 263.5 256.3Q261.1 257.9 259.9 260.6Q258.7 263.4 258.7 267Q258.7 270.4 259.8 273.2Q261 275.9 263.4 277.4Q265.7 278.9 269.2 278.9ZM301 290V228.7H316.3V290ZM295.8 239.8V228.7H316.3V239.8ZM352.6 290V276.4H350.1V261.9Q350.1 258.7 348.6 257.1Q347.2 255.6 343.8 255.6Q342.2 255.6 339.1 255.6Q336 255.7 332.6 255.9Q329.1 256.1 326.3 256.2V243.5Q328.3 243.3 331 243.1Q333.8 243 336.8 242.9Q339.8 242.8 342.3 242.8Q349.4 242.8 354.4 244.9Q359.4 247 362.1 251.2Q364.7 255.4 364.7 261.9V290ZM337.9 291.2Q333.1 291.2 329.3 289.4Q325.5 287.6 323.4 284.3Q321.2 281 321.2 276.4Q321.2 271.2 324 267.9Q326.8 264.7 331.6 263.2Q336.5 261.7 342.8 261.7H351.8V269.6H342.8Q339.7 269.6 338 271.1Q336.3 272.7 336.3 275.3Q336.3 277.8 338 279.4Q339.7 280.9 342.8 280.9Q344.8 280.9 346.4 280.2Q347.9 279.5 348.9 277.7Q349.9 276 350.1 272.9L353.6 276.2Q353.2 281 351.3 284.3Q349.4 287.6 346.1 289.4Q342.8 291.2 337.9 291.2ZM372 290V243.6H384.1V263.8H383.9Q383.9 254 388 248.5Q392.1 243 399.7 243H401.5V256.1H398Q392.9 256.1 390.1 258.8Q387.3 261.6 387.3 266.8V290Z" fill="#ffffff"/><g transform="translate(136.6 0)"><path d="M15.4 338.7Q11.7 338.7 9 337.5Q6.3 336.2 4.6 334.2Q3 332.2 2.2 329.8Q1.4 327.5 1.4 325.2V324.4Q1.4 321.9 2.2 319.6Q3 317.2 4.7 315.2Q6.4 313.3 8.9 312.1Q11.4 310.9 14.8 310.9Q18.4 310.9 21.2 312.3Q24 313.6 25.7 315.9Q27.4 318.3 27.7 321.4H21Q20.8 320.2 19.9 319.3Q19.1 318.3 17.8 317.8Q16.5 317.2 14.8 317.2Q13.2 317.2 11.9 317.8Q10.7 318.3 9.8 319.3Q9 320.4 8.6 321.8Q8.1 323.2 8.1 324.8Q8.1 326.5 8.6 327.9Q9.1 329.3 10 330.4Q10.9 331.4 12.2 332Q13.6 332.6 15.4 332.6Q17.6 332.6 19.2 331.7Q20.8 330.7 21.5 329.2L21 333.1V327.4H27.1V332.8Q25.5 335.7 22.4 337.2Q19.4 338.7 15.4 338.7ZM14.7 328.7V324H29.3V328.7ZM45.4 338V332.2H44.3V325.9Q44.3 324.6 43.7 323.9Q43 323.2 41.6 323.2Q40.9 323.2 39.6 323.3Q38.3 323.3 36.8 323.4Q35.3 323.5 34.1 323.5V318.1Q34.9 318 36.1 317.9Q37.3 317.8 38.6 317.8Q39.9 317.8 41 317.8Q44 317.8 46.2 318.7Q48.3 319.6 49.4 321.4Q50.6 323.2 50.6 325.9V338ZM39.1 338.5Q37 338.5 35.4 337.7Q33.8 337 32.8 335.6Q31.9 334.1 31.9 332.2Q31.9 329.9 33.1 328.5Q34.3 327.2 36.4 326.5Q38.5 325.9 41.2 325.9H45V329.3H41.2Q39.8 329.3 39.1 329.9Q38.4 330.6 38.4 331.7Q38.4 332.8 39.1 333.4Q39.8 334.1 41.2 334.1Q42 334.1 42.7 333.8Q43.4 333.5 43.8 332.7Q44.2 332 44.3 330.7L45.8 332.1Q45.6 334.1 44.8 335.6Q44 337 42.6 337.7Q41.2 338.5 39.1 338.5ZM56 338V318.1H61.1V326.7H60.9Q60.9 323.6 61.6 321.6Q62.4 319.5 63.9 318.5Q65.4 317.5 67.6 317.5H67.9Q70.1 317.5 71.6 318.5Q73.1 319.5 73.9 321.6Q74.7 323.6 74.7 326.7H73.2Q73.2 323.6 73.9 321.6Q74.7 319.5 76.2 318.5Q77.7 317.5 79.9 317.5H80.2Q82.5 317.5 84 318.5Q85.5 319.5 86.3 321.6Q87.1 323.6 87.1 326.7V338H80.6V326.5Q80.6 325.1 79.8 324.2Q79.1 323.3 77.7 323.3Q76.4 323.3 75.6 324.2Q74.8 325.1 74.8 326.6V338H68.3V326.5Q68.3 325.1 67.5 324.2Q66.8 323.3 65.4 323.3Q64.1 323.3 63.3 324.2Q62.5 325.1 62.5 326.6V338ZM101.9 338.7Q99.3 338.7 97.4 337.9Q95.4 337 94.1 335.5Q92.8 334 92.1 332.2Q91.4 330.4 91.4 328.4V327.7Q91.4 325.7 92.1 323.8Q92.8 322 94.1 320.5Q95.4 319.1 97.3 318.3Q99.2 317.4 101.6 317.4Q104.8 317.4 107.1 318.8Q109.3 320.3 110.5 322.6Q111.7 325 111.7 327.8V329.9H94.1V326.3H107.9L105.6 327.9Q105.6 326.2 105.2 325.1Q104.7 323.9 103.9 323.3Q103 322.7 101.6 322.7Q100.3 322.7 99.4 323.3Q98.4 323.9 97.9 325.1Q97.4 326.3 97.4 328.1Q97.4 329.8 97.9 331Q98.4 332.2 99.3 332.8Q100.3 333.5 101.9 333.5Q103.2 333.5 104.1 333Q105 332.5 105.3 331.7H111.3Q110.9 333.8 109.6 335.3Q108.3 336.9 106.4 337.8Q104.4 338.7 101.9 338.7ZM124 338.6Q119.7 338.6 117.2 336.9Q114.7 335.1 114.6 331.8H120.3Q120.5 332.7 121.4 333.4Q122.4 334 124.2 334Q125.4 334 126.3 333.7Q127.3 333.3 127.3 332.4Q127.3 331.7 126.5 331.2Q125.8 330.7 123.9 330.5L122.5 330.4Q118.7 330 116.9 328.3Q115.1 326.6 115.1 324Q115.1 321.8 116.2 320.4Q117.3 319 119.2 318.3Q121.1 317.6 123.6 317.6Q127.6 317.6 130 319.3Q132.4 321 132.6 324.3H126.8Q126.7 323.4 125.9 322.8Q125 322.2 123.5 322.2Q122.4 322.2 121.7 322.6Q121 323 121 323.7Q121 324.4 121.6 324.8Q122.3 325.1 123.8 325.3L125.1 325.5Q129 325.9 131 327.6Q133.1 329.3 133.1 332.1Q133.1 334.1 132 335.6Q130.9 337.1 128.9 337.9Q126.8 338.6 124 338.6Z" fill="#ffffff"/></g></svg><div class="t"><i></i></div></div></div>
+
+    <svg width="0" height="0" style="position: absolute" aria-hidden="true">
+      <defs>
+        <symbol id="i-flake" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2.5v19M3.8 7.2l16.4 9.6M3.8 16.8l16.4-9.6" /><path d="M9.3 4.4 12 6.6l2.7-2.2M9.3 19.6 12 17.4l2.7 2.2" /></g></symbol>
+        <symbol id="i-pause" viewBox="0 0 24 24"><rect x="6" y="5" width="4.2" height="14" rx="1.2" /><rect x="13.8" y="5" width="4.2" height="14" rx="1.2" /></symbol>
+        <symbol id="i-play" viewBox="0 0 24 24"><path d="M7 4.5v15l12.5-7.5z" /></symbol>
+        <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" /></symbol>
+        <symbol id="i-lock" viewBox="0 0 16 16"><path d="M4 7V5a4 4 0 0 1 8 0v2h1v8H3V7zm2 0h4V5a2 2 0 0 0-4 0z" /></symbol>
+        <symbol id="i-flag" viewBox="0 0 24 24"><path d="M5 21V3.5" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" fill="none" /><path d="M5 4h14v9H5z" fill="#fff" stroke="currentColor" stroke-width="1.6" /><path d="M5 4h3.5v3H5zM12 4h3.5v3H12zM8.5 7H12v3H8.5zM15.5 7H19v3h-3.5zM5 10h3.5v3H5zM12 10h3.5v3H12z" fill="currentColor" /></symbol>
+        <symbol id="i-sound" viewBox="0 0 24 24"><path d="M4 9h4l5-4.5v15L8 15H4z" /><path d="M16 8.5a5 5 0 0 1 0 7M18.6 6a8.5 8.5 0 0 1 0 12" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" /></symbol>
+        <symbol id="i-mute" viewBox="0 0 24 24"><path d="M4 9h4l5-4.5v15L8 15H4z" /><path d="m16.5 9.5 5 5M21.5 9.5l-5 5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" /></symbol>
+        <symbol id="i-board" viewBox="0 0 24 24"><path d="M17.6 2.4a3.6 3.6 0 0 1 4 4c-.3 2.2-2.5 4.6-6.4 8.5s-6.3 6.1-8.5 6.4a3.6 3.6 0 0 1-4-4c.3-2.2 2.5-4.6 6.4-8.5s6.3-6.1 8.5-6.4ZM8 13.5l-1.5 1.5 2.5 2.5 1.5-1.5Zm5.5-5.5L12 9.5l2.5 2.5 1.5-1.5Z" /></symbol>
+        <symbol id="i-crate" viewBox="0 0 24 24"><path d="M3 8h18v13a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1Zm-1-4a1 1 0 0 1 1-1h18a1 1 0 0 1 1 1v3H2Zm8-1h4v19h-4Z" fill-rule="evenodd" /><path d="M12 3c-2-3-6-2-5 0h5Zm0 0c2-3 6-2 5 0h-5Z" /></symbol>
+        <symbol id="i-jacket" viewBox="0 0 24 24"><path d="M8.5 2h7l1 1.5L21 6l1.5 8-3 1-1-4V22h-13V11l-1 4-3-1L3 6l4.5-2.5ZM11 3.5 12 7l1-3.5Z" /></symbol>
+        <symbol id="i-cup" viewBox="0 0 120 120"><path d="M31 20H15c0 20 9 29 21 31M89 20h16c0 20-9 29-21 31" fill="none" stroke="#1b1446" stroke-width="8" stroke-linecap="round" /><path d="M31 20H15c0 20 9 29 21 31M89 20h16c0 20-9 29-21 31" fill="none" style="stroke: var(--cup2, #e8a900)" stroke-width="3.5" stroke-linecap="round" /><path d="M52 70h16v13H52ZM40 83h40l4 14H36ZM31 97h58v12a3 3 0 0 1-3 3H34a3 3 0 0 1-3-3Z" style="fill: var(--cup2, #e8a900)" stroke="#1b1446" stroke-width="5" stroke-linejoin="round" /><path d="M30 10h60v26c0 22-13 36-30 36S30 58 30 36Z" style="fill: var(--cup, #ffd21f)" stroke="#1b1446" stroke-width="5.5" stroke-linejoin="round" /><path d="M38 15h7v21c0 11 4 19 9 25h-5c-7-7-11-15-11-25Z" fill="#fff" opacity=".5" /><path d="m60 22 5 10 11 1.6-8 7.8 1.9 11L60 47.2l-9.9 5.2 1.9-11-8-7.8 11-1.6Z" fill="#fff" stroke="#1b1446" stroke-width="3" stroke-linejoin="round" /></symbol>
+        <symbol id="i-trophy" viewBox="0 0 24 24"><path d="M6 2h12v2h4v3a5 5 0 0 1-4.6 5A6 6 0 0 1 13 15.9V19h4v3H7v-3h4v-3.1A6 6 0 0 1 6.6 12 5 5 0 0 1 2 7V4h4Zm-2 4v1a3 3 0 0 0 2 2.8V6Zm16 0h-2v3.8A3 3 0 0 0 20 7Z" /></symbol>
+        <symbol id="i-star" viewBox="0 0 24 24"><path d="M12 2.6l2.9 5.9 6.5.9-4.7 4.6 1.1 6.5L12 17.4l-5.8 3.1 1.1-6.5L2.6 9.4l6.5-.9z" fill="currentColor" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round" /></symbol>
+        <symbol id="i-tv" viewBox="0 0 24 24"><path fill-rule="evenodd" d="M3 4h18a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1Zm7 3.8v6.4l5.4-3.2Z" /><path d="M8 20h8v2H8Z" /></symbol>
+        <symbol id="i-fire" viewBox="0 0 24 24"><path d="M12.6 1.8c.6 3.2-.8 5.1-2.4 6.9-1.5 1.7-3.2 3.5-3.2 6.5A5 5 0 0 0 12 20.3a5 5 0 0 0 5-5.1c0-1.6-.6-2.9-1.4-4 .1 1.4-.4 2.7-1.6 3.3.4-3.4-.6-5.9-1.4-7.4C14.5 5.1 14 3.4 12.6 1.8ZM8.3 9.5c-1.9 1.6-3.8 3.8-3.8 6.6A7.5 7.5 0 0 0 12 23.5a7.5 7.5 0 0 0 7.5-7.4c0-2.6-1.2-4.5-2.6-6 .5 3.6-.6 5.6-2.3 6.5.3-1.9-.5-3.7-1.7-4.8-.3 2.4-2 3.7-2 5.6 0 .4 0 .8.2 1.2-2.4-1.7-3.3-4.9-1-11.1Z" /></symbol>
+        <symbol id="i-target" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5" fill="none" stroke="currentColor" stroke-width="2.6" /><circle cx="12" cy="12" r="5.2" fill="none" stroke="currentColor" stroke-width="2.6" /><circle cx="12" cy="12" r="1.9" /></symbol>
+        <symbol id="i-gift" viewBox="0 0 24 24"><path d="M3 8h18v4H3Zm1.5 5h15v8.5h-15Zm6 -5h3v13.5h-3Z" /><path d="M12 8c-2.4-4-7-3.6-6-.6.5 1.2 3.6.6 6 .6Zm0 0c2.4-4 7-3.6 6-.6-.5 1.2-3.6.6-6 .6Z" /></symbol>
+        <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7.5" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round" /></symbol>
+      </defs>
+    </svg>
+    <div id="app"></div>
+    <div id="touch-layer"></div>
+    <div id="thumb" aria-hidden="true"><i></i></div>
+
+    <!-- Fahren -->
+    <div id="hud" class="hidden">
+      <div class="h-score" id="scoreBox"><b id="score">0</b><div class="h-hype" id="hype" aria-hidden="true"><svg><use href="#i-fire" /></svg><i><i id="hypeFill"></i></i><span>On fire ×1.5</span></div></div>
+      <div class="h-combo" id="combo"><b>×<span id="comboMult">1</span></b><em id="comboPts">0</em><i class="h-combo-bar"><i id="comboBar"></i></i></div>
+      <div class="h-prog" aria-hidden="true"><div class="bar"><i id="progFill"></i><em id="progDot"></em></div><svg class="fin"><use href="#i-flag" /></svg></div>
+      <button class="h-pause" id="pauseBtn" aria-label="Pause"><svg><use href="#i-pause" /></svg></button>
+      <ol class="h-goals goal-list" id="goals" aria-label="Run goals"></ol>
+      <div class="h-live" id="live"></div>
+      <div id="pops"></div>
+      <div class="h-speed" id="speedBox"><b id="speed">0</b><span>km/h</span></div>
+      <div class="h-tip" id="hint"></div>
+      <div class="h-goal" id="goalToast"></div>
+      <div id="swipes"></div>
+      <div id="tutAir" aria-live="polite">
+        <ol class="ta-steps">
+          <li data-k="1"><span class="ta-ic desktop-only"><kbd>←</kbd><kbd>→</kbd></span><span class="ta-ic touch-only"><i class="ta-sw h"></i></span><b>Spin</b></li>
+          <li data-k="2"><span class="ta-ic desktop-only"><kbd>↑</kbd></span><span class="ta-ic touch-only"><i class="ta-sw up"></i></span><b>Flip</b></li>
+          <li data-k="4"><span class="ta-ic desktop-only"><kbd>↓</kbd></span><span class="ta-ic touch-only"><i class="ta-sw down"></i></span><b>Grab</b></li>
+        </ol>
+        <p class="ta-say" id="tutSay"></p>
+      </div>
+    </div>
+
+    <div id="introTap" class="hidden"><b>Drop in!</b><span class="touch-only">Tap to start</span><span class="desktop-only">Press any key or click to start</span></div>
+
+    <!-- Start -->
+    <div id="menu">
+      <span class="m-ver" id="menuVer" aria-hidden="true"></span>
+      <div class="m-shade" aria-hidden="true"></div>
+      <canvas id="menuSnow" aria-hidden="true"></canvas>
+      <div class="m-top">
+        <div class="m-best chip-st hidden" id="menuBestWrap" title="Best run"><i class="ic ic-star"></i><b id="menuBest">0</b></div>
+        <div class="m-lvl chip-st" id="menuLvlWrap" title="Level"><span class="lv-badge"><small>Lv</small><b id="menuLvl">1</b></span><i class="lv-mini"><em id="menuXp"></em></i></div>
+        <div class="m-pts chip-st" title="Flakes"><i class="ic ic-flake"></i><b id="menuPts">0</b></div>
+        <button class="m-sound round-btn" id="menuSound" aria-label="Sound off"><svg class="on"><use href="#i-sound" /></svg><svg class="off"><use href="#i-mute" /></svg></button>
+      </div>
+      <div class="m-main">
+        <h1 class="logo"><img src="./assets/logo-CAgCyltP.webp" alt="Shred Park" width="1200" height="769" draggable="false"></h1>
+        <section class="m-lb" id="lb" aria-label="Leaderboard">
+          <div class="lb-tabs" role="tablist" aria-label="Leaderboard period">
+            <svg class="lb-cup" aria-hidden="true"><use href="#i-trophy" /></svg>
+            <button role="tab" data-p="trophies" class="lb-tro" aria-selected="false" aria-label="Trophies" title="Trophies" hidden><svg aria-hidden="true"><use href="#i-trophy" /></svg></button>
+            <button role="tab" data-p="day" aria-selected="true">Today</button>
+            <button role="tab" data-p="week" aria-selected="false">Week</button>
+            <button role="tab" data-p="all" aria-selected="false">All time</button>
+          </div>
+          <div class="lb-hall" id="lbHall" hidden>
+            <div class="lh-title"><svg aria-hidden="true"><use href="#i-trophy" /></svg><b>Trophy leaders</b><svg aria-hidden="true"><use href="#i-trophy" /></svg></div>
+            <p id="lbHallTip">Top 3, top 10 and top 20 of each day win a cup</p>
+            <div class="lh-cols" aria-hidden="true"><span>Rider</span><i class="cup g" title="Gold: top 3"><svg aria-hidden="true"><use href="#i-trophy" /></svg></i><i class="cup s" title="Silver: top 10"><svg aria-hidden="true"><use href="#i-trophy" /></svg></i><i class="cup b" title="Bronze: top 20"><svg aria-hidden="true"><use href="#i-trophy" /></svg></i></div>
+          </div>
+          <ol class="lb-list" id="lbList" role="tabpanel" aria-live="polite"></ol>
+          <button class="lb-more" id="lbMore" aria-expanded="false">Show top 10</button>
+          <p class="lb-note">Only your runs on this device so far</p>
+        </section>
+        <div class="m-bottom">
+          <button type="button" class="m-next hidden" id="menuNext" aria-live="off" title="Trophies"></button>
+          <p class="m-day" id="menuDay" aria-live="off"></p>
+          <button class="b-play" id="rideBtn"><svg><use href="#i-play" /></svg><span id="rideLabel">Loading…</span></button>
+          <div class="m-row">
+            <button class="b-tile t-crate" data-panel="crates" aria-label="Crates" title="Crates"><i class="ic ic-crate"></i><span>Crates</span><em class="badge" id="crateDot"></em></button>
+            <button class="b-tile t-board" data-panel="boards" aria-label="Boards" title="Boards"><i class="ic ic-board"></i><span>Boards</span><em class="badge" id="boardDot">!</em></button>
+            <button class="b-tile t-locker" data-panel="locker" aria-label="Locker" title="Locker"><i class="ic ic-locker"></i><span>Locker</span></button>
+            <button class="b-tile t-miss" data-panel="missions" aria-label="Missions" title="Missions"><i class="ic ic-target"></i><span>Missions</span></button>
+            <button class="b-tile t-ad" id="freeCrateBtn" aria-label="Watch an ad for a free crate" title="Watch an ad for a free crate"><i class="ic ic-tv"></i><span>Free</span></button>
+          </div>
+        </div>
+      </div>
+      <div class="ad-slot" id="menuAd"></div>
+    </div>
+
+    <div id="panel" class="hidden" role="dialog" aria-modal="true" aria-labelledby="panelTitle">
+      <div class="sheet">
+        <header>
+          <h2 id="panelTitle"></h2>
+          <div class="chip-pts sm"><i class="ic ic-flake"></i><b id="panelPts">0</b></div>
+          <button class="round-btn close" id="panelClose" aria-label="Close"><svg><use href="#i-x" /></svg></button>
+        </header>
+        <div class="tabs" id="panelTabs"></div>
+        <div class="panel-body" id="panelBody"></div>
+      </div>
+    </div>
+
+    <div id="crate" class="hidden" role="dialog" aria-modal="true" aria-labelledby="crateTitle">
+      <div class="crate-head"><h2 id="crateTitle">Opening</h2><button class="b-link light" id="skipBtn">Skip</button></div>
+      <div class="crate-stage" id="crateStage"></div>
+      <div class="crate-foot" id="crateFoot">
+        <p class="crate-sum" id="crateSum"></p>
+        <div class="crate-btns"><button class="b-play sm" id="againBtn">Open again</button><button class="b-sec" id="crateClose">Done</button></div>
+      </div>
+    </div>
+
+    <div id="lbReplay" class="hidden" role="dialog" aria-modal="true" aria-labelledby="rpName">
+      <canvas id="rpStill" aria-hidden="true"></canvas>
+      <div class="rp-card">
+        <div class="rp-head">
+          <i id="rpRank">1</i><b id="rpName">Rider</b><em id="rpScore">0</em>
+          <button class="rp-x" id="rpClose" aria-label="Close replay"><svg><use href="#i-x" /></svg></button>
+        </div>
+        <div class="rp-frame">
+          <canvas id="rpCanvas"></canvas>
+          <i class="rp-flash"></i>
+          <div class="rp-mode" role="group" aria-label="Replay"><button id="rpHi" aria-pressed="true">Highlights</button><button id="rpFull" aria-pressed="false">Full run</button></div>
+          <span class="rp-tag" id="rpTag"></span>
+          <button class="rp-again hidden" id="rpAgain"><svg><use href="#i-play" /></svg><span>Watch again</span></button>
+          <div class="rp-bar"><i id="rpBar"></i></div>
+        </div>
+      </div>
+    </div>
+
+    <div id="pause" class="hidden" role="dialog" aria-modal="true" aria-labelledby="pauseTitle">
+      <div class="card pause-card">
+        <h2 id="pauseTitle" class="card-title">Paused</h2>
+        <button class="b-play" id="resumeBtn"><svg><use href="#i-play" /></svg><span>Resume</span></button>
+        <div class="pause-row"><button class="b-sec" id="restartBtn">Restart</button><button class="b-sec" id="liftBtn">Menu</button></div>
+        <ol class="goal-list" id="pauseGoals"></ol>
+        <div class="pause-toggles">
+          <label class="switch-row"><span>Sound</span><button class="switch" id="soundBtn" role="switch" aria-checked="true"><i></i></button></label>
+          <label class="switch-row"><span>Music</span><button class="switch" id="musicBtn" role="switch" aria-checked="true"><i></i></button></label>
+          <label class="switch-row" title="Race against ghosts"><span>Ghosts</span><button class="switch" id="ghostsBtn" role="switch" aria-checked="true" aria-label="Ghosts"><i></i></button></label>
+        </div>
+        <p class="pause-keys desktop-only"><kbd>Esc</kbd> resume</p>
+      </div>
+    </div>
+
+    <div id="runEnd" class="hidden" role="dialog" aria-modal="true" aria-labelledby="runTitle">
+      <canvas id="rcStill" class="hidden" aria-hidden="true"></canvas>
+      <div class="card e-card">
+        <div class="e-recap hidden" id="rcBox" aria-hidden="true">
+          <canvas id="rcCanvas"></canvas><i class="rc-flash"></i>
+          <small class="rc-rec"><i></i>Replay <span id="rcN"></span></small>
+          <div class="rc-tag"><b id="rcName"></b><em id="rcPts"></em></div>
+          <svg class="rc-ring"><rect class="trk" pathLength="100" /><rect class="run" id="rcRing" pathLength="100" /></svg>
+        </div>
+        <h2 class="e-title" id="runTitle">Finish!</h2>
+        <div class="e-score"><i class="ic ic-flake"></i><b id="runTotal">0</b></div>
+        <p class="e-near" id="runNear"></p>
+        <div class="e-rank hidden" id="runRank" aria-live="polite"></div>
+        <p class="e-trick" id="runTrick"></p>
+        <div class="e-prog">
+          <div class="e-xp" id="runXp"><span class="x-badge"><small>Lv</small><b class="x-lvl">1</b></span><div class="x-bar"><em></em></div><span class="x-gain">+0 XP</span></div>
+          <div class="e-rookie hidden" id="runRookie"></div>
+          <ul class="e-ups" id="runUps"></ul>
+        </div>
+        <div class="e-ladder" id="runToday"></div>
+        <ul class="e-miss" id="runMissions"></ul>
+        <ol class="goal-list" id="runGoals"></ol>
+        <div class="e-next" id="runNext"></div>
+        <button class="b-ad big" id="doubleBtn"><svg><use href="#i-play" /></svg><span>Double it</span><b id="doubleAmt">0</b></button>
+        <div class="e-btns">
+          <button class="b-sec" id="runTopBtn">Menu</button>
+          <button class="b-play" id="runAgainBtn">Ride again</button>
+        </div>
+      </div>
+      <div class="ad-slot" id="endAd"></div>
+    </div>
+
+    <div id="daily" class="hidden" role="dialog" aria-modal="true" aria-labelledby="dailyTitle">
+      <div class="card daily-card">
+        <i class="ic ic-gift d-gift" aria-hidden="true"></i>
+        <h2 id="dailyTitle" class="card-title">Daily bonus</h2>
+        <p class="d-streak" id="dailyStreak"></p>
+        <ol class="d-row" id="dailyRow"></ol>
+        <button class="b-play" id="dailyClaim"><span>Claim</span></button>
+        <button class="b-ad" id="dailyDouble"><svg><use href="#i-play" /></svg><span>Claim ×2</span></button>
+      </div>
+    </div>
+
+    <div id="trophy" class="hidden" role="dialog" aria-modal="true" aria-labelledby="trophyTitle">
+      <div class="tro-conf" aria-hidden="true"></div>
+      <div class="card tro-card" data-tier="1">
+        <div class="tro-art" aria-hidden="true">
+          <i class="tro-rays"></i>
+          <i class="ic tro-cup"></i>
+          <i class="tro-sp" style="left: 6%; top: 22%"></i>
+          <i class="tro-sp" style="left: 88%; top: 12%; animation-delay: -0.8s"></i>
+          <i class="tro-sp" style="left: 94%; top: 62%; animation-delay: -1.6s"></i>
+          <i class="tro-sp" style="left: 2%; top: 70%; animation-delay: -2.2s"></i>
+        </div>
+        <div class="tro-txt">
+          <h2 id="trophyTitle" class="tro-title">You won a Trophy!</h2>
+          <p class="tro-more hidden" id="trophyMore"></p>
+          <p class="tro-line" id="trophyLine"></p>
+          <p class="tro-streak hidden" id="trophyStreak"></p>
+          <div class="tro-rw" id="trophyReward"></div>
+          <button class="b-play" id="trophyCollect"><span>Collect</span></button>
+          <button class="b-link" id="trophyShelf">See all trophies</button>
+        </div>
+      </div>
+    </div>
+
+    <div id="notice" role="status"></div>
+    <div id="wipe"></div>
+    <div id="fade"></div>
+  </body>
+</html>

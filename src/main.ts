@@ -6,12 +6,15 @@ import './style.css';
 import './demo';
 import { Game } from './game';
 import { sendEvent } from './funnel';
+import { endLoad, setLoad } from './loading';
 import { POKI, lockPageScroll } from './poki';
 
 if (POKI) lockPageScroll();
+setLoad(0.5);
 
 /** Start gescheitert: statt ewig "Loading…" sagen, woran es liegt */
 function fail(label: string, text: string) {
+  endLoad();
   const l = document.getElementById('rideLabel');
   if (l) l.textContent = label;
   const n = document.getElementById('notice');
@@ -51,9 +54,12 @@ function loop(now: number) {
   if (!(window as unknown as { __manualFrames?: boolean }).__manualFrames) {
     try {
       game.frame(dt);
+      // das erste fertige Bild steht: Ladebildschirm weg
+      if (game.ready) endLoad();
     } catch (e) {
       if (!broke) {
         broke = true;
+        endLoad();
         console.error(e);
         sendEvent('err');
       }

@@ -17,6 +17,7 @@ import { Rider } from './rider/rider';
 import { Launch, Landing } from './rider/physics';
 import { IMPACT_HARD } from './rider/tricks';
 import { CamRig } from './camera';
+import { setLoad } from './loading';
 import { Spray, Trail, Streaks, SpeedBlur } from './fx/fx';
 import { Input, Swipe } from './input';
 import { Audio } from './audio';
@@ -621,6 +622,7 @@ export class Game {
     // 7.0.1: Das SDK wartet aufs Netz; die Welt um den Start und die Shader entstehen in dieser Zeit (vorher danach)
     const sdkInit = this.ads.init();
     this.prebuild();
+    setLoad(0.65);
     try {
       await sdkInit;
       user = await this.ads.userName();
@@ -663,6 +665,7 @@ export class Game {
     } catch {
       /* Schrift fehlt: Ersatzschrift */
     }
+    setLoad(0.8);
     clearThumbs();
     this.view.refreshSigns();
     this.applyLoadout();
@@ -674,6 +677,7 @@ export class Game {
       this.shaderJob = this.warmShaders();
     }
     await Promise.race([this.shaderJob, new Promise((z) => setTimeout(z, 3000))]);
+    setLoad(0.95);
     this.shadersReady = true;
     this.ready = true;
     this.readyDone();
