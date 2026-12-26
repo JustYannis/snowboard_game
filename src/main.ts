@@ -6,6 +6,9 @@ import './style.css';
 import './demo';
 import { Game } from './game';
 import { sendEvent } from './funnel';
+import { POKI, lockPageScroll } from './poki';
+
+if (POKI) lockPageScroll();
 
 /** Start gescheitert: statt ewig "Loading…" sagen, woran es liegt */
 function fail(label: string, text: string) {

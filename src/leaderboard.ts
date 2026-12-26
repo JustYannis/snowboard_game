@@ -4,6 +4,7 @@
 // sonst "Rider" + 4 Ziffern. Freie Namen gibt es nicht.
 // Ab 7.0 liefert der Server Pokale mit (tr, cuts, /me, Liste "trophies"). Der alte Server kennt nichts davon:
 // dann bleiben alle Felder leer, und das Spiel zeigt keinen Pokal (wie 6.2.3).
+import { POKI } from './poki';
 import { Cuts, Tr, TrophyEntry, cutsOf, entryOf, trOf, PUB_RE } from './trophy';
 
 export type Period = 'all' | 'week' | 'day';
@@ -66,6 +67,12 @@ export function guestName(pid: string) {
 
 export function dayKey(ts: number) {
   return new Date(ts).toISOString().slice(0, 10);
+}
+/** Name eines eigenen Laufs in der Liste: heute die Uhrzeit, sonst Tag und Uhrzeit (Ortszeit) */
+function runLabel(ts: number, p: Period) {
+  const d = new Date(ts);
+  const time = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+  return p === 'day' ? time : `${d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}, ${time}`;
 }
 export function weekKey(ts: number) {
   const d = new Date(ts);
@@ -545,6 +552,11 @@ export class Leaderboard {
   private local(p: Period): LbView {
     const now = Date.now();
     const ok = (ts: number) => (p === 'all' ? true : p === 'week' ? weekKey(ts) === weekKey(now) : dayKey(ts) === dayKey(now));
+    // Poki (ohne Bestenlisten-Server): die eigenen besten Läufe mit Uhrzeit oder Datum statt einer einzelnen Zeile
+    if (POKI) {
+      const rows = this.st.runs.filter((r) => ok(r.ts)).slice(0, 10).map((r) => ({ name: runLabel(r.ts, p), score: r.s, me: false }));
+      return { rows, me: null, online: false };
+    }
     // ein Spieler = ein Eintrag (sein bester Lauf im Zeitraum), wie auf dem Server
     const best = this.st.runs.filter((r) => ok(r.ts)).reduce((m, r) => Math.max(m, r.s), 0);
     const rows = best > 0 ? [{ name: this.name, score: best, me: true }] : [];

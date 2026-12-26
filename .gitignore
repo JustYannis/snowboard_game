@@ -1,6 +1,7 @@
 node_modules/
 dist/
 dist-crazygames/
+dist-poki/
 *.log
 .DS_Store
 .wrangler/

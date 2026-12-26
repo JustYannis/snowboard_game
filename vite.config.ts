@@ -5,11 +5,14 @@ import pkg from './package.json';
 // Der normale Build lädt kein fremdes Script.
 const SDK_TAG = '<script src="https://sdk.crazygames.com/crazygames-sdk-v3.js"></script>';
 
+// "npm run build:poki" baut die Fassung für Poki nach dist-poki/.
+const POKI_TAG = '<script src="https://game-cdn.poki.com/scripts/v2/poki-sdk.js"></script>';
+
 function platformScript(mode: string): Plugin {
   return {
     name: 'platform-script',
     transformIndexHtml(html) {
-      return html.replace('<!--crazygames-sdk-->', mode === 'crazygames' ? SDK_TAG : '');
+      return html.replace('<!--crazygames-sdk-->', mode === 'crazygames' ? SDK_TAG : mode === 'poki' ? POKI_TAG : '');
     },
   };
 }
@@ -40,7 +43,7 @@ export default defineConfig(({ mode }) => ({
     target: 'es2020',
     assetsInlineLimit: 0,
     chunkSizeWarningLimit: 1500,
-    outDir: mode === 'crazygames' ? 'dist-crazygames' : 'dist',
+    outDir: mode === 'crazygames' ? 'dist-crazygames' : mode === 'poki' ? 'dist-poki' : 'dist',
   },
   server: { host: true },
 }));

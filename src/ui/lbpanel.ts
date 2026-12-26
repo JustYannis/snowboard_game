@@ -1,6 +1,7 @@
 // Bestenliste im Startmenü: durchsichtige Tafel mit Reitern Insgesamt / Woche / Heute.
 // Ab 7.0 (nur mit neuem Server und erst nach dem ersten Lauf): Pokale neben den Namen und ein vierter Reiter "Trophies".
 import { Leaderboard, LbView, Period } from '../leaderboard';
+import { POKI } from '../poki';
 import { Tr, total } from '../trophy';
 
 const $ = (id: string) => document.getElementById(id)!;
@@ -48,6 +49,10 @@ export class LbPanel {
   onReplay: ((r: ReplayRow) => void) | null = null;
 
   constructor(private lb: Leaderboard) {
+    if (POKI) {
+      this.root.setAttribute('aria-label', 'Your best runs');
+      this.root.querySelector('.lb-note')!.textContent = 'Your best runs';
+    }
     for (const b of this.root.querySelectorAll<HTMLButtonElement>('.lb-tabs button')) {
       b.addEventListener('click', () => {
         this.period = b.dataset.p as Tab;
@@ -149,7 +154,9 @@ export class LbPanel {
           ? v
             ? `No trophies yet. Top ${this.bRank} today wins one!`
             : 'Trophies could not load. Try again soon.'
-          : p === 'day'
+          : POKI
+            ? 'No runs yet. Drop in!'
+            : p === 'day'
             ? 'No runs today. Be the first!'
             : p === 'week'
               ? 'No runs this week. Be the first!'

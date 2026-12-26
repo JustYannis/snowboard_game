@@ -29,6 +29,7 @@ import { clearThumbs, setOutfitRenderer } from './rider/boardart';
 import { RiderRig, COM } from './rider/rig';
 import { Ads, BannerSize } from './ads';
 import { Funnel } from './funnel';
+import { POKI_ADS } from './poki';
 import { Leaderboard, LbView, MeInfo, dayKey } from './leaderboard';
 import { bestOf, claimable, cleanLog, fmtLeft, logEntry, menuLine, parseLog, prevDay, rankLines, resetLeft, Tier, tierOf, TrophyEntry, unseen, utcYesterday } from './trophy';
 import { GhostRecorder, GhostView, GhostTrack, GhostPlayer } from './ghosts';
@@ -988,7 +989,8 @@ export class Game {
     if (this.doubled) this.adAtRun = this.sessionRuns;
     // die ersten Läufe ohne Video-Pause: erst einmal ins Spiel finden lassen; danach höchstens jeden 2. Lauf (wie 6.1.1)
     // Bis das Video fertig ist, sind alle Knöpfe gesperrt (adBusy, adLock).
-    if (this.save.runs >= 6 && this.sessionRuns >= 2 && this.sessionRuns - this.adAtRun >= 2) {
+    // Poki: vor jedem weiteren Lauf anfragen, dort entscheidet das SDK allein, wann wirklich ein Video kommt
+    if (POKI_ADS || (this.save.runs >= 6 && this.sessionRuns >= 2 && this.sessionRuns - this.adAtRun >= 2)) {
       this.adAtRun = this.sessionRuns;
       await this.ads.midgame();
     }

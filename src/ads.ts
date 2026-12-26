@@ -6,14 +6,16 @@
 // selbst auf etwa alle 3 Minuten), Ton aus, solange eine Werbung läuft, Belohnung nur nach adFinished,
 // kein Belohnungs-Knopf ohne Wirkung.
 
+import { POKI, pokiSdk } from './poki';
+
 interface CgAdCallbacks {
   adStarted?: () => void;
   adFinished?: () => void;
   adError?: (e: { code: string; message: string }) => void;
 }
-interface CgSdk {
+export interface CgSdk {
   init(): Promise<void>;
-  environment: 'local' | 'crazygames' | 'disabled' | 'uninitialized';
+  environment: 'local' | 'crazygames' | 'poki' | 'disabled' | 'uninitialized';
   ad: { requestAd(kind: 'midgame' | 'rewarded', cb?: CgAdCallbacks): void; hasAdblock(): Promise<boolean>; initInfo?: unknown };
   banner: {
     requestBanner(o: { id: string; width: number; height: number }): Promise<void> | void;
@@ -107,10 +109,10 @@ export class Ads {
 
   async init() {
     const w = window as unknown as { CrazyGames?: { SDK?: CgSdk } };
-    const sdk = w.CrazyGames?.SDK;
+    const sdk = POKI ? pokiSdk() : w.CrazyGames?.SDK;
     if (!sdk) {
       // kein SDK (eigene Webseite): keine Werbung. Probe-Modus nur auf Wunsch
-      if (/[?&]ads=demo\b/.test(location.search)) {
+      if (!POKI && /[?&]ads=demo\b/.test(location.search)) {
         this.mode = 'demo';
         this.allow = { rewarded: true, midgame: true, banner: true };
       }
@@ -148,7 +150,7 @@ export class Ads {
       if (s?.muteAudio) this.onPlatformMute(true);
       sdk.game.addSettingsChangeListener?.((st) => this.onPlatformMute(!!st.muteAudio));
     } catch (e) {
-      console.warn('CrazyGames SDK nicht verfügbar', e);
+      console.warn('platform SDK not available', e);
       this.mode = 'off';
     }
   }
@@ -495,7 +497,7 @@ export class Ads {
     return new Promise((resolve) => {
       const ov = document.createElement('div');
       ov.className = 'demo-ad';
-      ov.innerHTML = `<div class="demo-ad-card"><b>${title}</b><p>On CrazyGames a video ad plays here.</p><i class="demo-ad-n">${secs}</i></div>`;
+      ov.innerHTML = `<div class="demo-ad-card"><b>${title}</b><p>A video ad plays here.</p><i class="demo-ad-n">${secs}</i></div>`;
       document.body.appendChild(ov);
       const n = ov.querySelector('.demo-ad-n') as HTMLElement;
       let left = secs;
